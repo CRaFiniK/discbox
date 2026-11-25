@@ -24,8 +24,8 @@ import java.util.function.Consumer;
  */
 public final class AudioEngine {
 	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
-	/** MPEG-1 Layer III: 38.28125 фрейма в секунду. */
-	private static final double MP3_FRAMES_PER_SECOND = 38.28125;
+	/** Запасное значение — MPEG-1 Layer III при 44.1 кГц: 38.28125 фрейма в секунду. */
+	private static final double FALLBACK_FRAMES_PER_SECOND = 38.28125;
 
 	private volatile float volume = 0.7f;
 	private LineDevice device;
@@ -78,7 +78,7 @@ public final class AudioEngine {
 				}
 				// Внимание: у AdvancedPlayer это play(startFrame, endFrame):
 				// сначала пропускаются фреймы до startFrame, затем играем до endFrame.
-				int startFrame = (int) (from * MP3_FRAMES_PER_SECOND);
+				int startFrame = (int) (from * framesPerSecond(audio));
 				owner.play(startFrame, Integer.MAX_VALUE);
 			} catch (Throwable error) {
 				failure = error;
@@ -111,6 +111,43 @@ public final class AudioEngine {
 		}, "discbox-audio");
 		thread.setDaemon(true);
 		thread.start();
+	}
+
+	/**
+	 * Сколько фреймов в секунду в этом потоке. Перемотка идёт по номерам фреймов,
+	 * поэтому частоту надо знать точно: у MPEG-1 фрейм — 1152 сэмпла, у MPEG-2/2.5 —
+	 * 576, и при 22–24 кГц фреймов в секунду вдвое больше, чем у 44.1 кГц.
+	 */
+	private static double framesPerSecond(byte[] audio) {
+		int limit = Math.min(audio.length - 4, 8192);
+		for (int i = 0; i < limit; i++) {
+			if ((audio[i] & 0xFF) != 0xFF || (audio[i + 1] & 0xE0) != 0xE0) {
+				continue;
+			}
+			int header = ((audio[i] & 0xFF) << 24) | ((audio[i + 1] & 0xFF) << 16)
+					| ((audio[i + 2] & 0xFF) << 8) | (audio[i + 3] & 0xFF);
+			int version = (header >>> 19) & 0x3;
+			int layer = (header >>> 17) & 0x3;
+			int bitrate = (header >>> 12) & 0xF;
+			int rateIndex = (header >>> 10) & 0x3;
+			if (version == 1 || layer != 1 || bitrate == 0xF || rateIndex == 3) {
+				continue;
+			}
+			int rate = sampleRate(version, rateIndex);
+			if (rate <= 0) {
+				continue;
+			}
+			int samplesPerFrame = version == 3 ? 1152 : 576;
+			return rate / (double) samplesPerFrame;
+		}
+		return FALLBACK_FRAMES_PER_SECOND;
+	}
+
+	/** Частота дискретизации из заголовка фрейма (0 — версия/индекс не распознаны). */
+	private static int sampleRate(int version, int index) {
+		int[][] rates = {{11025, 12000, 8000}, null, {22050, 24000, 16000}, {44100, 48000, 32000}};
+		int[] row = rates[version];
+		return row == null ? 0 : row[index];
 	}
 
 	/** Останавливает воспроизведение (трек не считается доигранным). */

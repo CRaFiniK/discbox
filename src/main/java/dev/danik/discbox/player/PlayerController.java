@@ -6,6 +6,8 @@ import dev.danik.discbox.provider.MusicProvider;
 import dev.danik.discbox.provider.MusicProviders;
 import dev.danik.discbox.provider.MusicTrack;
 import dev.danik.discbox.util.Errors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +22,13 @@ import java.util.concurrent.Executors;
  * музыка идёт без остановки.</p>
  */
 public final class PlayerController {
+	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
+	/** Сколько неудачных загрузок подряд терпим, прежде чем остановиться. */
+	private static final int MAX_SKIPS = 3;
+	/** Предел очереди волны и сколько треков позади текущего оставлять. */
+	private static final int MAX_QUEUE = 120;
+	private static final int KEEP_BEFORE = 20;
+
 	public enum State {
 		IDLE,
 		LOADING,
@@ -39,6 +48,12 @@ public final class PlayerController {
 		thread.setDaemon(true);
 		return thread;
 	});
+	/** Предзагрузка — отдельным потоком, чтобы не задерживать загрузку текущего трека. */
+	private final ExecutorService prefetchIo = Executors.newSingleThreadExecutor(task -> {
+		Thread thread = new Thread(task, "discbox-prefetch");
+		thread.setDaemon(true);
+		return thread;
+	});
 
 	private final List<MusicTrack> queue = new ArrayList<>();
 	private int index = -1;
@@ -52,6 +67,12 @@ public final class PlayerController {
 	private boolean endless;
 	private boolean appending;
 	private float lastAudible = 0.7f;
+	/** Скачанный заранее следующий трек и тот, что качается прямо сейчас. */
+	private MusicTrack prefetched;
+	private byte[] prefetchedAudio;
+	private MusicTrack prefetching;
+	/** Неудачные загрузки подряд — чтобы не крутиться на битом списке. */
+	private int failures;
 
 	private PlayerController() {
 	}
@@ -141,6 +162,10 @@ public final class PlayerController {
 			index = Math.floorMod(startIndex, queue.size());
 			this.endless = endless;
 			appending = false;
+			prefetched = null;
+			prefetchedAudio = null;
+			prefetching = null;
+			failures = 0;
 		}
 		playCurrent();
 	}
@@ -151,23 +176,34 @@ public final class PlayerController {
 
 	private void playCurrent() {
 		MusicTrack track;
-		boolean prefetch;
+		boolean grow;
 		synchronized (this) {
 			if (queue.isEmpty() || index < 0) {
 				return;
 			}
 			track = queue.get(index);
 			current = track;
-			prefetch = endless && index >= queue.size() - 2;
+			grow = endless && index >= queue.size() - 2;
 		}
-		if (prefetch) {
+		if (grow) {
 			appendWave(null);
 		}
 
-		int token = ++request;
-		state = State.LOADING;
-		status = "Загружаю: " + track.displayLine();
+		byte[] ready;
+		synchronized (this) {
+			// заранее скачанный трек запускаем сразу — без паузы на загрузку
+			if (sameTrack(prefetched, track)) {
+				ready = prefetchedAudio;
+				prefetched = null;
+				prefetchedAudio = null;
+			} else {
+				ready = null;
+			}
+			// незавершённая предзагрузка уже неактуальна
+			prefetching = null;
+		}
 
+		int token = ++request;
 		MusicProvider provider = MusicProviders.byId(track.providerId());
 		if (provider == null) {
 			state = State.IDLE;
@@ -175,25 +211,143 @@ public final class PlayerController {
 			return;
 		}
 
+		if (ready != null) {
+			startPlayback(track, ready, token);
+			return;
+		}
+
+		state = State.LOADING;
+		status = "Загружаю: " + track.displayLine();
 		io.submit(() -> {
 			try {
 				byte[] audioBytes = provider.loadAudio(track).join();
 				if (token != request) {
 					return;
 				}
-				currentAudio = audioBytes;
-				pausedAt = 0;
-				state = State.PLAYING;
-				status = "";
-				audio.play(audioBytes, 0, this::next, this::onAudioFailure);
+				startPlayback(track, audioBytes, token);
 			} catch (Exception error) {
-				if (token != request) {
-					return;
+				if (token == request) {
+					skipBroken(track, error);
 				}
-				state = State.IDLE;
-				status = Errors.message(error);
 			}
 		});
+	}
+
+	/** Запускает уже полученные байты и сразу готовит следующий трек. */
+	private void startPlayback(MusicTrack track, byte[] bytes, int token) {
+		synchronized (this) {
+			if (token != request) {
+				return;
+			}
+			currentAudio = bytes;
+			pausedAt = 0;
+			state = State.PLAYING;
+			status = "";
+			failures = 0;
+		}
+		audio.play(bytes, 0, this::next, this::onAudioFailure);
+		prefetchNext();
+	}
+
+	/**
+	 * Недоступный трек не останавливает музыку: переходим к следующему. После
+	 * нескольких неудач подряд (обычно отвалилась сеть) всё же останавливаемся,
+	 * чтобы не крутиться по очереди впустую.
+	 */
+	private void skipBroken(MusicTrack track, Throwable error) {
+		int skipped;
+		boolean canAdvance;
+		synchronized (this) {
+			skipped = ++failures;
+			canAdvance = queue.size() > 1 || endless;
+		}
+		LOGGER.warn("discbox: трек пропущен ({}): {}", track.displayLine(), Errors.text(error));
+		if (skipped > MAX_SKIPS || !canAdvance) {
+			state = State.IDLE;
+			status = Errors.message(error);
+			return;
+		}
+		status = "Пропускаю: " + track.displayLine();
+		next();
+	}
+
+	/** Один и тот же трек у разных источников: сравниваем сервис и id. */
+	private static boolean sameTrack(MusicTrack first, MusicTrack second) {
+		return first != null && second != null
+				&& first.providerId().equals(second.providerId())
+				&& first.id().equals(second.id());
+	}
+
+	/**
+	 * Готовит следующий трек загодя: пока играет текущий, его байты уже качаются,
+	 * поэтому между треками нет паузы на сеть. Держим не больше одного буфера.
+	 */
+	private void prefetchNext() {
+		MusicTrack next;
+		MusicProvider provider;
+		synchronized (this) {
+			if (queue.isEmpty() || index < 0) {
+				return;
+			}
+			int nextIndex = index + 1;
+			if (nextIndex >= queue.size()) {
+				if (endless) {
+					return; // волна ещё не догрузилась — предзагрузим со следующего трека
+				}
+				nextIndex = 0;
+			}
+			if (nextIndex == index) {
+				return;
+			}
+			next = queue.get(nextIndex);
+			if (sameTrack(prefetched, next) || sameTrack(prefetching, next)) {
+				return;
+			}
+			provider = MusicProviders.byId(next.providerId());
+			if (provider == null) {
+				return;
+			}
+			prefetching = next;
+		}
+
+		prefetchIo.submit(() -> {
+			try {
+				byte[] bytes = provider.loadAudio(next).join();
+				synchronized (PlayerController.this) {
+					if (!sameTrack(prefetching, next)) {
+						return; // трек уже сменился — результат не нужен
+					}
+					prefetched = next;
+					prefetchedAudio = bytes;
+				}
+			} catch (Exception error) {
+				// не страшно: следующий трек просто загрузится обычным путём
+				LOGGER.debug("discbox: предзагрузка не удалась ({}): {}", next.displayLine(), error.toString());
+			} finally {
+				synchronized (PlayerController.this) {
+					if (sameTrack(prefetching, next)) {
+						prefetching = null;
+					}
+				}
+			}
+		});
+	}
+
+	/**
+	 * Держит очередь волны в разумных пределах: иначе за долгую сессию она растёт
+	 * бесконечно, а поиск дублей становится всё медленнее. Убираем только треки
+	 * позади текущего, поэтому индексы впереди и воспроизведение не меняются.
+	 */
+	private synchronized void trimWindow() {
+		if (queue.size() <= MAX_QUEUE) {
+			return;
+		}
+		int drop = Math.min(index - KEEP_BEFORE, queue.size() - MAX_QUEUE);
+		if (drop <= 0) {
+			return;
+		}
+		queue.subList(0, drop).clear();
+		index -= drop;
 	}
 
 	public void next() {
@@ -345,6 +499,7 @@ public final class PlayerController {
 						queue.add(track);
 					}
 				}
+				trimWindow();
 			}
 			if (status.startsWith("Догружаю")) {
 				status = "";
@@ -356,6 +511,11 @@ public final class PlayerController {
 	}
 
 	private void onAudioFailure(Throwable error) {
+		MusicTrack track = current();
+		if (track != null) {
+			skipBroken(track, error);
+			return;
+		}
 		state = State.IDLE;
 		status = Errors.text(error);
 	}
