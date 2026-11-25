@@ -43,7 +43,7 @@ java {
 // пустое значение отключает копирование.
 def modsDir = providers.gradleProperty('mods_dir').getOrElse('')
 
-tasks.register('deployToMods', Copy) {
+tasks.register('deployToMods') {
 	group = 'discbox'
 	description = 'Копирует собранный jar в папку mods профиля Minecraft'
 
@@ -51,15 +51,29 @@ tasks.register('deployToMods', Copy) {
 		!modsDir.isBlank() && file(modsDir).isDirectory()
 	}
 
-	doFirst {
+	doLast {
+		File target = file(modsDir)
+		File built = tasks.named('jar').get().archiveFile.get().asFile
+
 		// Убираем предыдущие сборки мода, чтобы не копились старые версии.
-		delete fileTree(modsDir) {
+		fileTree(target) {
 			include "${project.archives_base_name}-*.jar"
+		}.each { old ->
+			if (old.name != built.name && !old.delete()) {
+				logger.warn("[discbox] не удалось удалить ${old.name}: файл занят, закрой Minecraft")
+			}
+		}
+
+		File destination = new File(target, built.name)
+		try {
+			java.nio.file.Files.copy(built.toPath(), destination.toPath(),
+					java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+			logger.lifecycle("[discbox] jar обновлён: ${destination}")
+		} catch (java.io.IOException error) {
+			// Windows не даёт перезаписать jar, пока игра запущена — сборка не должна падать.
+			logger.warn("[discbox] jar занят (${error.message}). Закрой Minecraft и повтори: ./gradlew deployToMods")
 		}
 	}
-
-	from tasks.named('jar')
-	into modsDir
 }
 
 tasks.named('build') {

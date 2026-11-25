@@ -8,6 +8,7 @@ import dev.danik.discbox.provider.yandex.YandexMusicProvider;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 
@@ -15,6 +16,7 @@ public final class DiscboxClient implements ClientModInitializer {
 	public static final String MOD_ID = "discbox";
 
 	private KeyMapping openKey;
+	private NowPlayingHud nowPlayingHud;
 
 	@Override
 	public void onInitializeClient() {
@@ -27,7 +29,11 @@ public final class DiscboxClient implements ClientModInitializer {
 		openKey = KeyMappingHelper.registerKeyMapping(
 				new KeyMapping("key." + MOD_ID + ".open", InputConstants.KEY_M, category));
 
+		nowPlayingHud = new NowPlayingHud();
+		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "now_playing"), nowPlayingHud);
+
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			nowPlayingHud.tick();
 			while (openKey.consumeClick()) {
 				client.setScreenAndShow(new DiscboxScreen());
 			}

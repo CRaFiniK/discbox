@@ -8,83 +8,148 @@ import dev.danik.discbox.provider.MusicProviders;
 import dev.danik.discbox.provider.MusicTrack;
 import dev.danik.discbox.util.Errors;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.List;
 
-/** Экран плеера: вход по токену, поиск, «Моя волна» и управление воспроизведением. */
+/**
+ * Экран плеера в тёмной теме: провайдеры, поиск, «Моя волна», список треков,
+ * транспорт с иконками и громкость.
+ *
+ * <p>Раскладка привязана к размеру панели: строки транспорта и прогресса
+ * считаются от нижней границы, список занимает всё оставшееся место. Поэтому
+ * при маленьком окне панель ужимается, а не уезжает за экран.</p>
+ */
 public final class DiscboxScreen extends Screen {
-	private static final int PANEL_W = 380;
-	private static final int PANEL_H = 242;
-	private static final int ROW_H = 14;
-	private static final int ROWS = 6;
+	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
+
+	private static final int PANEL_W = 400;
+	private static final int PANEL_H = 270;
+	private static final int PAD = 8;
+	private static final int ROW_H = 15;
 
 	private MusicProvider provider;
 
 	private EditBox tokenField;
 	private EditBox searchField;
-	private Button loginButton;
-	private Button searchButton;
-	private Button waveButton;
-	private Button prevButton;
-	private Button playButton;
-	private Button nextButton;
+
+	private int panelX;
+	private int panelY;
+	private int panelW;
+	private int panelH;
+
+	private int tokenFieldX;
+	private int tokenFieldY;
+	private int tokenFieldW;
+	private int loginX;
+	private int searchFieldX;
+	private int searchFieldY;
+	private int searchFieldW;
+	private int searchX;
+	private int waveX;
+	private int waveW;
+	private int rowHeight = 18;
+
+	private int listX;
+	private int listY;
+	private int listW;
+	private int listH;
+	private int visibleRows;
+
+	private int nowTitleY;
+	private int nowArtistY;
+	private int progressX;
+	private int progressY;
+	private int progressW;
+	private int timeY;
+
+	private int transportY;
+	private int transportH;
+	private int prevX;
+	private int prevW;
+	private int playX;
+	private int playW;
+	private int nextX;
+	private int nextW;
+	private int volumeIconX;
+	private int volumeBarX;
+	private int volumeBarW;
+	private int volumeY;
+	private int statusY;
+
+	private final List<MusicProvider> tabProviders = new ArrayList<>();
+	private final List<Integer> tabX = new ArrayList<>();
+	private final List<Integer> tabW = new ArrayList<>();
 
 	private volatile String status = "";
 	private volatile List<MusicTrack> results = List.of();
 	private int scroll;
 
-	private int panelX;
-	private int panelY;
-	private int listX;
-	private int listY;
-	private int listW;
-	private int listH;
-	private int progressX;
-	private int progressY;
-	private int progressW;
-	private int volumeX;
-	private int volumeY;
-	private int volumeW;
-
 	private boolean draggingProgress;
 	private boolean draggingVolume;
+	private float lastAudibleVolume = 0.7f;
+	private static boolean open;
 
 	public DiscboxScreen() {
 		super(Component.literal("discbox"));
 		this.provider = MusicProviders.primary();
 	}
 
+	/** Открыт ли экран плеера — HUD-виджет в этот момент не рисуется. */
+	static boolean isOpen() {
+		return open;
+	}
+
 	@Override
 	protected void init() {
-		panelX = Math.max(4, (width - PANEL_W) / 2);
-		panelY = Math.max(4, (height - PANEL_H) / 2);
+		open = true;
 
-		listX = panelX + 4;
-		listY = panelY + 96;
-		listW = PANEL_W - 8;
-		listH = ROWS * ROW_H;
-
-		progressX = panelX + 8;
-		progressY = panelY + 196;
-		progressW = PANEL_W - 16;
-
-		volumeW = 100;
-		volumeX = panelX + PANEL_W - 8 - volumeW;
-		volumeY = panelY + 222;
-
-		// Фон, список и полосы рисуются до виджетов, чтобы кнопки были сверху.
+		// Важно: панель должна быть в списке renderables ПЕРВОЙ — в 26.3
+		// Screen.extractRenderState рисует их в порядке добавления, иначе
+		// фон перекроет поля ввода.
 		addRenderableOnly(this::paint);
 
-		int left = panelX + 8;
-		int tokenWidth = PANEL_W - 16 - 56;
+		panelW = Math.min(PANEL_W, width - 8);
+		panelH = Math.min(PANEL_H, height - 8);
+		panelX = Math.max(4, (width - panelW) / 2);
+		panelY = Math.max(4, (height - panelH) / 2);
 
-		tokenField = new EditBox(font, left, panelY + 18, tokenWidth, 18, Component.literal("Токен"));
+		int bottom = panelY + panelH;
+		int contentX = panelX + PAD;
+		int contentW = panelW - PAD * 2;
+
+		// --- шапка: вкладки сервисов справа
+		tabProviders.clear();
+		tabX.clear();
+		tabW.clear();
+		for (MusicProvider candidate : MusicProviders.all()) {
+			tabProviders.add(candidate);
+			tabW.add(Math.max(54, font.width(candidate.displayName()) + 16));
+		}
+		int tabsTotal = 0;
+		for (int w : tabW) {
+			tabsTotal += w + 4;
+		}
+		int tabCursor = panelX + panelW - PAD - tabsTotal + 4;
+		for (int i = 0; i < tabW.size(); i++) {
+			tabX.add(tabCursor);
+			tabCursor += tabW.get(i) + 4;
+		}
+
+		// --- строка токена
+		tokenFieldY = panelY + 30;
+		loginX = panelX + panelW - PAD - 26;
+		tokenFieldX = contentX;
+		tokenFieldW = loginX - 4 - contentX;
+
+		tokenField = new EditBox(font, tokenFieldX, tokenFieldY, tokenFieldW, rowHeight, Component.literal("Токен"));
 		tokenField.setMaxLength(4096);
 		tokenField.setHint(Component.literal("OAuth-токен Яндекс Музыки"));
 		if (provider != null) {
@@ -92,158 +157,274 @@ public final class DiscboxScreen extends Screen {
 		}
 		addRenderableWidget(tokenField);
 
-		loginButton = Button.builder(Component.literal("Войти"), button -> login())
-				.bounds(left + tokenWidth + 4, panelY + 18, 52, 18)
-				.build();
-		addRenderableWidget(loginButton);
+		// --- строка поиска
+		searchFieldY = panelY + 52;
+		searchX = loginX;
+		waveW = 62;
+		waveX = searchX - 4 - waveW;
+		searchFieldX = contentX;
+		searchFieldW = waveX - 4 - contentX;
 
-		int tabX = left;
-		for (MusicProvider candidate : MusicProviders.all()) {
-			Button tab = Button.builder(Component.literal(candidate.displayName()), button -> switchProvider(candidate))
-					.bounds(tabX, panelY + 52, 100, 16)
-					.build();
-			tab.active = candidate != provider;
-			addRenderableWidget(tab);
-			tabX += 104;
-		}
-
-		int searchWidth = PANEL_W - 16 - 52 - 52 - 8;
-		searchField = new EditBox(font, left, panelY + 72, searchWidth, 18, Component.literal("Поиск"));
+		searchField = new EditBox(font, searchFieldX, searchFieldY, searchFieldW, rowHeight, Component.literal("Поиск"));
 		searchField.setMaxLength(120);
 		searchField.setHint(Component.literal("Поиск треков"));
 		addRenderableWidget(searchField);
 
-		searchButton = Button.builder(Component.literal("Найти"), button -> doSearch())
-				.bounds(left + searchWidth + 4, panelY + 72, 52, 18)
-				.build();
-		addRenderableWidget(searchButton);
+		// --- список: всё место между поиском и блоком «сейчас играет»
+		listX = contentX;
+		listY = panelY + 76;
+		listW = contentW;
 
-		waveButton = Button.builder(Component.literal("Волна"), button -> loadWave())
-				.bounds(left + searchWidth + 56 + 8, panelY + 72, 52, 18)
-				.build();
-		addRenderableWidget(waveButton);
+		nowTitleY = bottom - 92;
+		nowArtistY = bottom - 80;
+		progressX = contentX;
+		progressW = contentW;
+		progressY = bottom - 60;
+		timeY = bottom - 52;
 
-		PlayerController player = PlayerController.get();
+		// --- транспорт: увеличенные кнопки, чтобы попадать мышью
+		transportY = bottom - 42;
+		transportH = 24;
+		prevX = contentX;
+		prevW = 30;
+		playX = prevX + prevW + 4;
+		playW = 46;
+		nextX = playX + playW + 4;
+		nextW = 30;
+		volumeIconX = nextX + nextW + 12;
+		volumeBarX = volumeIconX + 16;
+		volumeBarW = Math.max(40, panelX + panelW - PAD - 34 - volumeBarX);
+		volumeY = transportY + (transportH - 5) / 2;
+		statusY = bottom - 13;
 
-		prevButton = Button.builder(Component.literal("<<" ), button -> player.previous())
-				.bounds(left, panelY + 216, 26, 18)
-				.build();
-		addRenderableWidget(prevButton);
+		// транспорт — ванильные Button: клики, звук и клавиатуру обрабатывает игра
+		addRenderableWidget(IconButton.transport(prevX, transportY, prevW, transportH,
+				IconButton.Glyph.PREVIOUS, false, button -> PlayerController.get().previous()));
+		addRenderableWidget(IconButton.transport(playX, transportY, playW, transportH,
+				IconButton.Glyph.PLAYBACK, true, button -> togglePlayback()));
+		addRenderableWidget(IconButton.transport(nextX, transportY, nextW, transportH,
+				IconButton.Glyph.NEXT, false, button -> PlayerController.get().next()));
 
-		playButton = Button.builder(playLabel(), button -> player.togglePause())
-				.bounds(left + 28, panelY + 216, 44, 18)
-				.build();
-		addRenderableWidget(playButton);
+		int listSpace = Math.max(2 * ROW_H, nowTitleY - 8 - listY);
+		visibleRows = Math.max(2, listSpace / ROW_H);
+		listH = visibleRows * ROW_H;
+		scroll = Math.min(scroll, Math.max(0, results.size() - visibleRows));
 
-		nextButton = Button.builder(Component.literal(">>"), button -> player.next())
-				.bounds(left + 74, panelY + 216, 26, 18)
-				.build();
-		addRenderableWidget(nextButton);
-	}
-
-	private static Component playLabel() {
-		return Component.literal(PlayerController.get().state() == PlayerController.State.PLAYING ? "II" : ">");
+		LOGGER.info("discbox: экран открыт, окно {}x{}, панель {}x{} в ({},{}), строк в списке {}",
+				width, height, panelW, panelH, panelX, panelY, visibleRows);
 	}
 
 	// ---------------------------------------------------------------- отрисовка
 
 	private void paint(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+		PlayerController player = PlayerController.get();
 		int x = panelX;
 		int y = panelY;
-		PlayerController player = PlayerController.get();
 
-		graphics.fill(x, y, x + PANEL_W, y + PANEL_H, 0xF0121216);
-		graphics.outline(x, y, PANEL_W, PANEL_H, 0xFF3C3C46);
-		graphics.text(font, "discbox", x + 8, y + 6, 0xFFFFCC00, true);
+		Theme.panel(graphics, x, y, panelW, panelH, Theme.BG, Theme.BORDER);
+		graphics.fill(x + 2, y, x + panelW - 2, y + 2, Theme.ACCENT);
+		graphics.fillGradient(x + 1, y + 2, x + panelW - 1, y + 26, Theme.HEADER_TOP, Theme.HEADER_BOTTOM);
+		graphics.fill(x + 1, y + 26, x + panelW - 1, y + 27, Theme.BORDER);
+
+		graphics.text(font, "discbox", x + 10, y + 9, Theme.ACCENT, true);
+
+		drawTabs(graphics, mouseX, mouseY);
+
+		// рамки полей ввода (сами EditBox рисуются ванильным слоем поверх)
+		frame(graphics, tokenFieldX - 2, tokenFieldY - 2, tokenFieldW + 4, rowHeight + 4);
+		frame(graphics, searchFieldX - 2, searchFieldY - 2, searchFieldW + 4, rowHeight + 4);
+
+		button(graphics, loginX, tokenFieldY, 26, rowHeight, mouseX, mouseY, false);
+		Icons.enter(graphics, loginX + 13, tokenFieldY + 9, Theme.TEXT);
+
+		button(graphics, searchX, searchFieldY, 26, rowHeight, mouseX, mouseY, false);
+		Icons.search(graphics, searchX + 13, searchFieldY + 9, Theme.TEXT);
+
+		button(graphics, waveX, searchFieldY, waveW, rowHeight, mouseX, mouseY, false);
+		Icons.equalizer(graphics, waveX + 12, searchFieldY + 9, Theme.ACCENT);
+		graphics.text(font, "Волна", waveX + 21, searchFieldY + 5, Theme.TEXT);
+
+		drawList(graphics, mouseX, mouseY, player);
+		drawNowPlaying(graphics, player);
+		drawVolume(graphics, mouseX, mouseY, player);
 
 		String message = status;
 		if (message.isEmpty() && player.state() == PlayerController.State.LOADING) {
 			message = player.status();
 		}
-		if (!message.isEmpty()) {
-			graphics.text(font, fit(message, PANEL_W - 16), x + 8, y + 40, 0xFF9E9E9E);
+		if (message.isEmpty()) {
+			message = "Пробел — пауза, ← → — переключение треков, колесо над полосой — громкость";
 		}
+		graphics.text(font, fit(message, panelW - PAD * 2), x + PAD, statusY, Theme.TEXT_FAINT);
+	}
 
+	private void drawTabs(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		for (int i = 0; i < tabProviders.size(); i++) {
+			MusicProvider candidate = tabProviders.get(i);
+			int tx = tabX.get(i);
+			int tw = tabW.get(i);
+			boolean active = candidate == provider;
+			boolean hovered = !active && inside(mouseX, mouseY, tx, panelY + 5, tw, 16);
+
+			int background = active ? 0xFF2E2A18 : (hovered ? Theme.BTN_HOVER : Theme.BTN);
+			Theme.rounded(graphics, tx, panelY + 5, tw, 16, background);
+			if (active) {
+				graphics.fill(tx + 2, panelY + 19, tx + tw - 2, panelY + 21, Theme.ACCENT);
+			}
+
+			String label = fit(candidate.displayName(), tw - 8);
+			graphics.text(font, label, tx + (tw - font.width(label)) / 2, panelY + 9,
+					active ? Theme.ACCENT : Theme.TEXT_DIM);
+		}
+	}
+
+	private void drawList(GuiGraphicsExtractor graphics, int mouseX, int mouseY, PlayerController player) {
+		Theme.rounded(graphics, listX, listY, listW, listH, 0x66000000);
 		List<MusicTrack> tracks = results;
+
 		graphics.enableScissor(listX, listY, listX + listW, listY + listH);
-		for (int row = 0; row < ROWS; row++) {
+		for (int row = 0; row < visibleRows; row++) {
 			int index = scroll + row;
 			if (index < 0 || index >= tracks.size()) {
 				break;
 			}
 			MusicTrack track = tracks.get(index);
 			int rowY = listY + row * ROW_H;
-			boolean hovered = mouseX >= listX && mouseX < listX + listW
-					&& mouseY >= rowY && mouseY < rowY + ROW_H - 1;
-			if (hovered) {
-				graphics.fill(listX, rowY, listX + listW, rowY + ROW_H - 1, 0x22FFFFFF);
-			}
+			boolean hovered = inside(mouseX, mouseY, listX, rowY, listW, ROW_H - 2);
 			boolean playing = track.equals(player.current());
-			int color = playing ? 0xFFFFCC00 : 0xFFE0E0E0;
+
+			if (playing) {
+				graphics.fill(listX + 1, rowY, listX + listW - 1, rowY + ROW_H - 2, Theme.ROW_PLAYING);
+				graphics.fill(listX + 1, rowY, listX + 3, rowY + ROW_H - 2, Theme.ACCENT);
+			} else if (hovered) {
+				graphics.fill(listX + 1, rowY, listX + listW - 1, rowY + ROW_H - 2, Theme.ROW_HOVER);
+			}
+
 			int durationWidth = font.width(track.durationText());
-			graphics.text(font, fit(track.displayLine(), listW - durationWidth - 12), listX + 3, rowY + 2, color);
-			graphics.text(font, track.durationText(), listX + listW - durationWidth - 3, rowY + 2, 0xFF808080);
+			int textX = listX + (playing ? 8 : 6);
+			graphics.text(font, fit(track.displayLine(), listW - durationWidth - 20), textX, rowY + 3,
+					playing ? Theme.ACCENT : Theme.TEXT);
+			graphics.text(font, track.durationText(), listX + listW - durationWidth - 4, rowY + 3, Theme.TEXT_FAINT);
 		}
 		graphics.disableScissor();
 
 		if (tracks.isEmpty()) {
-			graphics.text(font, "Найди трек или включи «Мою волну»", listX + 3, listY + 2, 0xFF6E6E6E);
+			graphics.text(font, "Найди трек или включи «Мою волну»", listX + 6, listY + 4, Theme.TEXT_FAINT);
 		}
 
+		if (tracks.size() > visibleRows) {
+			int barHeight = Math.max(12, listH * visibleRows / tracks.size());
+			int barY = listY + (listH - barHeight) * scroll / Math.max(1, tracks.size() - visibleRows);
+			graphics.fill(listX + listW - 2, barY, listX + listW, barY + barHeight, 0x55FFFFFF);
+		}
+	}
+
+	private void drawNowPlaying(GuiGraphicsExtractor graphics, PlayerController player) {
 		MusicTrack current = player.current();
-		String nowPlaying = current == null ? "Ничего не играет" : current.displayLine();
-		graphics.text(font, fit(nowPlaying, PANEL_W - 16), x + 8, y + 184,
-				current == null ? 0xFF808080 : 0xFFFFFFFF);
+		if (current == null) {
+			graphics.text(font, "Ничего не играет", panelX + PAD, nowTitleY, Theme.TEXT_FAINT);
+		} else {
+			graphics.text(font, fit(current.title(), panelW - PAD * 2), panelX + PAD, nowTitleY, Theme.TEXT, true);
+			graphics.text(font, fit(current.artists(), panelW - PAD * 2), panelX + PAD, nowArtistY, Theme.TEXT_DIM);
+		}
 
 		double duration = player.durationSeconds();
 		double position = player.positionSeconds();
-		int filled = duration <= 0 ? 0 : (int) (progressW * Math.min(1.0, position / duration));
+		float progress = duration <= 0 ? 0f : (float) Math.min(1.0, position / duration);
 
-		graphics.fill(progressX, progressY, progressX + progressW, progressY + 4, 0xFF2A2A30);
-		if (filled > 0) {
-			graphics.fill(progressX, progressY, progressX + filled, progressY + 4, 0xFFFFCC00);
-		}
-		int knob = progressX + filled;
-		graphics.fill(knob - 1, progressY - 2, knob + 2, progressY + 6, 0xFFFFFFFF);
+		graphics.text(font, formatTime(position) + " / " + formatTime(duration), panelX + PAD, timeY, Theme.TEXT_FAINT);
 
-		graphics.text(font, formatTime(position) + " / " + formatTime(duration), x + 8, y + 204, 0xFF9E9E9E);
+		String volumeText = Math.round(player.volume() * 100) + "%";
+		graphics.text(font, volumeText, panelX + panelW - PAD - font.width(volumeText), timeY, Theme.TEXT_FAINT);
 
+		Theme.bar(graphics, progressX, progressY, progressW, 5, progress, Theme.ACCENT, Theme.TRACK, true);
+	}
+
+	/** Кнопки транспорта — виджеты IconButton, здесь остаётся только громкость. */
+	private void drawVolume(GuiGraphicsExtractor graphics, int mouseX, int mouseY, PlayerController player) {
 		float volume = player.volume();
-		graphics.text(font, "Громкость", volumeX - font.width("Громкость") - 6, volumeY - 4, 0xFF9E9E9E);
-		graphics.fill(volumeX, volumeY, volumeX + volumeW, volumeY + 4, 0xFF2A2A30);
-		int volumeFilled = (int) (volumeW * volume);
-		if (volumeFilled > 0) {
-			graphics.fill(volumeX, volumeY, volumeX + volumeFilled, volumeY + 4, 0xFFFFCC00);
+		boolean muteHovered = inside(mouseX, mouseY, volumeIconX - 2, transportY, 18, transportH);
+		Icons.speaker(graphics, volumeIconX, transportY + 6, volume, muteHovered ? Theme.ACCENT : Theme.TEXT_DIM);
+
+		boolean volumeHovered = inside(mouseX, mouseY, volumeBarX, transportY, volumeBarW, transportH);
+		int trackColor = volumeHovered ? 0xFF3A3A48 : Theme.TRACK;
+		Theme.bar(graphics, volumeBarX, volumeY, volumeBarW, 5, volume, Theme.ACCENT, trackColor, true);
+	}
+
+	private void button(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int mouseX, int mouseY, boolean primary) {
+		boolean hovered = inside(mouseX, mouseY, x, y, w, h);
+		int background;
+		if (primary) {
+			background = hovered ? Theme.ACCENT_HI : Theme.ACCENT;
+		} else {
+			background = hovered ? Theme.BTN_HOVER : Theme.BTN;
 		}
-		graphics.fill(volumeX + volumeFilled - 1, volumeY - 2, volumeX + volumeFilled + 2, volumeY + 6, 0xFFFFFFFF);
+		Theme.rounded(graphics, x, y, w, h, background);
+		if (!primary && hovered) {
+			graphics.outline(x, y, w, h, 0x33FFFFFF);
+		}
+	}
+
+	private void frame(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
+		Theme.rounded(graphics, x, y, w, h, 0xFF1E1E27);
 	}
 
 	// ---------------------------------------------------------------- ввод
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		if (event.button() == 0) {
-			double mx = event.x();
-			double my = event.y();
+		if (event.button() != 0) {
+			return super.mouseClicked(event, doubleClick);
+		}
 
-			if (inside(mx, my, progressX, progressY - 3, progressW, 10)) {
-				draggingProgress = true;
-				seekTo(mx);
-				return true;
-			}
-			if (inside(mx, my, volumeX, volumeY - 3, volumeW, 10)) {
-				draggingVolume = true;
-				applyVolume(mx);
-				return true;
-			}
+		double mx = event.x();
+		double my = event.y();
+		PlayerController player = PlayerController.get();
 
-			int row = rowAt(mx, my);
-			if (row >= 0) {
-				PlayerController.get().playQueue(results, row);
-				refreshPlayButton();
+		// вкладки сервисов
+		for (int i = 0; i < tabProviders.size(); i++) {
+			if (inside(mx, my, tabX.get(i), panelY + 5, tabW.get(i), 16)) {
+				switchProvider(tabProviders.get(i));
 				return true;
 			}
 		}
+
+		if (inside(mx, my, loginX, tokenFieldY, 26, rowHeight)) {
+			login();
+			return true;
+		}
+		if (inside(mx, my, searchX, searchFieldY, 26, rowHeight)) {
+			doSearch();
+			return true;
+		}
+		if (inside(mx, my, waveX, searchFieldY, waveW, rowHeight)) {
+			loadWave();
+			return true;
+		}
+
+		if (inside(mx, my, volumeIconX - 2, transportY, 18, transportH)) {
+			toggleMute();
+			return true;
+		}
+		if (inside(mx, my, volumeBarX, transportY, volumeBarW, transportH)) {
+			draggingVolume = true;
+			applyVolumeAt(mx);
+			return true;
+		}
+
+		if (inside(mx, my, progressX, progressY - 6, progressW, 17)) {
+			draggingProgress = true;
+			seekTo(mx);
+			return true;
+		}
+
+		int row = rowAt(mx, my);
+		if (row >= 0) {
+			LOGGER.info("discbox: выбран трек {} (индекс {})", results.get(row).displayLine(), row);
+			player.playQueue(results, row);
+			return true;
+		}
+
 		return super.mouseClicked(event, doubleClick);
 	}
 
@@ -254,7 +435,7 @@ public final class DiscboxScreen extends Screen {
 			return true;
 		}
 		if (draggingVolume) {
-			applyVolume(event.x());
+			applyVolumeAt(event.x());
 			return true;
 		}
 		return super.mouseDragged(event, dragX, dragY);
@@ -269,8 +450,12 @@ public final class DiscboxScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+		if (inside(mouseX, mouseY, volumeBarX, transportY, volumeBarW, transportH)) {
+			applyVolume(PlayerController.get().volume() + (float) Math.signum(vertical) * 0.05f);
+			return true;
+		}
 		if (inside(mouseX, mouseY, listX, listY, listW, listH)) {
-			int maxScroll = Math.max(0, results.size() - ROWS);
+			int maxScroll = Math.max(0, results.size() - visibleRows);
 			scroll = Math.max(0, Math.min(maxScroll, scroll - (int) Math.signum(vertical)));
 			return true;
 		}
@@ -279,6 +464,9 @@ public final class DiscboxScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
+		boolean fieldFocused = (searchField != null && searchField.isFocused())
+				|| (tokenField != null && tokenField.isFocused());
+
 		if (event.key() == InputConstants.KEY_RETURN) {
 			if (searchField != null && searchField.isFocused()) {
 				doSearch();
@@ -289,13 +477,24 @@ public final class DiscboxScreen extends Screen {
 				return true;
 			}
 		}
-		return super.keyPressed(event);
-	}
 
-	@Override
-	public void tick() {
-		super.tick();
-		refreshPlayButton();
+		if (!fieldFocused) {
+			PlayerController player = PlayerController.get();
+			if (event.key() == InputConstants.KEY_SPACE) {
+				player.togglePause();
+				return true;
+			}
+			if (event.key() == InputConstants.KEY_LEFT) {
+				player.previous();
+				return true;
+			}
+			if (event.key() == InputConstants.KEY_RIGHT) {
+				player.next();
+				return true;
+			}
+		}
+
+		return super.keyPressed(event);
 	}
 
 	@Override
@@ -311,6 +510,7 @@ public final class DiscboxScreen extends Screen {
 			config.provider = provider.id();
 		}
 		config.save();
+		open = false;
 		super.removed();
 	}
 
@@ -382,14 +582,25 @@ public final class DiscboxScreen extends Screen {
 			scroll = 0;
 			status = "Моя волна: " + tracks.size() + " треков";
 			PlayerController.get().playQueue(tracks, 0);
-			refreshPlayButton();
 		});
+	}
+
+	private void togglePlayback() {
+		PlayerController player = PlayerController.get();
+		if (player.current() == null) {
+			status = "Сначала выбери трек в списке или включи «Мою волну»";
+			return;
+		}
+		LOGGER.info("discbox: воспроизведение -> {}",
+				player.state() == PlayerController.State.PLAYING ? "пауза" : "играть");
+		player.togglePause();
 	}
 
 	private void switchProvider(MusicProvider candidate) {
 		if (candidate == null || candidate == provider) {
 			return;
 		}
+		LOGGER.info("discbox: сервис переключён на {}", candidate.id());
 		provider = candidate;
 		results = List.of();
 		scroll = 0;
@@ -402,19 +613,28 @@ public final class DiscboxScreen extends Screen {
 		PlayerController.get().seek(fraction * PlayerController.get().durationSeconds());
 	}
 
-	private void applyVolume(double mouseX) {
-		float volume = (float) Math.max(0.0, Math.min(1.0, (mouseX - volumeX) / volumeW));
-		PlayerController.get().setVolume(volume);
-		DiscboxConfig.get().volume = volume;
+	private void applyVolumeAt(double mouseX) {
+		float volume = (float) Math.max(0.0, Math.min(1.0, (mouseX - volumeBarX) / (double) volumeBarW));
+		applyVolume(volume);
 	}
 
-	private void refreshPlayButton() {
-		if (playButton == null) {
-			return;
+	private void applyVolume(float volume) {
+		float clamped = Math.max(0f, Math.min(1f, volume));
+		PlayerController.get().setVolume(clamped);
+		DiscboxConfig.get().volume = clamped;
+		if (clamped > 0.001f) {
+			lastAudibleVolume = clamped;
 		}
-		Component label = playLabel();
-		if (!label.getString().equals(playButton.getMessage().getString())) {
-			playButton.setMessage(label);
+	}
+
+	private void toggleMute() {
+		if (PlayerController.get().volume() > 0.001f) {
+			lastAudibleVolume = PlayerController.get().volume();
+			LOGGER.info("discbox: mute (было {}%)", Math.round(lastAudibleVolume * 100));
+			applyVolume(0f);
+		} else {
+			applyVolume(lastAudibleVolume > 0.001f ? lastAudibleVolume : 0.7f);
+			LOGGER.info("discbox: звук возвращён ({}%)", Math.round(lastAudibleVolume * 100));
 		}
 	}
 
@@ -430,7 +650,10 @@ public final class DiscboxScreen extends Screen {
 	}
 
 	private String fit(String text, int maxWidth) {
-		if (maxWidth <= 0 || font.width(text) <= maxWidth) {
+		if (text == null || text.isEmpty() || maxWidth <= 0) {
+			return text == null ? "" : text;
+		}
+		if (font.width(text) <= maxWidth) {
 			return text;
 		}
 		int end = text.length();
