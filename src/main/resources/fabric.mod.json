@@ -1,0 +1,23 @@
+{
+	"schemaVersion": 1,
+	"id": "yandexmusic",
+	"version": "${version}",
+	"name": "Yandex Music Player",
+	"description": "Музыкальный плеер прямо в игре. Сейчас — Яндекс Музыка, с заделом на другие сервисы.",
+	"authors": [
+		"danik"
+	],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.danik.yandexmusic.client.YandexMusicClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
