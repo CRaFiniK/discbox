@@ -1,8 +1,8 @@
-package dev.danik.yandexmusic.provider.yandex;
+package dev.danik.discbox.provider.yandex;
 
-import dev.danik.yandexmusic.config.MusicConfig;
-import dev.danik.yandexmusic.provider.MusicProvider;
-import dev.danik.yandexmusic.provider.MusicTrack;
+import dev.danik.discbox.config.DiscboxConfig;
+import dev.danik.discbox.provider.MusicProvider;
+import dev.danik.discbox.provider.MusicTrack;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -14,7 +14,7 @@ public final class YandexMusicProvider implements MusicProvider {
 	private final YandexApi api = new YandexApi();
 
 	public YandexMusicProvider() {
-		String saved = MusicConfig.get().tokens.get(ID);
+		String saved = DiscboxConfig.get().tokens.get(ID);
 		if (saved != null && !saved.isBlank()) {
 			api.setToken(saved);
 		}
@@ -44,7 +44,7 @@ public final class YandexMusicProvider implements MusicProvider {
 
 		api.setToken(token);
 		CompletableFuture<String> validation = api.accountName().thenApply(name -> {
-			MusicConfig config = MusicConfig.get();
+			DiscboxConfig config = DiscboxConfig.get();
 			config.tokens.put(ID, token);
 			config.provider = ID;
 			config.save();

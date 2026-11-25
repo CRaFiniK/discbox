@@ -1,10 +1,10 @@
-package dev.danik.yandexmusic.player;
+package dev.danik.discbox.player;
 
-import dev.danik.yandexmusic.audio.AudioEngine;
-import dev.danik.yandexmusic.provider.MusicProvider;
-import dev.danik.yandexmusic.provider.MusicProviders;
-import dev.danik.yandexmusic.provider.MusicTrack;
-import dev.danik.yandexmusic.util.Errors;
+import dev.danik.discbox.audio.AudioEngine;
+import dev.danik.discbox.provider.MusicProvider;
+import dev.danik.discbox.provider.MusicProviders;
+import dev.danik.discbox.provider.MusicTrack;
+import dev.danik.discbox.util.Errors;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +28,7 @@ public final class PlayerController {
 
 	private final AudioEngine audio = new AudioEngine();
 	private final ExecutorService io = Executors.newSingleThreadExecutor(task -> {
-		Thread thread = new Thread(task, "yandexmusic-io");
+		Thread thread = new Thread(task, "discbox-io");
 		thread.setDaemon(true);
 		return thread;
 	});
@@ -132,7 +132,7 @@ public final class PlayerController {
 				pausedAt = 0;
 				state = State.PLAYING;
 				status = "";
-				audio.play(audioBytes, 0, this::next);
+				audio.play(audioBytes, 0, this::next, this::onAudioFailure);
 			} catch (Exception error) {
 				if (token != request) {
 					return;
@@ -188,7 +188,7 @@ public final class PlayerController {
 			return;
 		}
 		state = State.PLAYING;
-		audio.play(audioBytes, pausedAt, this::next);
+		audio.play(audioBytes, pausedAt, this::next, this::onAudioFailure);
 	}
 
 	/** Перемотка внутри текущего трека. */
@@ -196,7 +196,7 @@ public final class PlayerController {
 		double target = Math.max(0, Math.min(seconds, durationSeconds()));
 		pausedAt = target;
 		if (state == State.PLAYING && currentAudio != null) {
-			audio.play(currentAudio, target, this::next);
+			audio.play(currentAudio, target, this::next, this::onAudioFailure);
 		}
 	}
 
@@ -205,5 +205,10 @@ public final class PlayerController {
 		audio.stop();
 		state = State.IDLE;
 		pausedAt = 0;
+	}
+
+	private void onAudioFailure(Throwable error) {
+		state = State.IDLE;
+		status = Errors.text(error);
 	}
 }

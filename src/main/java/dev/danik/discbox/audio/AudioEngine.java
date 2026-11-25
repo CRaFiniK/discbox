@@ -1,21 +1,29 @@
-package dev.danik.yandexmusic.audio;
+package dev.danik.discbox.audio;
 
 import javazoom.jl.decoder.Decoder;
 import javazoom.jl.decoder.JavaLayerException;
 import javazoom.jl.player.AudioDevice;
 import javazoom.jl.player.advanced.AdvancedPlayer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.DataLine;
 import javax.sound.sampled.SourceDataLine;
 import java.io.ByteArrayInputStream;
+import java.util.function.Consumer;
 
 /**
  * Проигрывание MP3 в отдельном потоке: JLayer декодирует, JavaSound выводит
  * PCM на устройство. Перемотка — по номеру MP3-фрейма.
+ *
+ * <p>Важная деталь JLayer: {@code AudioDevice.open(Decoder)} вызывается до
+ * декодирования первого фрейма, когда частота и число каналов ещё нули.
+ * Поэтому линию открываем лениво — на первой записи, когда формат уже известен.</p>
  */
 public final class AudioEngine {
+	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
 	/** MPEG-1 Layer III: 38.28125 фрейма в секунду. */
 	private static final double MP3_FRAMES_PER_SECOND = 38.28125;
 
@@ -47,8 +55,9 @@ public final class AudioEngine {
 	 * Запускает трек с указанной секунды.
 	 *
 	 * @param onFinished вызывается, если трек доиграл сам (не был остановлен)
+	 * @param onError    вызывается, если воспроизведение не удалось начать
 	 */
-	public synchronized void play(byte[] audio, double startSeconds, Runnable onFinished) {
+	public synchronized void play(byte[] audio, double startSeconds, Runnable onFinished, Consumer<Throwable> onError) {
 		shutdown();
 
 		// Новая генерация делает старые потоки «чужими»: они не смогут ни
@@ -60,19 +69,23 @@ public final class AudioEngine {
 
 		Thread thread = new Thread(() -> {
 			AdvancedPlayer created = null;
+			Throwable failure = null;
 			try {
 				created = new AdvancedPlayer(new ByteArrayInputStream(audio), newDevice);
 				AdvancedPlayer owner = created;
 				synchronized (AudioEngine.this) {
 					player = owner;
 				}
+				// Внимание: у AdvancedPlayer это play(startFrame, endFrame):
+				// сначала пропускаются фреймы до startFrame, затем играем до endFrame.
 				int startFrame = (int) (from * MP3_FRAMES_PER_SECOND);
-				owner.play(Integer.MAX_VALUE, startFrame);
-			} catch (Throwable ignored) {
-				// конец трека или устройство закрыли при остановке
+				owner.play(startFrame, Integer.MAX_VALUE);
+			} catch (Throwable error) {
+				failure = error;
 			} finally {
 				newDevice.close();
 				boolean finished;
+				boolean ownsPlayback;
 				synchronized (AudioEngine.this) {
 					if (player == created) {
 						player = null;
@@ -80,13 +93,22 @@ public final class AudioEngine {
 					if (device == newDevice) {
 						device = null;
 					}
-					finished = generation == currentGeneration;
+					ownsPlayback = generation == currentGeneration;
+					finished = ownsPlayback && failure == null;
 				}
-				if (finished && onFinished != null) {
-					onFinished.run();
+
+				if (ownsPlayback) {
+					if (failure != null) {
+						LOGGER.error("Не удалось воспроизвести трек", failure);
+						if (onError != null) {
+							onError.accept(failure);
+						}
+					} else if (finished && onFinished != null) {
+						onFinished.run();
+					}
 				}
 			}
-		}, "yandexmusic-audio");
+		}, "discbox-audio");
 		thread.setDaemon(true);
 		thread.start();
 	}
@@ -122,10 +144,11 @@ public final class AudioEngine {
 	private static final class LineDevice implements AudioDevice {
 		private final AudioEngine engine;
 		private final double startSeconds;
+		private Decoder decoder;
 		private SourceDataLine line;
-		private float sampleRate = 44100f;
+		private volatile float sampleRate = 44100f;
 		private int channels = 2;
-		private float gain;
+		private volatile float gain;
 		private long frames;
 
 		LineDevice(AudioEngine engine, double startSeconds) {
@@ -156,17 +179,26 @@ public final class AudioEngine {
 			return current != null && current.isOpen();
 		}
 
+		/**
+		 * Формат на этом этапе ещё неизвестен (декодер не видел ни одного фрейма),
+		 * поэтому только запоминаем декодер и открываем линию позже.
+		 */
 		@Override
-		public void open(Decoder decoder) throws JavaLayerException {
-			if (decoder == null) {
-				throw new JavaLayerException("декодер не передан");
+		public void open(Decoder decoder) {
+			this.decoder = decoder;
+			this.gain = engine.volume;
+		}
+
+		private void ensureLine() throws JavaLayerException {
+			SourceDataLine current = line;
+			if (current != null && current.isOpen()) {
+				return;
 			}
 
-			int frequency = decoder.getOutputFrequency() > 0 ? decoder.getOutputFrequency() : 44100;
-			int channelCount = Math.max(1, decoder.getOutputChannels());
+			int frequency = decoder != null && decoder.getOutputFrequency() > 0 ? decoder.getOutputFrequency() : 44100;
+			int channelCount = decoder != null && decoder.getOutputChannels() > 0 ? decoder.getOutputChannels() : 2;
 			AudioFormat format = new AudioFormat(frequency, 16, channelCount, true, false);
 
-			close();
 			try {
 				SourceDataLine opened = (SourceDataLine) AudioSystem.getLine(new DataLine.Info(SourceDataLine.class, format));
 				opened.open(format, 1 << 16);
@@ -174,22 +206,25 @@ public final class AudioEngine {
 				line = opened;
 				sampleRate = frequency;
 				channels = channelCount;
+				LOGGER.info("Аудиовыход открыт: {} Гц, {} канал(а)", frequency, channelCount);
 			} catch (Exception error) {
 				throw new JavaLayerException("нет доступного аудиоустройства: " + error.getMessage(), error);
 			}
 		}
 
 		@Override
-		public void write(short[] samples, int offset, int length) {
+		public void write(short[] samples, int offset, int length) throws JavaLayerException {
+			ensureLine();
+
 			SourceDataLine current = line;
 			if (current == null) {
 				return;
 			}
 
-			float volume = gain;
+			float currentGain = gain;
 			byte[] buffer = new byte[length * 2];
 			for (int i = 0; i < length; i++) {
-				int value = (int) (samples[offset + i] * volume);
+				int value = currentGain >= 1f ? samples[offset + i] : (int) (samples[offset + i] * currentGain);
 				if (value > Short.MAX_VALUE) {
 					value = Short.MAX_VALUE;
 				} else if (value < Short.MIN_VALUE) {
@@ -199,7 +234,7 @@ public final class AudioEngine {
 				buffer[i * 2 + 1] = (byte) (value >> 8);
 			}
 			current.write(buffer, 0, buffer.length);
-			frames += length / channels;
+			frames += length / Math.max(1, channels);
 		}
 
 		@Override

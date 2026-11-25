@@ -1,4 +1,4 @@
-package dev.danik.yandexmusic.provider;
+package dev.danik.discbox.provider;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;

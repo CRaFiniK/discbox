@@ -1,24 +1,24 @@
-package dev.danik.yandexmusic.client;
+package dev.danik.discbox.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import dev.danik.yandexmusic.config.MusicConfig;
-import dev.danik.yandexmusic.player.PlayerController;
-import dev.danik.yandexmusic.provider.MusicProviders;
-import dev.danik.yandexmusic.provider.yandex.YandexMusicProvider;
+import dev.danik.discbox.config.DiscboxConfig;
+import dev.danik.discbox.player.PlayerController;
+import dev.danik.discbox.provider.MusicProviders;
+import dev.danik.discbox.provider.yandex.YandexMusicProvider;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 
-public final class YandexMusicClient implements ClientModInitializer {
-	public static final String MOD_ID = "yandexmusic";
+public final class DiscboxClient implements ClientModInitializer {
+	public static final String MOD_ID = "discbox";
 
 	private KeyMapping openKey;
 
 	@Override
 	public void onInitializeClient() {
-		MusicConfig config = MusicConfig.get();
+		DiscboxConfig config = DiscboxConfig.get();
 
 		MusicProviders.register(new YandexMusicProvider());
 		PlayerController.get().setVolume(config.volume);
@@ -29,7 +29,7 @@ public final class YandexMusicClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (openKey.consumeClick()) {
-				client.setScreenAndShow(new MusicScreen());
+				client.setScreenAndShow(new DiscboxScreen());
 			}
 		});
 	}

@@ -1,4 +1,4 @@
-package dev.danik.yandexmusic.provider;
+package dev.danik.discbox.provider;
 
 /**
  * Один трек в не зависящем от сервиса виде.

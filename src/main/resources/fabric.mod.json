@@ -1,9 +1,9 @@
 {
 	"schemaVersion": 1,
-	"id": "yandexmusic",
+	"id": "discbox",
 	"version": "${version}",
-	"name": "Yandex Music Player",
-	"description": "Музыкальный плеер прямо в игре. Сейчас — Яндекс Музыка, с заделом на другие сервисы.",
+	"name": "Discbox",
+	"description": "Музыкальный плеер прямо в игре. Сейчас — Яндекс Музыка, дальше — другие сервисы.",
 	"authors": [
 		"danik"
 	],
@@ -11,7 +11,7 @@
 	"environment": "client",
 	"entrypoints": {
 		"client": [
-			"dev.danik.yandexmusic.client.YandexMusicClient"
+			"dev.danik.discbox.client.DiscboxClient"
 		]
 	},
 	"depends": {

@@ -1,12 +1,12 @@
-package dev.danik.yandexmusic.client;
+package dev.danik.discbox.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import dev.danik.yandexmusic.config.MusicConfig;
-import dev.danik.yandexmusic.player.PlayerController;
-import dev.danik.yandexmusic.provider.MusicProvider;
-import dev.danik.yandexmusic.provider.MusicProviders;
-import dev.danik.yandexmusic.provider.MusicTrack;
-import dev.danik.yandexmusic.util.Errors;
+import dev.danik.discbox.config.DiscboxConfig;
+import dev.danik.discbox.player.PlayerController;
+import dev.danik.discbox.provider.MusicProvider;
+import dev.danik.discbox.provider.MusicProviders;
+import dev.danik.discbox.provider.MusicTrack;
+import dev.danik.discbox.util.Errors;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -18,7 +18,7 @@ import net.minecraft.network.chat.Component;
 import java.util.List;
 
 /** Экран плеера: вход по токену, поиск, «Моя волна» и управление воспроизведением. */
-public final class MusicScreen extends Screen {
+public final class DiscboxScreen extends Screen {
 	private static final int PANEL_W = 380;
 	private static final int PANEL_H = 242;
 	private static final int ROW_H = 14;
@@ -55,8 +55,8 @@ public final class MusicScreen extends Screen {
 	private boolean draggingProgress;
 	private boolean draggingVolume;
 
-	public MusicScreen() {
-		super(Component.literal("Yandex Music"));
+	public DiscboxScreen() {
+		super(Component.literal("discbox"));
 		this.provider = MusicProviders.primary();
 	}
 
@@ -88,7 +88,7 @@ public final class MusicScreen extends Screen {
 		tokenField.setMaxLength(4096);
 		tokenField.setHint(Component.literal("OAuth-токен Яндекс Музыки"));
 		if (provider != null) {
-			tokenField.setValue(MusicConfig.get().tokens.getOrDefault(provider.id(), ""));
+			tokenField.setValue(DiscboxConfig.get().tokens.getOrDefault(provider.id(), ""));
 		}
 		addRenderableWidget(tokenField);
 
@@ -154,7 +154,7 @@ public final class MusicScreen extends Screen {
 
 		graphics.fill(x, y, x + PANEL_W, y + PANEL_H, 0xF0121216);
 		graphics.outline(x, y, PANEL_W, PANEL_H, 0xFF3C3C46);
-		graphics.text(font, "Яндекс Музыка", x + 8, y + 6, 0xFFFFCC00, true);
+		graphics.text(font, "discbox", x + 8, y + 6, 0xFFFFCC00, true);
 
 		String message = status;
 		if (message.isEmpty() && player.state() == PlayerController.State.LOADING) {
@@ -305,7 +305,7 @@ public final class MusicScreen extends Screen {
 
 	@Override
 	public void removed() {
-		MusicConfig config = MusicConfig.get();
+		DiscboxConfig config = DiscboxConfig.get();
 		config.volume = PlayerController.get().volume();
 		if (provider != null) {
 			config.provider = provider.id();
@@ -405,7 +405,7 @@ public final class MusicScreen extends Screen {
 	private void applyVolume(double mouseX) {
 		float volume = (float) Math.max(0.0, Math.min(1.0, (mouseX - volumeX) / volumeW));
 		PlayerController.get().setVolume(volume);
-		MusicConfig.get().volume = volume;
+		DiscboxConfig.get().volume = volume;
 	}
 
 	private void refreshPlayButton() {

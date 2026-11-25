@@ -1,10 +1,10 @@
-package dev.danik.yandexmusic.provider.yandex;
+package dev.danik.discbox.provider.yandex;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import dev.danik.yandexmusic.provider.MusicTrack;
+import dev.danik.discbox.provider.MusicTrack;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;

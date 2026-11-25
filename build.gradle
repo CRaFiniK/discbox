@@ -37,3 +37,31 @@ java {
 	sourceCompatibility = JavaVersion.VERSION_25
 	targetCompatibility = JavaVersion.VERSION_25
 }
+
+// Автоматически кладём собранный jar в папку mods клиента после каждой сборки.
+// Путь задаётся свойством mods_dir (gradle.properties) или -Pmods_dir=...;
+// пустое значение отключает копирование.
+def modsDir = providers.gradleProperty('mods_dir').getOrElse('')
+
+tasks.register('deployToMods', Copy) {
+	group = 'discbox'
+	description = 'Копирует собранный jar в папку mods профиля Minecraft'
+
+	onlyIf {
+		!modsDir.isBlank() && file(modsDir).isDirectory()
+	}
+
+	doFirst {
+		// Убираем предыдущие сборки мода, чтобы не копились старые версии.
+		delete fileTree(modsDir) {
+			include "${project.archives_base_name}-*.jar"
+		}
+	}
+
+	from tasks.named('jar')
+	into modsDir
+}
+
+tasks.named('build') {
+	finalizedBy 'deployToMods'
+}
