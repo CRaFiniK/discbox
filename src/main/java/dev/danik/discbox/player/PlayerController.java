@@ -1,6 +1,7 @@
 package dev.danik.discbox.player;
 
 import dev.danik.discbox.audio.AudioEngine;
+import dev.danik.discbox.config.DiscboxConfig;
 import dev.danik.discbox.provider.MusicProvider;
 import dev.danik.discbox.provider.MusicProviders;
 import dev.danik.discbox.provider.MusicTrack;
@@ -11,7 +12,13 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Очередь воспроизведения и состояние плеера. */
+/**
+ * Очередь воспроизведения и состояние плеера.
+ *
+ * <p>Очередь бывает двух видов: обычная (поиск, избранное) — играет по кругу,
+ * и «волна» — когда треки заканчиваются, сервис отдаёт следующую порцию, поэтому
+ * музыка идёт без остановки.</p>
+ */
 public final class PlayerController {
 	public enum State {
 		IDLE,
@@ -41,6 +48,10 @@ public final class PlayerController {
 	private volatile String status = "";
 	private volatile double pausedAt;
 	private volatile int request;
+	/** Волна: очередь пополняется сама. */
+	private boolean endless;
+	private boolean appending;
+	private float lastAudible = 0.7f;
 
 	private PlayerController() {
 	}
@@ -65,6 +76,10 @@ public final class PlayerController {
 		return List.copyOf(queue);
 	}
 
+	public synchronized boolean endless() {
+		return endless;
+	}
+
 	public double durationSeconds() {
 		MusicTrack track = current();
 		return track == null ? 0 : Math.max(0, track.durationMs()) / 1000.0;
@@ -75,17 +90,48 @@ public final class PlayerController {
 	}
 
 	public void setVolume(float volume) {
-		audio.setVolume(volume);
+		float clamped = Math.max(0f, Math.min(1f, volume));
+		audio.setVolume(clamped);
+		DiscboxConfig.get().volume = clamped;
+		if (clamped > 0.001f) {
+			lastAudible = clamped;
+		}
 	}
 
 	public float volume() {
 		return audio.getVolume();
 	}
 
+	public boolean muted() {
+		return volume() <= 0.001f;
+	}
+
+	/** Прибавить/убавить звук (шаг 0.05 за щелчок колеса). */
+	public void changeVolume(float delta) {
+		setVolume(volume() + delta);
+	}
+
+	public void toggleMute() {
+		if (muted()) {
+			setVolume(lastAudible > 0.001f ? lastAudible : 0.7f);
+		} else {
+			setVolume(0f);
+		}
+	}
+
 	// ---------------------------------------------------------------- управление
 
-	/** Ставит список треков в очередь и сразу включает нужный. */
+	/** Ставит список треков в очередь и сразу включает нужный (играет по кругу). */
 	public void playQueue(List<MusicTrack> tracks, int startIndex) {
+		playQueue(tracks, startIndex, false);
+	}
+
+	/**
+	 * Ставит список в очередь.
+	 *
+	 * @param endless пополнять очередь у сервиса, когда треки заканчиваются
+	 */
+	public void playQueue(List<MusicTrack> tracks, int startIndex, boolean endless) {
 		if (tracks == null || tracks.isEmpty()) {
 			return;
 		}
@@ -93,6 +139,8 @@ public final class PlayerController {
 			queue.clear();
 			queue.addAll(tracks);
 			index = Math.floorMod(startIndex, queue.size());
+			this.endless = endless;
+			appending = false;
 		}
 		playCurrent();
 	}
@@ -103,12 +151,17 @@ public final class PlayerController {
 
 	private void playCurrent() {
 		MusicTrack track;
+		boolean prefetch;
 		synchronized (this) {
 			if (queue.isEmpty() || index < 0) {
 				return;
 			}
 			track = queue.get(index);
 			current = track;
+			prefetch = endless && index >= queue.size() - 2;
+		}
+		if (prefetch) {
+			appendWave(null);
 		}
 
 		int token = ++request;
@@ -144,13 +197,28 @@ public final class PlayerController {
 	}
 
 	public void next() {
+		boolean grow;
 		synchronized (this) {
 			if (queue.isEmpty()) {
 				return;
 			}
-			index = Math.floorMod(index + 1, queue.size());
+			grow = endless && index + 1 >= queue.size();
+			if (!grow) {
+				index = Math.floorMod(index + 1, queue.size());
+			}
 		}
-		playCurrent();
+		if (!grow) {
+			playCurrent();
+			return;
+		}
+
+		int known = queueSize();
+		appendWave(() -> {
+			synchronized (PlayerController.this) {
+				index = queue.size() > known ? known : 0;
+			}
+			playCurrent();
+		});
 	}
 
 	public void previous() {
@@ -205,6 +273,86 @@ public final class PlayerController {
 		audio.stop();
 		state = State.IDLE;
 		pausedAt = 0;
+	}
+
+	// ---------------------------------------------------------------- волна
+
+	private synchronized int queueSize() {
+		return queue.size();
+	}
+
+	private boolean hasTrack(MusicTrack track) {
+		for (MusicTrack queued : queue) {
+			if (queued.providerId().equals(track.providerId()) && queued.id().equals(track.id())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Догружает следующую порцию волны и вызывает {@code after} в потоке ввода-вывода.
+	 * Без {@code after} работает как предзагрузка.
+	 */
+	private void appendWave(Runnable after) {
+		MusicTrack last = current();
+		if (last == null) {
+			if (after != null) {
+				after.run();
+			}
+			return;
+		}
+
+		MusicProvider provider = MusicProviders.byId(last.providerId());
+		if (provider == null) {
+			if (after != null) {
+				after.run();
+			}
+			return;
+		}
+
+		List<MusicTrack> snapshot;
+		synchronized (this) {
+			if (appending) {
+				if (after != null) {
+					after.run();
+				}
+				return;
+			}
+			appending = true;
+			snapshot = List.copyOf(queue);
+		}
+
+		if (status.isEmpty()) {
+			status = "Догружаю волну…";
+		}
+
+		io.submit(() -> {
+			List<MusicTrack> more = List.of();
+			try {
+				List<MusicTrack> fetched = provider.moreWave(snapshot).join();
+				if (fetched != null) {
+					more = fetched;
+				}
+			} catch (Exception ignored) {
+				// сеть отвалилась — просто останемся на текущей очереди
+			}
+
+			synchronized (this) {
+				appending = false;
+				for (MusicTrack track : more) {
+					if (track != null && !hasTrack(track)) {
+						queue.add(track);
+					}
+				}
+			}
+			if (status.startsWith("Догружаю")) {
+				status = "";
+			}
+			if (after != null) {
+				after.run();
+			}
+		});
 	}
 
 	private void onAudioFailure(Throwable error) {

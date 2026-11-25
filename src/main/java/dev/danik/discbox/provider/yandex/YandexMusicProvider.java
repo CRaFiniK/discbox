@@ -69,6 +69,15 @@ public final class YandexMusicProvider implements MusicProvider {
 	}
 
 	@Override
+	public CompletableFuture<List<MusicTrack>> moreWave(List<MusicTrack> played) {
+		String last = "";
+		if (played != null && !played.isEmpty()) {
+			last = played.get(played.size() - 1).id();
+		}
+		return api.personalWave(last);
+	}
+
+	@Override
 	public CompletableFuture<byte[]> loadAudio(MusicTrack track) {
 		return api.download(track.id());
 	}

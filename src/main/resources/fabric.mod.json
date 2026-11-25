@@ -4,6 +4,7 @@
 	"version": "${version}",
 	"name": "Discbox",
 	"description": "Музыкальный плеер прямо в игре. Сейчас — Яндекс Музыка, дальше — другие сервисы.",
+	"icon": "icon.png",
 	"authors": [
 		"danik"
 	],

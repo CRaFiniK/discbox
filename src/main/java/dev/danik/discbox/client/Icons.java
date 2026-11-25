@@ -29,9 +29,21 @@ final class Icons {
 		}
 	}
 
+	/** Пауза обычного размера (кнопки экрана). */
 	static void pause(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
-		graphics.fill(centerX - 4, centerY - 5, centerX - 1, centerY + 5, color);
-		graphics.fill(centerX + 1, centerY - 5, centerX + 4, centerY + 5, color);
+		pause(graphics, centerX, centerY, 10, color);
+	}
+
+	/**
+	 * Пауза высотой ровно {@code size} px: две плашки с зазором.
+	 * Мелкая (7) — для карточки HUD, обычная (10) — для кнопок экрана.
+	 */
+	static void pause(GuiGraphicsExtractor graphics, int centerX, int centerY, int size, int color) {
+		int top = centerY - size / 2;
+		int wide = Math.max(1, size / 3);
+		int gap = Math.max(1, size / 8);
+		graphics.fill(centerX - gap - wide, top, centerX - gap, top + size, color);
+		graphics.fill(centerX + gap, top, centerX + gap + wide, top + size, color);
 	}
 
 	static void next(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
@@ -42,6 +54,44 @@ final class Icons {
 	static void previous(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
 		graphics.fill(centerX - 6, centerY - 5, centerX - 4, centerY + 5, color);
 		playLeft(graphics, centerX + 5, centerY, 8, color);
+	}
+
+	/** Мелкий «следующий»: треугольник и черта у его вершины. */
+	static void nextSmall(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
+		play(graphics, centerX - 2, centerY, 7, color);
+		graphics.fill(centerX + 2, centerY - 3, centerX + 4, centerY + 4, color);
+	}
+
+	/** Мелкий «предыдущий»: черта и треугольник вершиной влево. */
+	static void previousSmall(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
+		graphics.fill(centerX - 4, centerY - 3, centerX - 2, centerY + 4, color);
+		playLeft(graphics, centerX + 4, centerY, 7, color);
+	}
+
+	/** Мелкий динамик для карточки HUD. */
+	static void speakerSmall(GuiGraphicsExtractor graphics, int x, int y, float volume, int color) {
+		graphics.fill(x, y + 3, x + 2, y + 6, color);
+		graphics.fill(x + 2, y + 2, x + 3, y + 7, color);
+		graphics.fill(x + 3, y + 1, x + 4, y + 8, color);
+
+		if (volume <= 0.001f) {
+			// крестик «звук выключен»
+			graphics.fill(x + 6, y + 3, x + 7, y + 4, color);
+			graphics.fill(x + 8, y + 4, x + 9, y + 5, color);
+			graphics.fill(x + 7, y + 4, x + 8, y + 5, color);
+			graphics.fill(x + 7, y + 5, x + 8, y + 6, color);
+			graphics.fill(x + 6, y + 5, x + 7, y + 6, color);
+			graphics.fill(x + 8, y + 5, x + 9, y + 6, color);
+			return;
+		}
+
+		graphics.fill(x + 6, y + 3, x + 7, y + 5, color);
+		if (volume > 0.35f) {
+			graphics.fill(x + 8, y + 2, x + 9, y + 7, color);
+		}
+		if (volume > 0.7f) {
+			graphics.fill(x + 10, y + 1, x + 11, y + 8, color);
+		}
 	}
 
 	/** Динамик: корпус, рупор и «волны» по текущей громкости. */
@@ -91,6 +141,32 @@ final class Icons {
 			int top = centerY - heights[i] / 2;
 			graphics.fill(barX, top, barX + 2, top + heights[i], color);
 		}
+	}
+
+	/** Сердечко — лайк/избранное. */
+	static void heart(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
+		int left = centerX - 5;
+		int top = centerY - 4;
+		graphics.fill(left + 1, top, left + 4, top + 1, color);
+		graphics.fill(left + 6, top, left + 9, top + 1, color);
+		graphics.fill(left, top + 1, left + 10, top + 5, color);
+		graphics.fill(left + 1, top + 5, left + 9, top + 6, color);
+		graphics.fill(left + 2, top + 6, left + 8, top + 7, color);
+		graphics.fill(left + 3, top + 7, left + 7, top + 8, color);
+		graphics.fill(left + 4, top + 8, left + 6, top + 9, color);
+	}
+
+	/** Мини-карточка HUD: рамка, обложка и две строки. */
+	static void card(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
+		int left = centerX - 6;
+		int top = centerY - 4;
+		graphics.fill(left, top, left + 12, top + 1, color);
+		graphics.fill(left, top + 8, left + 12, top + 9, color);
+		graphics.fill(left, top + 1, left + 1, top + 8, color);
+		graphics.fill(left + 11, top + 1, left + 12, top + 8, color);
+		graphics.fill(left + 2, top + 2, left + 5, top + 7, color);
+		graphics.fill(left + 6, top + 2, left + 10, top + 3, color);
+		graphics.fill(left + 6, top + 5, left + 9, top + 6, color);
 	}
 
 	/** Стрелка вправо — вход по токену. */

@@ -90,7 +90,18 @@ public final class YandexApi {
 	}
 
 	public CompletableFuture<List<MusicTrack>> personalWave() {
-		return getJson("/rotor/station/user:onyourwave/tracks?settings2=true").thenApply(root -> {
+		return personalWave("");
+	}
+
+	/**
+	 * Следующая порция волны. Сервис продолжает подборку с трека, переданного
+	 * в {@code queue}, поэтому волна не обрывается на первых пяти песнях.
+	 */
+	public CompletableFuture<List<MusicTrack>> personalWave(String afterTrackId) {
+		String queue = afterTrackId == null || afterTrackId.isBlank()
+				? ""
+				: "&queue=" + URLEncoder.encode(afterTrackId, StandardCharsets.UTF_8);
+		return getJson("/rotor/station/user:onyourwave/tracks?settings2=true" + queue).thenApply(root -> {
 			List<MusicTrack> tracks = new ArrayList<>();
 			JsonObject result = child(root, "result");
 			JsonArray sequence = result == null ? null : result.getAsJsonArray("sequence");
@@ -352,7 +363,32 @@ public final class YandexApi {
 
 		long duration = track.has("durationMs") ? track.get("durationMs").getAsLong() : 0L;
 		return new MusicTrack("yandex", id, albumId, str(track, "title", "Без названия"),
-				String.join(", ", artists), duration);
+				String.join(", ", artists), duration, coverUrl(track, albums));
+	}
+
+	/** Ссылка на обложку альбома в размере для HUD. */
+	private static String coverUrl(JsonObject track, JsonArray albums) {
+		String uri = "";
+		if (albums != null && !albums.isEmpty()) {
+			uri = str(obj(albums.get(0)), "coverUri", "");
+		}
+		if (uri.isEmpty()) {
+			uri = str(track, "coverUri", "");
+		}
+		if (uri.isEmpty()) {
+			return "";
+		}
+		if (uri.contains("%%")) {
+			uri = uri.replace("%%", "400x400");
+		}
+		// Сервис отдаёт и «//host/...», и «host/...», и «/get-music-content/...».
+		if (uri.startsWith("//")) {
+			return "https:" + uri;
+		}
+		if (uri.startsWith("/")) {
+			return "https://avatars.yandex.net" + uri;
+		}
+		return uri.startsWith("http") ? uri : "https://" + uri;
 	}
 
 	private static JsonObject obj(JsonElement element) {

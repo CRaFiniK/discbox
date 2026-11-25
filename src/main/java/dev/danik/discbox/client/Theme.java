@@ -1,6 +1,7 @@
 package dev.danik.discbox.client;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 
 /** Тёмная палитра интерфейса и общие примитивы отрисовки. */
 final class Theme {
@@ -10,8 +11,8 @@ final class Theme {
 
 	static final int BG = 0xF0141419;
 	static final int BORDER = 0xFF2E2E3B;
-	static final int HEADER_TOP = 0xFF22222C;
-	static final int HEADER_BOTTOM = 0xFF181820;
+	/** Шапка панели: сплошной цвет, чтобы вкладки не выделялись фоном. */
+	static final int HEADER = 0xFF1C1C25;
 
 	static final int BTN = 0xFF242430;
 	static final int BTN_HOVER = 0xFF32323F;
@@ -26,27 +27,69 @@ final class Theme {
 
 	static final int HUD_BG = 0xD9131319;
 
+	/** Радиус скругления по умолчанию: заметно круглые углы. */
+	static final int RADIUS = 6;
+
 	private Theme() {
 	}
 
 	/** Карточка с 1px рамкой и скруглёнными углами. */
 	static void panel(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int background, int border) {
-		graphics.fill(x + 2, y, x + w - 2, y + h, border);
-		graphics.fill(x, y + 2, x + w, y + h - 2, border);
-		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, background);
+		rounded(graphics, x, y, w, h, border);
+		rounded(graphics, x + 1, y + 1, w - 2, h - 2, background, RADIUS - 1);
 	}
 
-	/** Прямоугольник со срезанными на 1px углами. */
+	/** Прямоугольник со скруглёнными углами. */
 	static void rounded(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int color) {
+		rounded(graphics, x, y, w, h, color, RADIUS);
+	}
+
+	/**
+	 * Прямоугольник со скруглёнными углами заданного радиуса: каждую строку
+	 * подрезаем по окружности, поэтому угол получается действительно круглым,
+	 * а не просто срезанным на пиксель.
+	 */
+	static void rounded(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int color, int radius) {
 		if (w <= 0 || h <= 0) {
 			return;
 		}
-		if (w <= 2 || h <= 2) {
+		int r = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
+		if (r == 0) {
 			graphics.fill(x, y, x + w, y + h, color);
 			return;
 		}
-		graphics.fill(x + 1, y, x + w - 1, y + h, color);
-		graphics.fill(x, y + 1, x + w, y + h - 1, color);
+		for (int row = 0; row < h; row++) {
+			int inset = inset(row, h, r);
+			graphics.fill(x + inset, y + row, x + w - inset, y + row + 1, color);
+		}
+	}
+
+	/** Смещение внутрь на строке row: ноль вне зоны скругления. */
+	private static int inset(int row, int h, int r) {
+		int depth = Math.min(row, h - 1 - row);
+		if (depth >= r) {
+			return 0;
+		}
+		return r - (int) Math.round(Math.sqrt((double) r * r - (double) (r - depth) * (r - depth)));
+	}
+
+	/**
+	 * Картинка со скруглёнными углами: блит и закраска углов цветом того, что
+	 * лежит под ней. Без этого квадратные углы текстуры вылезают на скруглённую
+	 * рамку и обложка выглядит наклеенной сверху.
+	 */
+	static void image(GuiGraphicsExtractor graphics, Identifier id, int x, int y, int w, int h,
+			int radius, int corner) {
+		graphics.blit(id, x, y, x + w, y + h, 0f, 1f, 0f, 1f);
+		int r = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
+		for (int row = 0; row < h && r > 0; row++) {
+			int inset = inset(row, h, r);
+			if (inset == 0) {
+				continue;
+			}
+			graphics.fill(x, y + row, x + inset, y + row + 1, corner);
+			graphics.fill(x + w - inset, y + row, x + w, y + row + 1, corner);
+		}
 	}
 
 	/** Полоса прогресса/громкости с закруглением и «бегунком». */
@@ -66,7 +109,7 @@ final class Theme {
 
 		if (knob) {
 			int kx = x + filled;
-			rounded(graphics, kx - 3, y - 3, 6, h + 6, 0xFFFFFFFF);
+			rounded(graphics, kx - 3, y - 3, 7, h + 6, 0xFFFFFFFF, 3);
 		}
 	}
 

@@ -27,6 +27,11 @@ public final class DiscboxConfig {
 	public Map<String, String> tokens = new HashMap<>();
 	public String provider = "yandex";
 	public float volume = 0.7f;
+	/** Положение карточки «сейчас играет»: 0..1 от доступного места экрана. */
+	public float hudX = 1f;
+	public float hudY = 0f;
+	/** Скрыта ли карточка «сейчас играет» (клавиша H или кнопка в плеере). */
+	public boolean hudHidden = false;
 
 	public static DiscboxConfig get() {
 		if (instance == null) {

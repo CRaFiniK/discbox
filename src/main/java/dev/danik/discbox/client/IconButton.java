@@ -1,5 +1,6 @@
 package dev.danik.discbox.client;
 
+import dev.danik.discbox.config.DiscboxConfig;
 import dev.danik.discbox.player.PlayerController;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -21,7 +22,9 @@ final class IconButton extends Button {
 		NEXT,
 		ENTER,
 		SEARCH,
-		EQUALIZER
+		EQUALIZER,
+		HEART,
+		CARD
 	}
 
 	/** Как выглядит кнопка. */
@@ -71,7 +74,7 @@ final class IconButton extends Button {
 			case PRIMARY -> ready ? (hovered ? Theme.ACCENT_HI : Theme.ACCENT) : 0xFF4A3D0A;
 			case SECONDARY -> hovered ? Theme.BTN_HOVER : Theme.BTN;
 			case TAB_ACTIVE -> 0xFF2E2A18;
-			case TAB_INACTIVE -> hovered ? Theme.BTN_HOVER : Theme.BTN;
+			case TAB_INACTIVE -> hovered ? 0x1AFFFFFF : Theme.HEADER;
 		};
 		int contentColor = switch (tone) {
 			case PRIMARY -> ready ? 0xFF1A1A1A : 0xFF8A7638;
@@ -80,12 +83,14 @@ final class IconButton extends Button {
 			case TAB_INACTIVE -> Theme.TEXT_DIM;
 		};
 
-		// Непрозрачная заливка полностью перекрывает ванильный спрайт кнопки,
-		// поверх неё — своя кнопка со скруглёнными углами.
-		graphics.fill(x, y, x + width, y + height, 0xFF141419);
+		// Непрозрачная заливка перекрывает ванильный спрайт кнопки, поверх неё —
+		// своя кнопка со скруглёнными углами. Цвет маски — фон, на котором кнопка
+		// лежит: иначе по углам скругления оставался бы чёрный квадрат.
+		boolean inHeader = tone == Tone.TAB_ACTIVE || tone == Tone.TAB_INACTIVE;
+		graphics.fill(x, y, x + width, y + height, inHeader ? Theme.HEADER : Theme.BG);
 		Theme.rounded(graphics, x, y, width, height, background);
 		if (tone == Tone.TAB_ACTIVE) {
-			graphics.fill(x + 2, y + height - 2, x + width - 2, y + height, Theme.ACCENT);
+			Theme.rounded(graphics, x + 4, y + height - 3, width - 8, 2, Theme.ACCENT, 1);
 		}
 
 		int centerY = y + height / 2;
@@ -106,6 +111,9 @@ final class IconButton extends Button {
 				case ENTER -> Icons.enter(graphics, iconX, centerY, contentColor);
 				case SEARCH -> Icons.search(graphics, iconX, centerY, contentColor);
 				case EQUALIZER -> Icons.equalizer(graphics, iconX, centerY, Theme.ACCENT);
+				case HEART -> Icons.heart(graphics, iconX, centerY, Theme.ACCENT);
+				case CARD -> Icons.card(graphics, iconX, centerY,
+						DiscboxConfig.get().hudHidden ? Theme.TEXT_FAINT : Theme.ACCENT);
 				case NONE -> {
 			}
 			}

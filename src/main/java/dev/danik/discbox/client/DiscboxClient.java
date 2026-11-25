@@ -16,6 +16,7 @@ public final class DiscboxClient implements ClientModInitializer {
 	public static final String MOD_ID = "discbox";
 
 	private KeyMapping openKey;
+	private KeyMapping hudKey;
 	private NowPlayingHud nowPlayingHud;
 
 	@Override
@@ -28,14 +29,24 @@ public final class DiscboxClient implements ClientModInitializer {
 		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
 		openKey = KeyMappingHelper.registerKeyMapping(
 				new KeyMapping("key." + MOD_ID + ".open", InputConstants.KEY_M, category));
+		hudKey = KeyMappingHelper.registerKeyMapping(
+				new KeyMapping("key." + MOD_ID + ".hud", InputConstants.KEY_H, category));
 
 		nowPlayingHud = new NowPlayingHud();
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "now_playing"), nowPlayingHud);
+
+		// Карточка в меню: там её можно таскать по экрану и управлять музыкой даже без мира.
+		ScreenHud.register();
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			nowPlayingHud.tick();
 			while (openKey.consumeClick()) {
 				client.setScreenAndShow(new DiscboxScreen());
+			}
+			while (hudKey.consumeClick()) {
+				DiscboxConfig settings = DiscboxConfig.get();
+				settings.hudHidden = !settings.hudHidden;
+				settings.save();
 			}
 		});
 	}
