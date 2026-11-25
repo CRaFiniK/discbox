@@ -34,6 +34,8 @@ public final class DiscboxScreen extends Screen {
 	private static final int PANEL_H = 270;
 	private static final int PAD = 8;
 	private static final int ROW_H = 15;
+	/** В 26.3 кнопки мыши нумеруются с единицы: левая — 1 (так же проверяет AbstractWidget). */
+	private static final int LEFT_BUTTON = 1;
 
 	private MusicProvider provider;
 
@@ -84,10 +86,6 @@ public final class DiscboxScreen extends Screen {
 	private int volumeY;
 	private int statusY;
 
-	private final List<MusicProvider> tabProviders = new ArrayList<>();
-	private final List<Integer> tabX = new ArrayList<>();
-	private final List<Integer> tabW = new ArrayList<>();
-
 	private volatile String status = "";
 	private volatile List<MusicTrack> results = List.of();
 	private int scroll;
@@ -125,22 +123,23 @@ public final class DiscboxScreen extends Screen {
 		int contentX = panelX + PAD;
 		int contentW = panelW - PAD * 2;
 
-		// --- шапка: вкладки сервисов справа
-		tabProviders.clear();
-		tabX.clear();
-		tabW.clear();
-		for (MusicProvider candidate : MusicProviders.all()) {
-			tabProviders.add(candidate);
-			tabW.add(Math.max(54, font.width(candidate.displayName()) + 16));
-		}
+		// --- шапка: вкладки сервисов справа (ванильные Button)
+		List<MusicProvider> providers = List.copyOf(MusicProviders.all());
+		List<Integer> tabWidths = new ArrayList<>();
 		int tabsTotal = 0;
-		for (int w : tabW) {
-			tabsTotal += w + 4;
+		for (MusicProvider candidate : providers) {
+			int tabWidth = Math.max(54, font.width(candidate.displayName()) + 16);
+			tabWidths.add(tabWidth);
+			tabsTotal += tabWidth + 4;
 		}
 		int tabCursor = panelX + panelW - PAD - tabsTotal + 4;
-		for (int i = 0; i < tabW.size(); i++) {
-			tabX.add(tabCursor);
-			tabCursor += tabW.get(i) + 4;
+		for (int i = 0; i < providers.size(); i++) {
+			MusicProvider candidate = providers.get(i);
+			int tabWidth = tabWidths.get(i);
+			addRenderableWidget(IconButton.tab(tabCursor, panelY + 5, tabWidth, 16,
+					Component.literal(candidate.displayName()), candidate == provider,
+					button -> switchProvider(candidate)));
+			tabCursor += tabWidth + 4;
 		}
 
 		// --- строка токена
@@ -170,6 +169,15 @@ public final class DiscboxScreen extends Screen {
 		searchField.setHint(Component.literal("Поиск треков"));
 		addRenderableWidget(searchField);
 
+		// кнопки строк ввода — тоже ванильные Button
+		addRenderableWidget(IconButton.of(loginX, tokenFieldY, 26, rowHeight,
+				IconButton.Glyph.ENTER, IconButton.Tone.SECONDARY, button -> login()));
+		addRenderableWidget(IconButton.of(searchX, searchFieldY, 26, rowHeight,
+				IconButton.Glyph.SEARCH, IconButton.Tone.SECONDARY, button -> doSearch()));
+		addRenderableWidget(IconButton.of(waveX, searchFieldY, waveW, rowHeight,
+				IconButton.Glyph.EQUALIZER, Component.literal("Волна"), IconButton.Tone.SECONDARY,
+				button -> loadWave()));
+
 		// --- список: всё место между поиском и блоком «сейчас играет»
 		listX = contentX;
 		listY = panelY + 76;
@@ -198,12 +206,12 @@ public final class DiscboxScreen extends Screen {
 		statusY = bottom - 13;
 
 		// транспорт — ванильные Button: клики, звук и клавиатуру обрабатывает игра
-		addRenderableWidget(IconButton.transport(prevX, transportY, prevW, transportH,
-				IconButton.Glyph.PREVIOUS, false, button -> PlayerController.get().previous()));
-		addRenderableWidget(IconButton.transport(playX, transportY, playW, transportH,
-				IconButton.Glyph.PLAYBACK, true, button -> togglePlayback()));
-		addRenderableWidget(IconButton.transport(nextX, transportY, nextW, transportH,
-				IconButton.Glyph.NEXT, false, button -> PlayerController.get().next()));
+		addRenderableWidget(IconButton.of(prevX, transportY, prevW, transportH,
+				IconButton.Glyph.PREVIOUS, IconButton.Tone.SECONDARY, button -> PlayerController.get().previous()));
+		addRenderableWidget(IconButton.of(playX, transportY, playW, transportH,
+				IconButton.Glyph.PLAYBACK, IconButton.Tone.PRIMARY, button -> togglePlayback()));
+		addRenderableWidget(IconButton.of(nextX, transportY, nextW, transportH,
+				IconButton.Glyph.NEXT, IconButton.Tone.SECONDARY, button -> PlayerController.get().next()));
 
 		int listSpace = Math.max(2 * ROW_H, nowTitleY - 8 - listY);
 		visibleRows = Math.max(2, listSpace / ROW_H);
@@ -228,21 +236,9 @@ public final class DiscboxScreen extends Screen {
 
 		graphics.text(font, "discbox", x + 10, y + 9, Theme.ACCENT, true);
 
-		drawTabs(graphics, mouseX, mouseY);
-
 		// рамки полей ввода (сами EditBox рисуются ванильным слоем поверх)
 		frame(graphics, tokenFieldX - 2, tokenFieldY - 2, tokenFieldW + 4, rowHeight + 4);
 		frame(graphics, searchFieldX - 2, searchFieldY - 2, searchFieldW + 4, rowHeight + 4);
-
-		button(graphics, loginX, tokenFieldY, 26, rowHeight, mouseX, mouseY, false);
-		Icons.enter(graphics, loginX + 13, tokenFieldY + 9, Theme.TEXT);
-
-		button(graphics, searchX, searchFieldY, 26, rowHeight, mouseX, mouseY, false);
-		Icons.search(graphics, searchX + 13, searchFieldY + 9, Theme.TEXT);
-
-		button(graphics, waveX, searchFieldY, waveW, rowHeight, mouseX, mouseY, false);
-		Icons.equalizer(graphics, waveX + 12, searchFieldY + 9, Theme.ACCENT);
-		graphics.text(font, "Волна", waveX + 21, searchFieldY + 5, Theme.TEXT);
 
 		drawList(graphics, mouseX, mouseY, player);
 		drawNowPlaying(graphics, player);
@@ -256,26 +252,6 @@ public final class DiscboxScreen extends Screen {
 			message = "Пробел — пауза, ← → — переключение треков, колесо над полосой — громкость";
 		}
 		graphics.text(font, fit(message, panelW - PAD * 2), x + PAD, statusY, Theme.TEXT_FAINT);
-	}
-
-	private void drawTabs(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-		for (int i = 0; i < tabProviders.size(); i++) {
-			MusicProvider candidate = tabProviders.get(i);
-			int tx = tabX.get(i);
-			int tw = tabW.get(i);
-			boolean active = candidate == provider;
-			boolean hovered = !active && inside(mouseX, mouseY, tx, panelY + 5, tw, 16);
-
-			int background = active ? 0xFF2E2A18 : (hovered ? Theme.BTN_HOVER : Theme.BTN);
-			Theme.rounded(graphics, tx, panelY + 5, tw, 16, background);
-			if (active) {
-				graphics.fill(tx + 2, panelY + 19, tx + tw - 2, panelY + 21, Theme.ACCENT);
-			}
-
-			String label = fit(candidate.displayName(), tw - 8);
-			graphics.text(font, label, tx + (tw - font.width(label)) / 2, panelY + 9,
-					active ? Theme.ACCENT : Theme.TEXT_DIM);
-		}
 	}
 
 	private void drawList(GuiGraphicsExtractor graphics, int mouseX, int mouseY, PlayerController player) {
@@ -351,20 +327,6 @@ public final class DiscboxScreen extends Screen {
 		Theme.bar(graphics, volumeBarX, volumeY, volumeBarW, 5, volume, Theme.ACCENT, trackColor, true);
 	}
 
-	private void button(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int mouseX, int mouseY, boolean primary) {
-		boolean hovered = inside(mouseX, mouseY, x, y, w, h);
-		int background;
-		if (primary) {
-			background = hovered ? Theme.ACCENT_HI : Theme.ACCENT;
-		} else {
-			background = hovered ? Theme.BTN_HOVER : Theme.BTN;
-		}
-		Theme.rounded(graphics, x, y, w, h, background);
-		if (!primary && hovered) {
-			graphics.outline(x, y, w, h, 0x33FFFFFF);
-		}
-	}
-
 	private void frame(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
 		Theme.rounded(graphics, x, y, w, h, 0xFF1E1E27);
 	}
@@ -373,34 +335,13 @@ public final class DiscboxScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		if (event.button() != 0) {
+		if (event.button() != LEFT_BUTTON) {
 			return super.mouseClicked(event, doubleClick);
 		}
 
 		double mx = event.x();
 		double my = event.y();
 		PlayerController player = PlayerController.get();
-
-		// вкладки сервисов
-		for (int i = 0; i < tabProviders.size(); i++) {
-			if (inside(mx, my, tabX.get(i), panelY + 5, tabW.get(i), 16)) {
-				switchProvider(tabProviders.get(i));
-				return true;
-			}
-		}
-
-		if (inside(mx, my, loginX, tokenFieldY, 26, rowHeight)) {
-			login();
-			return true;
-		}
-		if (inside(mx, my, searchX, searchFieldY, 26, rowHeight)) {
-			doSearch();
-			return true;
-		}
-		if (inside(mx, my, waveX, searchFieldY, waveW, rowHeight)) {
-			loadWave();
-			return true;
-		}
 
 		if (inside(mx, my, volumeIconX - 2, transportY, 18, transportH)) {
 			toggleMute();

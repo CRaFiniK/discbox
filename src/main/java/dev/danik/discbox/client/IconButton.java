@@ -1,34 +1,61 @@
 package dev.danik.discbox.client;
 
 import dev.danik.discbox.player.PlayerController;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 
 /**
- * Транспортная кнопка на ванильном {@link Button}: нажатия, звук клика и
- * навигация с клавиатуры обрабатываются игрой, а рисуем мы сами — тёмный фон
- * и векторную иконку вместо стандартного спрайта.
+ * Все кнопки мода — на ванильном {@link Button}: нажатия, звук клика, фокус и
+ * навигация с клавиатуры обрабатываются игрой, а рисуем мы сами — тёмный фон,
+ * векторную иконку и подпись вместо стандартного спрайта.
  */
 final class IconButton extends Button {
-	/** Что рисовать внутри кнопки. PLAYBACK сам смотрит на состояние плеера. */
+	/** Что нарисовать слева от подписи. */
 	enum Glyph {
+		NONE,
 		PREVIOUS,
 		PLAYBACK,
-		NEXT
+		NEXT,
+		ENTER,
+		SEARCH,
+		EQUALIZER
+	}
+
+	/** Как выглядит кнопка. */
+	enum Tone {
+		/** Акцентная (главная) — play/pause. */
+		PRIMARY,
+		/** Обычная тёмная. */
+		SECONDARY,
+		/** Активная вкладка сервиса. */
+		TAB_ACTIVE,
+		/** Неактивная вкладка сервиса. */
+		TAB_INACTIVE
 	}
 
 	private final Glyph glyph;
-	private final boolean primary;
+	private final Tone tone;
 
-	private IconButton(int x, int y, int width, int height, Glyph glyph, boolean primary, OnPress onPress) {
-		super(x, y, width, height, Component.empty(), onPress, DEFAULT_NARRATION);
+	private IconButton(int x, int y, int width, int height, Glyph glyph, Component label, Tone tone, OnPress onPress) {
+		super(x, y, width, height, label, onPress, DEFAULT_NARRATION);
 		this.glyph = glyph;
-		this.primary = primary;
+		this.tone = tone;
 	}
 
-	static IconButton transport(int x, int y, int width, int height, Glyph glyph, boolean primary, OnPress onPress) {
-		return new IconButton(x, y, width, height, glyph, primary, onPress);
+	static IconButton of(int x, int y, int width, int height, Glyph glyph, Tone tone, OnPress onPress) {
+		return new IconButton(x, y, width, height, glyph, Component.empty(), tone, onPress);
+	}
+
+	static IconButton of(int x, int y, int width, int height, Glyph glyph, Component label, Tone tone, OnPress onPress) {
+		return new IconButton(x, y, width, height, glyph, label, tone, onPress);
+	}
+
+	static IconButton tab(int x, int y, int width, int height, Component label, boolean active, OnPress onPress) {
+		return new IconButton(x, y, width, height, Glyph.NONE, label,
+				active ? Tone.TAB_ACTIVE : Tone.TAB_INACTIVE, onPress);
 	}
 
 	@Override
@@ -38,36 +65,56 @@ final class IconButton extends Button {
 		int width = getWidth();
 		int height = getHeight();
 		boolean hovered = isHovered();
+		boolean ready = PlayerController.get().current() != null;
 
-		PlayerController player = PlayerController.get();
-		boolean ready = player.current() != null;
+		int background = switch (tone) {
+			case PRIMARY -> ready ? (hovered ? Theme.ACCENT_HI : Theme.ACCENT) : 0xFF4A3D0A;
+			case SECONDARY -> hovered ? Theme.BTN_HOVER : Theme.BTN;
+			case TAB_ACTIVE -> 0xFF2E2A18;
+			case TAB_INACTIVE -> hovered ? Theme.BTN_HOVER : Theme.BTN;
+		};
+		int contentColor = switch (tone) {
+			case PRIMARY -> ready ? 0xFF1A1A1A : 0xFF8A7638;
+			case SECONDARY -> Theme.TEXT;
+			case TAB_ACTIVE -> Theme.ACCENT;
+			case TAB_INACTIVE -> Theme.TEXT_DIM;
+		};
 
-		int background;
-		if (primary) {
-			background = !ready ? 0xFF4A3D0A : (hovered ? Theme.ACCENT_HI : Theme.ACCENT);
-		} else {
-			background = hovered ? Theme.BTN_HOVER : Theme.BTN;
-		}
-
-		// Непрозрачная заливка полностью перекрывает ванильный спрайт,
+		// Непрозрачная заливка полностью перекрывает ванильный спрайт кнопки,
 		// поверх неё — своя кнопка со скруглёнными углами.
 		graphics.fill(x, y, x + width, y + height, 0xFF141419);
 		Theme.rounded(graphics, x, y, width, height, background);
+		if (tone == Tone.TAB_ACTIVE) {
+			graphics.fill(x + 2, y + height - 2, x + width - 2, y + height, Theme.ACCENT);
+		}
 
-		int centerX = x + width / 2;
 		int centerY = y + height / 2;
-		int color = primary ? (ready ? 0xFF1A1A1A : 0xFF8A7638) : Theme.TEXT;
+		String label = getMessage().getString();
 
-		switch (glyph) {
-			case PREVIOUS -> Icons.previous(graphics, centerX, centerY, color);
-			case NEXT -> Icons.next(graphics, centerX, centerY, color);
-			case PLAYBACK -> {
-				if (player.state() == PlayerController.State.PLAYING) {
-					Icons.pause(graphics, centerX, centerY, color);
-				} else {
-					Icons.play(graphics, centerX, centerY, 11, color);
+		if (glyph != Glyph.NONE) {
+			int iconX = label.isEmpty() ? x + width / 2 : x + 10;
+			switch (glyph) {
+				case PREVIOUS -> Icons.previous(graphics, iconX, centerY, contentColor);
+				case NEXT -> Icons.next(graphics, iconX, centerY, contentColor);
+				case PLAYBACK -> {
+					if (PlayerController.get().state() == PlayerController.State.PLAYING) {
+						Icons.pause(graphics, iconX, centerY, contentColor);
+					} else {
+						Icons.play(graphics, iconX, centerY, 11, contentColor);
+					}
 				}
+				case ENTER -> Icons.enter(graphics, iconX, centerY, contentColor);
+				case SEARCH -> Icons.search(graphics, iconX, centerY, contentColor);
+				case EQUALIZER -> Icons.equalizer(graphics, iconX, centerY, Theme.ACCENT);
+				case NONE -> {
 			}
+			}
+		}
+
+		if (!label.isEmpty()) {
+			Font font = Minecraft.getInstance().font;
+			int textX = glyph == Glyph.NONE ? x + (width - font.width(label)) / 2 : x + 19;
+			graphics.text(font, label, textX, centerY - 4, contentColor);
 		}
 	}
 }
