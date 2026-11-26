@@ -42,8 +42,7 @@ public final class DiscboxConfig {
 	 * исходная тема мода.
 	 */
 	public Map<String, Integer> theme = new HashMap<>();
-	/** Последний адрес и код совместной прослушки — чтобы не вписывать заново. */
-	public String partyAddress = "";
+	/** Последний код совместной прослушки — чтобы не вписывать заново. */
 	public String partyCode = "";
 	/** Перемешивание и повтор: очередь возвращается при следующем запуске. */
 	public boolean shuffle = false;
@@ -131,9 +130,6 @@ public final class DiscboxConfig {
 				}
 				if (parsed.searchHistory == null) {
 					parsed.searchHistory = new ArrayList<>();
-				}
-				if (parsed.partyAddress == null) {
-					parsed.partyAddress = "";
 				}
 				if (parsed.partyCode == null) {
 					parsed.partyCode = "";

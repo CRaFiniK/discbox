@@ -1,0 +1,219 @@
+package dev.danik.discbox.party;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.danik.discbox.player.PlayerController;
+import dev.danik.discbox.provider.MusicTrack;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Сторона хоста при работе через релей: раз в секунду отправляет на сервер
+ * состояние плеера, а когда трек меняется — выкладывает его байты.
+ *
+ * <p>Хост за NAT ничего не открывает у себя, поэтому сеанс работает без
+ * локальной сети и VPN. Гость видит на релее ровно тот же JSON, что раньше
+ * отдавал локальный сервер хоста, и тот же MP3.</p>
+ */
+final class PartyRelay {
+	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
+	private static final Gson GSON = new GsonBuilder().create();
+	/** Как часто обновляем состояние: по нему релей понимает, что сеанс жив. */
+	private static final int PUSH_MS = 1000;
+	/** Сколько ошибок подряд терпим, прежде чем закрыть сеанс. */
+	private static final int MAX_FAILURES = 10;
+	/** Столько принимает релей за одну загрузку (лимит прокси хостинга). */
+	private static final long MAX_AUDIO = 12L * 1024 * 1024;
+
+	private final String code;
+	private final String hostName;
+	private final HttpClient http = HttpClient.newBuilder()
+			.connectTimeout(Duration.ofSeconds(5))
+			.build();
+	private final Thread worker;
+	private volatile boolean running = true;
+	/** Сервис и id трека, который уже лежит на релее. */
+	private String sentKey = "";
+
+	PartyRelay(String code, String hostName) {
+		this.code = code;
+		this.hostName = hostName;
+		this.worker = new Thread(this::loop, "discbox-party-relay");
+		this.worker.setDaemon(true);
+	}
+
+	void start() {
+		worker.start();
+	}
+
+	void stop() {
+		running = false;
+		worker.interrupt();
+		endSession();
+	}
+
+	private void loop() {
+		int failures = 0;
+		while (running) {
+			try {
+				PlayerController player = PlayerController.get();
+				MusicTrack track = player.current();
+				if (track != null && !key(track).equals(sentKey)) {
+					// даже если трек не влез, второй раз его не грузим: релей не примет
+					sentKey = key(track);
+					pushAudio(track);
+				}
+				int listeners = pushState(player, track);
+				if (listeners >= 0) {
+					failures = 0;
+					Party.setListeners(listeners);
+				} else {
+					failures++;
+				}
+			} catch (InterruptedException interrupted) {
+				Thread.currentThread().interrupt();
+				return;
+			} catch (Exception error) {
+				failures++;
+				LOGGER.debug("discbox: релей не принял состояние ({}): {}", failures, error.toString());
+			}
+			if (failures >= MAX_FAILURES) {
+				Party.failHost("discbox.party.relay.down");
+				return;
+			}
+			if (!sleep(PUSH_MS)) {
+				return;
+			}
+		}
+	}
+
+	/** Байты трека на релей; {@code true} — гость сможет его скачать. */
+	private boolean pushAudio(MusicTrack track) {
+		byte[] bytes;
+		try {
+			bytes = PlayerController.loadBytes(track);
+		} catch (Exception error) {
+			LOGGER.warn("discbox: трек для релея не загрузился: {}", error.toString());
+			Party.setStatus("discbox.party.audio.failed");
+			return false;
+		}
+		if (bytes == null || bytes.length == 0) {
+			Party.setStatus("discbox.party.audio.failed");
+			return false;
+		}
+		if (bytes.length > MAX_AUDIO) {
+			Party.setStatus("discbox.party.too.large");
+			return false;
+		}
+		try {
+			HttpResponse<String> response = http.send(
+					HttpRequest.newBuilder(URI.create(Party.RELAY + "/audio?code=" + encode(code)
+									+ "&provider=" + encode(track.providerId())
+									+ "&id=" + encode(track.id())))
+							.timeout(Duration.ofSeconds(60))
+							.header("Content-Type", "audio/mpeg")
+							.POST(HttpRequest.BodyPublishers.ofByteArray(bytes))
+							.build(),
+					HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+			if (response.statusCode() != 200) {
+				LOGGER.warn("discbox: релей не принял трек: {}", response.statusCode());
+				Party.setStatus(response.statusCode() == 413
+						? "discbox.party.too.large"
+						: "discbox.party.audio.failed");
+				return false;
+			}
+			return true;
+		} catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+			return false;
+		} catch (Exception error) {
+			LOGGER.warn("discbox: трек на релей не ушёл: {}", error.toString());
+			return false;
+		}
+	}
+
+	/** Состояние плеера; {@code -1} — релей не ответил, иначе число слушателей. */
+	private int pushState(PlayerController player, MusicTrack track) throws Exception {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("host", hostName);
+		// версия мода: гость сразу увидит, что сборки разные
+		body.put("version", Party.modVersion());
+		body.put("playing", player.state() == PlayerController.State.PLAYING);
+		body.put("position", player.positionSeconds());
+		body.put("track", track == null ? null : trackBody(track));
+		HttpResponse<String> response = http.send(
+				HttpRequest.newBuilder(URI.create(Party.RELAY + "/state?code=" + encode(code)))
+						.timeout(Duration.ofSeconds(8))
+						.header("Content-Type", "application/json; charset=utf-8")
+						.POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body), StandardCharsets.UTF_8))
+						.build(),
+				HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+		if (response.statusCode() != 200) {
+			return -1;
+		}
+		JsonObject json = JsonParser.parseString(response.body()).getAsJsonObject();
+		return json.has("listeners") ? json.get("listeners").getAsInt() : 0;
+	}
+
+	/** Сообщаем релею, что сеанс закрыт: комната и файл удаляются сразу. */
+	private void endSession() {
+		Thread closing = new Thread(() -> {
+			try {
+				http.send(HttpRequest.newBuilder(URI.create(Party.RELAY + "/end?code=" + encode(code)))
+								.timeout(Duration.ofSeconds(5))
+								.POST(HttpRequest.BodyPublishers.noBody())
+								.build(),
+						HttpResponse.BodyHandlers.discarding());
+			} catch (Exception ignored) {
+				// релей сам уберёт комнату по таймауту
+			}
+		}, "discbox-party-end");
+		closing.setDaemon(true);
+		closing.start();
+	}
+
+	private static Map<String, Object> trackBody(MusicTrack track) {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("providerId", track.providerId());
+		body.put("id", track.id());
+		body.put("albumId", track.albumId() == null ? "" : track.albumId());
+		body.put("title", track.title());
+		body.put("artists", track.artists());
+		body.put("durationMs", track.durationMs());
+		// обложка локального файла живёт только на машине хоста — её не передаём
+		String artwork = track.artworkUrl();
+		body.put("artworkUrl", artwork.startsWith("http") ? artwork : "");
+		return body;
+	}
+
+	private static String key(MusicTrack track) {
+		return track.providerId() + "-" + track.id();
+	}
+
+	/** Пауза между отправками; {@code false} — поток попросили остановить. */
+	private boolean sleep(int millis) {
+		try {
+			Thread.sleep(millis);
+			return running;
+		} catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+			return false;
+		}
+	}
+
+	private static String encode(String value) {
+		return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
+	}
+}

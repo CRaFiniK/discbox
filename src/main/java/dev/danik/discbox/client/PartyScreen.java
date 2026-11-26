@@ -11,8 +11,8 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /**
- * Экран совместной прослушки: хост показывает адрес и код, гость вписывает их и
- * слушает чужие треки.
+ * Экран совместной прослушки: хост показывает код приглашения, гость вписывает
+ * его и слушает чужие треки. Сервер у всех один, поэтому адреса на экране нет.
  *
  * <p>Состояние берётся из {@link Party}, поэтому экран всегда показывает то, что
  * происходит на самом деле: приём открыт, подключение идёт, связь потеряна.</p>
@@ -31,7 +31,6 @@ public final class PartyScreen extends Screen {
 	private int contentX;
 	private int contentW;
 
-	private EditBox addressField;
 	private EditBox codeField;
 	/** «Скопировано» живёт до пересборки экрана, а не в статическом Party. */
 	private String note = "";
@@ -88,27 +87,20 @@ public final class PartyScreen extends Screen {
 					refresh();
 				}));
 
+		// адрес релея у всех один, поэтому гость вписывает только код
 		int fieldY = panelY + 82;
-		int codeW = 56;
 		int joinW = 96;
-		int addressW = contentW - 6 - codeW - 6 - joinW;
+		int codeW = contentW - 6 - joinW;
 
 		DiscboxConfig config = DiscboxConfig.get();
-		addressField = new EditBox(font, contentX, fieldY, addressW, FIELD_H,
-				Component.translatable("discbox.party.field.address"));
-		addressField.setMaxLength(120);
-		addressField.setHint(Component.translatable("discbox.party.field.address"));
-		addressField.setValue(config.partyAddress == null ? "" : config.partyAddress);
-		addRenderableWidget(addressField);
-
-		codeField = new EditBox(font, contentX + addressW + 6, fieldY, codeW, FIELD_H,
+		codeField = new EditBox(font, contentX, fieldY, codeW, FIELD_H,
 				Component.translatable("discbox.party.field.code"));
-		codeField.setMaxLength(8);
+		codeField.setMaxLength(Party.CODE_LEN);
 		codeField.setHint(Component.translatable("discbox.party.field.code"));
 		codeField.setValue(config.partyCode == null ? "" : config.partyCode);
 		addRenderableWidget(codeField);
 
-		addRenderableWidget(IconButton.of(contentX + addressW + 6 + codeW + 6, fieldY, joinW, FIELD_H,
+		addRenderableWidget(IconButton.of(contentX + codeW + 6, fieldY, joinW, FIELD_H,
 				IconButton.Glyph.NONE, Component.translatable("discbox.button.join"),
 				IconButton.Tone.SECONDARY, button -> join()));
 	}
@@ -119,24 +111,22 @@ public final class PartyScreen extends Screen {
 		init();
 	}
 
-	/** Адрес и код одной строкой в буфер обмена — их и пересылают другу. */
+	/** Код в буфер обмена — его и пересылают другу. */
 	private void copyInvite() {
-		String invite = Party.address() + "  " + Party.code();
+		String invite = Party.code();
 		Minecraft.getInstance().keyboardHandler.setClipboard(invite);
 		note = Text.tr("discbox.party.copied", invite);
 	}
 
 	private void join() {
-		String address = addressField == null ? "" : addressField.getValue().trim();
 		String code = codeField == null ? "" : codeField.getValue().trim();
-		if (address.isEmpty() || code.isEmpty()) {
+		if (code.isEmpty()) {
 			return;
 		}
 		DiscboxConfig config = DiscboxConfig.get();
-		config.partyAddress = address;
 		config.partyCode = code;
 		config.save();
-		Party.connect(address, code);
+		Party.connect(code);
 		refresh();
 	}
 

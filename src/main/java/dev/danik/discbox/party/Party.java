@@ -7,21 +7,16 @@ import net.minecraft.client.resources.language.I18n;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
-import java.net.Inet4Address;
-import java.net.InetAddress;
-import java.net.NetworkInterface;
 import java.security.SecureRandom;
-import java.util.Collections;
 
 /**
- * Совместная прослушка: один игрок раздаёт свои треки, второй их слушает.
+ * Совместная прослушка: один игрок раздаёт свои треки, другой их слушает.
  *
- * <p>Хост поднимает маленький HTTP-сервер на своём компьютере, гость подключается
- * по {@code IP:порт} и коду. Звук идёт напрямую с машины хоста, поэтому гостю не
- * нужны ни токены сервисов, ни подписка — он слышит ровно те байты, что играет
- * хост. Управляет транспортом только хост: у гостя локальные команды плеера
- * игнорируются.</p>
+ * <p>Сеанс идёт через релей на хостинге, поэтому локальная сеть и VPN не нужны:
+ * хост выкладывает состояние и байты трека на сервер, а гость забирает их по
+ * коду приглашения. Звук — ровно те байты, что играет хост, поэтому гостю не
+ * нужны ни токены сервисов, ни подписка. Управляет транспортом только хост:
+ * у гостя локальные команды плеера игнорируются.</p>
  */
 public final class Party {
 	public enum Role {
@@ -30,11 +25,17 @@ public final class Party {
 		GUEST
 	}
 
+	/** Релей: пул портов хостинга, HTTPS с готовым сертификатом. */
+	public static final String RELAY = "https://stp8610.raigos.fun";
+	/** Адрес релея без схемы — его показываем в приглашении. */
+	public static final String RELAY_HOST = "stp8610.raigos.fun";
+	/** Сколько символов в коде приглашения: 32^6 вариантов, перебирать бессмысленно. */
+	public static final int CODE_LEN = 6;
+
 	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
 	private static final SecureRandom RANDOM = new SecureRandom();
-	/** Случайный высокий порт: не пересекается с типовыми сервисами. */
-	private static final int PORT_MIN = 20_000;
-	private static final int PORT_RANGE = 20_000;
+	/** Без похожих друг на друга символов: код диктуют голосом и вписывают руками. */
+	private static final String CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 	/** Имя мода для версии в рукопожатии. */
 	private static final String MOD_ID = "discbox";
 
@@ -44,7 +45,8 @@ public final class Party {
 	private static volatile String code = "";
 	private static volatile String status = "";
 	private static volatile String compat = "";
-	private static PartyServer server;
+	private static volatile int listeners;
+	private static PartyRelay relay;
 	private static PartyClient client;
 
 	private Party() {
@@ -68,11 +70,12 @@ public final class Party {
 		return hostName;
 	}
 
-	/** «IP:порт» хоста — то, что вписывает гость. */
+	/** Адрес релея — то, что видит хост в приглашении. */
 	public static String address() {
 		return address;
 	}
 
+	/** Код приглашения — единственное, что вписывает гость. */
 	public static String code() {
 		return code;
 	}
@@ -107,8 +110,11 @@ public final class Party {
 	}
 
 	public static int listeners() {
-		PartyServer current = server;
-		return current == null ? 0 : current.listeners();
+		return listeners;
+	}
+
+	static void setListeners(int count) {
+		listeners = Math.max(0, count);
 	}
 
 	/** Меняется только из потоков сети, читается экраном. */
@@ -122,79 +128,52 @@ public final class Party {
 
 	// ---------------------------------------------------------------- действия
 
-	/** Открывает приём: случайный порт и код, при неудаче пробует ещё раз. */
+	/** Открывает сеанс: код приглашения и выкладка треков на релей. */
 	public static void startHosting() {
 		stop();
-		String newCode = String.format("%04d", RANDOM.nextInt(10_000));
+		String newCode = newCode();
 		String name = playerName();
-		PartyServer created = null;
-		for (int attempt = 0; attempt < 8 && created == null; attempt++) {
-			int port = PORT_MIN + RANDOM.nextInt(PORT_RANGE);
-			try {
-				created = new PartyServer(port, newCode, name);
-				created.start();
-			} catch (IOException error) {
-				LOGGER.debug("discbox: порт {} не открылся: {}", port, error.toString());
-				created = null;
-			}
-		}
-		if (created == null) {
-			status = I18n.get("discbox.party.failed");
-			return;
-		}
-		server = created;
+		PartyRelay created = new PartyRelay(newCode, name);
+		relay = created;
 		role = Role.HOST;
 		hostName = name;
 		code = newCode;
-		address = localAddress() + ":" + created.port();
+		address = RELAY_HOST;
+		setListeners(0);
 		status = I18n.get("discbox.party.started");
 		if (PlayerController.get().guest()) {
 			PlayerController.get().endGuest();
 		}
-		LOGGER.info("discbox: совместная прослушка открыта на {}", address);
+		created.start();
+		LOGGER.info("discbox: совместная прослушка открыта, код {}", newCode);
 	}
 
-	/** Подключение к хосту: {@code address} — «IP:порт» (порт можно опустить). */
-	public static void connect(String rawAddress, String rawCode) {
-		String typed = rawAddress == null ? "" : rawAddress.trim();
-		String pass = rawCode == null ? "" : rawCode.trim();
-		if (typed.isEmpty() || pass.isEmpty()) {
+	/** Подключение по коду приглашения; релей у всех один и тот же. */
+	public static void connect(String rawCode) {
+		String pass = rawCode == null ? "" : rawCode.trim().toUpperCase();
+		if (pass.isEmpty()) {
 			status = I18n.get("discbox.party.enter");
 			return;
 		}
-
-		// порт обязателен: хост открывает случайный высокий порт и 8787 никогда
-		// не занимает, поэтому догадка про порт только вводила бы в заблуждение
-		int colon = typed.lastIndexOf(':');
-		if (colon <= 0 || colon >= typed.length() - 1) {
-			status = I18n.get("discbox.party.need.port");
-			return;
-		}
-		String host = typed.substring(0, colon).trim();
-		int port;
-		try {
-			port = Integer.parseInt(typed.substring(colon + 1).trim());
-		} catch (NumberFormatException error) {
-			status = I18n.get("discbox.party.need.port");
-			return;
-		}
-		if (host.isEmpty() || port <= 0 || port > 65535) {
-			status = I18n.get("discbox.party.need.port");
+		if (pass.length() != CODE_LEN) {
+			status = I18n.get("discbox.party.need.code");
 			return;
 		}
 
 		stop();
 		role = Role.GUEST;
 		hostName = "";
+		code = pass;
+		address = RELAY_HOST;
 		status = I18n.get("discbox.party.connecting");
 		PlayerController.get().beginGuest();
-		PartyClient created = new PartyClient(host, port, pass);
+		PartyClient created = new PartyClient(pass);
 		client = created;
 		created.start();
-		LOGGER.info("discbox: подключаюсь к {}:{}", host, port);
+		LOGGER.info("discbox: подключаюсь к сеансу {}", pass);
 	}
 
-	/** Гость отключился или хост недоступен: состояние плеера возвращается к своему. */
+	/** Гость отключился или релей недоступен: состояние плеера возвращается к своему. */
 	static void failGuest(String key) {
 		PartyClient old = client;
 		client = null;
@@ -206,9 +185,28 @@ public final class Party {
 		}
 		role = Role.NONE;
 		hostName = "";
+		code = "";
+		address = "";
 		compat = "";
+		setListeners(0);
 		status = I18n.get(key);
 		LOGGER.info("discbox: совместная прослушка прервана ({})", key);
+	}
+
+	/** Релей перестал отвечать: сеанс закрываем, приглашение больше не работает. */
+	static void failHost(String key) {
+		PartyRelay old = relay;
+		relay = null;
+		if (old != null) {
+			old.stop();
+		}
+		role = Role.NONE;
+		hostName = "";
+		code = "";
+		address = "";
+		setListeners(0);
+		status = I18n.get(key);
+		LOGGER.info("discbox: сеанс закрыт ({})", key);
 	}
 
 	/** Закрывает сеанс: и приём, и подключение. */
@@ -218,10 +216,10 @@ public final class Party {
 		if (oldClient != null) {
 			oldClient.stop();
 		}
-		PartyServer oldServer = server;
-		server = null;
-		if (oldServer != null) {
-			oldServer.stop();
+		PartyRelay oldRelay = relay;
+		relay = null;
+		if (oldRelay != null) {
+			oldRelay.stop();
 		}
 		if (role == Role.GUEST) {
 			PlayerController.get().endGuest();
@@ -232,9 +230,19 @@ public final class Party {
 		code = "";
 		status = "";
 		compat = "";
+		setListeners(0);
 	}
 
 	// ---------------------------------------------------------------- мелочи
+
+	/** Код приглашения без похожих символов: его диктуют, а не копируют. */
+	private static String newCode() {
+		StringBuilder builder = new StringBuilder(CODE_LEN);
+		for (int i = 0; i < CODE_LEN; i++) {
+			builder.append(CODE_ALPHABET.charAt(RANDOM.nextInt(CODE_ALPHABET.length())));
+		}
+		return builder.toString();
+	}
 
 	private static String playerName() {
 		try {
@@ -242,24 +250,5 @@ public final class Party {
 		} catch (Throwable error) {
 			return "discbox";
 		}
-	}
-
-	/** Первый локальный адрес IPv4 — его видят другие в той же сети. */
-	private static String localAddress() {
-		try {
-			for (NetworkInterface network : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-				if (!network.isUp() || network.isLoopback()) {
-					continue;
-				}
-				for (InetAddress inet : Collections.list(network.getInetAddresses())) {
-					if (inet instanceof Inet4Address && inet.isSiteLocalAddress()) {
-						return inet.getHostAddress();
-					}
-				}
-			}
-		} catch (Exception error) {
-			LOGGER.debug("discbox: не удалось узнать локальный адрес: {}", error.toString());
-		}
-		return "127.0.0.1";
 	}
 }

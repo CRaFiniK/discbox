@@ -17,8 +17,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 /**
- * Сторона гостя: раз в полсекунды спрашивает у хоста, что играет, и подтягивает
- * звук и позицию.
+ * Сторона гостя: раз в полсекунды спрашивает у релея, что играет хост, и
+ * подтягивает звук и позицию.
  *
  * <p>Трек при смене скачивается целиком — кэш мода при этом работает как обычно,
  * поэтому повторное включение и перемотка уже не требуют сети. Дальше позиция
@@ -42,8 +42,8 @@ final class PartyClient {
 	/** Сервис и id трека, который уже играет: по нему ловим смену трека. */
 	private String currentKey = "";
 
-	PartyClient(String host, int port, String code) {
-		this.base = "http://" + host + ":" + port;
+	PartyClient(String code) {
+		this.base = Party.RELAY;
 		this.code = code;
 		this.worker = new Thread(this::loop, "discbox-party-client");
 		this.worker.setDaemon(true);
@@ -168,6 +168,11 @@ final class PartyClient {
 				HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 		if (response.statusCode() == 403) {
 			Party.failGuest("discbox.party.badcode");
+			return null;
+		}
+		// 404 — сеанс закрыли или код неверный: ретраи уже не помогут
+		if (response.statusCode() == 404) {
+			Party.failGuest("discbox.party.gone");
 			return null;
 		}
 		if (response.statusCode() != 200) {
