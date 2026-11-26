@@ -36,6 +36,8 @@ public final class VkApi {
 	private static final String USER_AGENT = "Mozilla/5.0 (compatible; DiscboxMod)";
 	/** Размер страницы поиска: VK отдаёт заметно больше, но столько влезает в экран. */
 	public static final int PAGE = 40;
+	/** Порция рекомендаций для догрузки волны (сервис максимум 100). */
+	public static final int RECOMMENDATIONS = 50;
 
 	private static final HttpClient HTTP = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(15))
@@ -94,13 +96,32 @@ public final class VkApi {
 
 	/** Рекомендации — аналог «Моей волны». */
 	public CompletableFuture<List<MusicTrack>> recommendations(int count) {
+		return recommendations(count, 0, "");
+	}
+
+	/**
+	 * Рекомендации с продолжением: {@code seed} — трек, от которого сервис
+	 * строит подборку, {@code offset} — сколько треков уже забрали. Исключать
+	 * сыгранное VK не умеет, поэтому запас отсеивает сам мод.
+	 */
+	public CompletableFuture<List<MusicTrack>> recommendations(int count, int offset, String seed) {
 		return userId().thenCompose(id -> {
 			if (id.isEmpty()) {
 				throw new CompletionException(new IOException("VK не вернул id аккаунта"));
 			}
-			return call("audio.getRecommendations", "user_id=" + enc(id) + "&count=" + count)
-					.thenApply(VkApi::tracks);
+			String params = "user_id=" + enc(id) + "&count=" + count + "&offset=" + Math.max(0, offset);
+			String target = targetAudio(seed);
+			if (!target.isEmpty()) {
+				params += "&target_audio=" + enc(target);
+			}
+			return call("audio.getRecommendations", params).thenApply(VkApi::tracks);
 		});
+	}
+
+	/** {@code target_audio} принимает пару owner_id_audio_id — без access_key. */
+	private static String targetAudio(String audioId) {
+		String[] parts = splitId(audioId);
+		return parts == null ? "" : parts[0] + "_" + parts[1];
 	}
 
 	// ---------------------------------------------------------------- плейлисты и лайки

@@ -115,14 +115,66 @@ public final class VkMusicProvider implements MusicProvider {
 				: CompletableFuture.completedFuture(tracks));
 	}
 
+	/**
+	 * Продолжение волны: новые рекомендации от последнего сыгранного трека,
+	 * без того, что уже было в очереди. Если подборка вся сыграна — берём
+	 * следующую страницу, а в крайнем случае — перемешанную «мою музыку».
+	 */
 	@Override
 	public CompletableFuture<List<MusicTrack>> moreWave(List<MusicTrack> played) {
-		return personalWave();
+		List<String> known = new ArrayList<>();
+		String seed = "";
+		if (played != null) {
+			for (MusicTrack track : played) {
+				if (track == null || !ID.equals(track.providerId())) {
+					continue;
+				}
+				known.add(track.id());
+				seed = track.id();
+			}
+		}
+		String target = seed;
+		return api.recommendations(VkApi.RECOMMENDATIONS * 2, 0, target)
+				.thenCompose(page -> {
+					List<MusicTrack> found = unknown(page, known);
+					if (!found.isEmpty()) {
+						return CompletableFuture.completedFuture(found);
+					}
+					return api.recommendations(VkApi.RECOMMENDATIONS, VkApi.RECOMMENDATIONS * 2, target)
+							.thenApply(next -> unknown(next, known));
+				})
+				.exceptionally(error -> List.of())
+				.thenCompose(found -> found.isEmpty()
+						? shuffledLibrary(known)
+						: CompletableFuture.completedFuture(found));
+	}
+
+	/** Только то, чего ещё не было в очереди и нет повторов внутри порции. */
+	private static List<MusicTrack> unknown(List<MusicTrack> tracks, List<String> known) {
+		List<MusicTrack> result = new ArrayList<>();
+		List<String> seen = new ArrayList<>();
+		for (MusicTrack track : tracks) {
+			if (track == null) {
+				continue;
+			}
+			String id = track.id();
+			if (known.contains(id) || seen.contains(id)) {
+				continue;
+			}
+			seen.add(id);
+			result.add(track);
+		}
+		return result;
 	}
 
 	private CompletableFuture<List<MusicTrack>> shuffledLibrary() {
-		return api.library(0, VkApi.PAGE).thenApply(tracks -> {
+		return shuffledLibrary(List.of());
+	}
+
+	private CompletableFuture<List<MusicTrack>> shuffledLibrary(List<String> exclude) {
+		return api.library(0, 200).thenApply(tracks -> {
 			List<MusicTrack> copy = new ArrayList<>(tracks);
+			copy.removeIf(track -> exclude.contains(track.id()));
 			Collections.shuffle(copy);
 			return copy;
 		});
