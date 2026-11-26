@@ -86,13 +86,13 @@ public final class PlaylistScreen extends Screen {
 
 		Theme.panel(graphics, x, y, panelW, panelH, Theme.BG, Theme.BORDER);
 		// линия под шапкой — как отделка контейнеров пака
-		graphics.fill(x + 2, y + 26, x + panelW - 2, y + 27, Theme.DIVIDER);
+		Theme.divider(graphics, x, y + 26, panelW);
 		graphics.text(font, Text.tr("discbox.library.title"), x + PAD, y + 10, Theme.ACCENT, true);
 
 		List<Playlist> entries = playlists;
 		scroll = Math.max(0, Math.min(scroll, Math.max(0, entries.size() - visibleRows)));
 
-		Theme.panel(graphics, listX, listY, listW, listH, Theme.TRACK, Theme.SHADOW);
+		Theme.well(graphics, listX, listY, listW, listH);
 		graphics.enableScissor(listX, listY, listX + listW, listY + listH);
 		for (int row = 0; row < visibleRows; row++) {
 			int index = scroll + row;
@@ -103,7 +103,7 @@ public final class PlaylistScreen extends Screen {
 			int rowY = listY + row * ROW_H;
 			boolean hovered = inside(mouseX, mouseY, listX, rowY, listW, ROW_H - 2);
 			if (hovered) {
-				Theme.rounded(graphics, listX + 2, rowY + 1, listW - 4, ROW_H - 3, Theme.ROW_HOVER);
+				Theme.row(graphics, listX, rowY, listW, ROW_H, Theme.ROW_HOVER);
 			}
 
 			String title = LIKED.equals(entry.id()) ? Text.tr(provider.likedKey()) : entry.title();

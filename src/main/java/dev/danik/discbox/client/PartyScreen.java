@@ -143,7 +143,7 @@ public final class PartyScreen extends Screen {
 
 	private void paint(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		Theme.panel(graphics, panelX, panelY, panelW, panelH, Theme.BG, Theme.BORDER);
-		graphics.fill(panelX + 2, panelY + 20, panelX + panelW - 2, panelY + 21, Theme.DIVIDER);
+		Theme.divider(graphics, panelX, panelY + 20, panelW);
 		graphics.text(font, Text.tr("discbox.party.title"), contentX, panelY + 9, Theme.ACCENT, true);
 		graphics.text(font, Text.fit(font, Text.tr("discbox.party.hint"), contentW),
 				contentX, panelY + 23, Theme.TEXT_FAINT);

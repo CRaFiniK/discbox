@@ -108,20 +108,22 @@ final class IconButton extends Button {
 		int contentColor;
 		if (!enabled) {
 			// выключенная кнопка у пака — только рамка, тело прозрачное
-			body = Theme.BG;
-			band = Theme.BG;
-			shadow = Theme.BG;
-			side = Theme.BG;
+			body = band = shadow = side = Theme.BG;
 			outline = Theme.EDGE_OFF;
 			contentColor = Theme.TEXT_FAINT;
 		} else if (tone == Tone.PRIMARY) {
-			// главная кнопка — светлая плашка пака с тёмным значком
-			body = ready ? (hovered ? 0xFFDDE4EC : 0xFFC6CFDC) : 0xFF333A45;
-			band = ready ? (hovered ? 0xFFF2F5F9 : 0xFFE1E7EE) : 0xFF414A57;
-			shadow = ready ? 0xFF8E98A6 : 0xFF232A34;
-			side = ready ? 0xFFA8B2C0 : 0xFF2B323C;
+			// главная кнопка — светлая плашка пака с тёмным значком; тон плашки
+			// выводится из палитры, поэтому тема перекрашивает и транспорт
+			int plate = Theme.primaryFace();
+			int dim = Theme.mix(Theme.BG, Theme.BTN, 0.75f);
+			body = ready ? (hovered ? Theme.lighten(plate, 0.42f) : plate) : dim;
+			band = ready
+					? Theme.lighten(plate, hovered ? 0.78f : 0.48f)
+					: Theme.lighten(dim, 0.08f);
+			shadow = Theme.shade(ready ? plate : dim, 0.73f);
+			side = Theme.shade(ready ? plate : dim, 0.85f);
 			outline = hovered ? Theme.OUTLINE_HOVER : Theme.OUTLINE;
-			contentColor = ready ? Theme.ON_ACCENT : 0xFF7E8794;
+			contentColor = ready ? Theme.ON_ACCENT : Theme.lighten(Theme.TEXT_FAINT, 0.12f);
 		} else {
 			body = hovered ? Theme.BTN_HOVER : Theme.BTN;
 			band = hovered ? 0xFF7D8691 : Theme.BAND;
@@ -134,10 +136,8 @@ final class IconButton extends Button {
 		// у гостя всё равно выглядит активным
 		int accent = enabled ? Theme.ACCENT : Theme.TEXT_FAINT;
 
-		// Непрозрачная заливка перекрывает ванильный спрайт кнопки, поверх неё —
-		// своя кнопка с фаской пака. Цвет маски — фон, на котором кнопка лежит.
-		graphics.fill(x, y, x + width, y + height, Theme.BG);
-		Theme.bevel(graphics, x, y, width, height, body, band, shadow, side, outline);
+		// Заливка фоном и фаска пака целиком перекрывают ванильный спрайт кнопки.
+		Theme.button(graphics, x, y, width, height, body, band, shadow, side, outline);
 
 		int centerY = y + height / 2;
 		Font font = Minecraft.getInstance().font;

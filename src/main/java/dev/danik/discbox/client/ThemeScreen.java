@@ -96,7 +96,7 @@ final class ThemeScreen extends Screen {
 
 	private void paint(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		Theme.panel(graphics, panelX, panelY, panelW, panelH, Theme.BG, Theme.BORDER);
-		graphics.fill(panelX + 2, panelY + 24, panelX + panelW - 2, panelY + 25, Theme.DIVIDER);
+		Theme.divider(graphics, panelX, panelY + 24, panelW);
 
 		graphics.text(font, Text.tr("discbox.theme.title"), panelX + PAD, panelY + 9, Theme.ACCENT, true);
 		graphics.text(font, Text.tr("discbox.theme.hint"), panelX + PAD + 52, panelY + 11, Theme.TEXT_FAINT);
@@ -112,11 +112,11 @@ final class ThemeScreen extends Screen {
 			boolean hovered = inside(mouseX, mouseY, listX, rowY, listW, ROW_H - 1);
 			boolean active = i == selected;
 			if (active || hovered) {
-				Theme.rounded(graphics, listX - 2, rowY, listW + 4, ROW_H - 1,
+				graphics.fill(listX - 2, rowY, listX + listW + 2, rowY + ROW_H - 1,
 						active ? Theme.alpha(Theme.ACCENT, 0.16f) : Theme.ROW_HOVER);
 			}
 			int rgb = Theme.get(names.get(i));
-			Theme.rounded(graphics, listX + 1, rowY + 3, 9, 9, 0x40000000 | rgb);
+			graphics.fill(listX + 1, rowY + 3, listX + 10, rowY + 12, 0x40000000 | rgb);
 			graphics.text(font, Text.tr("discbox.theme." + names.get(i)), listX + 16, rowY + 3,
 					active ? Theme.ACCENT : Theme.TEXT_DIM);
 		}

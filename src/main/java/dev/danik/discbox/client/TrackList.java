@@ -4,7 +4,6 @@ import dev.danik.discbox.config.Favorites;
 import dev.danik.discbox.provider.MusicTrack;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.resources.Identifier;
 
 import java.util.List;
 
@@ -84,8 +83,8 @@ final class TrackList {
 	void draw(GuiGraphicsExtractor graphics, Font font, List<MusicTrack> tracks, MusicTrack current,
 			double mouseX, double mouseY, String emptyText) {
 		scroll = clamp(scroll, tracks.size());
-		// тёмный «слот» пака: тело списка утоплено в панель на 1 px рамки
-		Theme.panel(graphics, x, y, w, h, Theme.TRACK, Theme.SHADOW);
+		// тёмный «слот» пака: тело списка утоплено в панель
+		Theme.well(graphics, x, y, w, h);
 		boolean scrollable = tracks.size() > visibleRows;
 		// справа оставляем полосу под бегунок: иначе он ложится на время и сердечко
 		int contentRight = contentRight(tracks.size());
@@ -104,11 +103,11 @@ final class TrackList {
 			// подсветка строки — тоже со скруглением и отступом от края списка: прямоугольная
 			// плашка на первой/последней строке вылезала углами за скруглённый фон
 			if (playing) {
-				Theme.rounded(graphics, x + 2, rowY + 1, w - 4, ROW_H - 3, Theme.ROW_PLAYING);
+				Theme.row(graphics, x, rowY, w, ROW_H, Theme.ROW_PLAYING);
 				// метка играющего трека — короткая полоска целиком внутри подсветки
-				Theme.rounded(graphics, x + 4, rowY + 4, 2, ROW_H - 9, Theme.ACCENT);
+				graphics.fill(x + 4, rowY + 4, x + 6, rowY + ROW_H - 5, Theme.ACCENT);
 			} else if (hovered) {
-				Theme.rounded(graphics, x + 2, rowY + 1, w - 4, ROW_H - 3, Theme.ROW_HOVER);
+				Theme.row(graphics, x, rowY, w, ROW_H, Theme.ROW_HOVER);
 			}
 
 			int durationWidth = font.width(track.durationText());
@@ -121,14 +120,9 @@ final class TrackList {
 			// Левый край один для всех строк — иначе у играющего трека колонка рваная
 			int coverX = x + 5;
 			int coverY = rowY + 1;
-			// мини-обложка в такой же рамке, как слоты пака: светлый контур и тёмное поле
-			Theme.rounded(graphics, coverX, coverY, ROW_COVER, ROW_COVER, Theme.alpha(Theme.BORDER, 0.4f));
-			graphics.fill(coverX + 1, coverY + 1, coverX + ROW_COVER - 1, coverY + ROW_COVER - 1, Theme.TRACK);
-			Identifier art = CoverArt.thumb(track);
-			if (art != null) {
-				graphics.blit(art, coverX + 1, coverY + 1, coverX + ROW_COVER - 1, coverY + ROW_COVER - 1,
-						0f, 1f, 0f, 1f);
-			}
+			// мини-обложка в такой же рамке, как слоты пака
+			Theme.cover(graphics, CoverArt.thumb(track), coverX, coverY, ROW_COVER,
+					Theme.alpha(Theme.BORDER, 0.4f), Theme.TRACK, 0);
 
 			int textX = coverX + ROW_COVER + 4;
 			// ширину считаем от сердечка, а не от края списка: иначе на узкой панели
@@ -151,7 +145,7 @@ final class TrackList {
 			int barHeight = Math.max(12, (h - 8) * visibleRows / tracks.size());
 			int barY = y + 4 + (int) Math.round((h - 8 - barHeight)
 					* scroll / (double) Math.max(1, tracks.size() - visibleRows));
-			Theme.rounded(graphics, x + w - 6, barY, 3, barHeight, Theme.alpha(Theme.BORDER, 0.75f));
+			graphics.fill(x + w - 6, barY, x + w - 3, barY + barHeight, Theme.alpha(Theme.BORDER, 0.75f));
 		}
 	}
 

@@ -59,7 +59,6 @@ final class Theme {
 
 	/** Акцент — светлый индиго отделки контейнеров пака (меняется в теме). */
 	static int ACCENT = 0xFFACADD4;
-	static int ACCENT_HI = 0xFFC4C5E3;
 
 	/**
 	 * Фон панелей — непрозрачный: кнопки перекрывают ванильный спрайт заливкой
@@ -95,13 +94,11 @@ final class Theme {
 	static final int OUTLINE_HOVER = 0xFFE9EDF3;
 	/** Контур выключенной кнопки: у пака остаётся только рамка. */
 	static final int EDGE_OFF = 0xFF39404C;
-	/** Линия-разделитель в шапке и между блоками — приглушённый индиго пака. */
-	static final int DIVIDER = 0xFF3F4459;
-	/** Текст на светлой акцентной заливке. */
-	static final int ON_ACCENT = 0xFF16191F;
+	/** Текст на светлой главной кнопке — почти чёрный, из цвета фона. */
+	static int ON_ACCENT = 0xFF161B25;
 
-	/** Скруглений нет: пак нарисован пиксельными прямоугольниками. */
-	static final int RADIUS = 0;
+	/** Линия-разделитель в шапке и между блоками — приглушённый индиго пака. */
+	private static final int DIVIDER = 0xFF3F4459;
 
 	static {
 		reset();
@@ -161,7 +158,6 @@ final class Theme {
 
 	private static void apply() {
 		ACCENT = opaque(ACCENT_KEY);
-		ACCENT_HI = lighten(opaque(ACCENT_KEY), 0.16f);
 		BG = opaque(BG_KEY);
 		HEADER = opaque(HEADER_KEY);
 		BORDER = opaque(BORDER_KEY);
@@ -173,6 +169,7 @@ final class Theme {
 		TEXT_FAINT = opaque(TEXT_FAINT_KEY);
 		HUD_BG = 0xDD000000 | (get(HUD_KEY) & 0xFFFFFF);
 		ROW_PLAYING = alpha(ACCENT, 0.14f);
+		ON_ACCENT = mix(BG, TEXT, 0.05f);
 	}
 
 	private static int opaque(String name) {
@@ -197,8 +194,8 @@ final class Theme {
 		}
 	}
 
-	/** Осветление цвета на долю 0..1 — для наведения на акцентные кнопки. */
-	private static int lighten(int color, float amount) {
+	/** Осветление цвета на долю 0..1 — верхние полосы и наведение. */
+	static int lighten(int color, float amount) {
 		float factor = Math.max(0f, Math.min(1f, amount));
 		int r = (color >> 16) & 0xFF;
 		int g = (color >> 8) & 0xFF;
@@ -218,6 +215,29 @@ final class Theme {
 		return (color & 0xFF000000) | (r << 16) | (g << 8) | b;
 	}
 
+	/** Смесь двух цветов: 0 — {@code a}, 1 — {@code b}; альфа берётся у {@code a}. */
+	static int mix(int a, int b, float amount) {
+		float f = Math.max(0f, Math.min(1f, amount));
+		int r = blendChannel(a, b, 16, f);
+		int g = blendChannel(a, b, 8, f);
+		int blue = blendChannel(a, b, 0, f);
+		return (a & 0xFF000000) | (r << 16) | (g << 8) | blue;
+	}
+
+	private static int blendChannel(int a, int b, int shift, float f) {
+		int from = (a >> shift) & 0xFF;
+		int to = (b >> shift) & 0xFF;
+		return Math.round(from + (to - from) * f);
+	}
+
+	/**
+	 * Светлая плашка главной кнопки: рамка панели, подмешанная к цвету текста.
+	 * Выводится из палитры, поэтому тема перекрашивает и транспорт.
+	 */
+	static int primaryFace() {
+		return mix(BORDER, TEXT, 0.77f);
+	}
+
 	// ---------------------------------------------------------------- примитивы
 
 	/**
@@ -232,24 +252,40 @@ final class Theme {
 		if (w <= 2 || h <= 2) {
 			return;
 		}
-		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, shade(background, 0.55f));
 		if (w <= 4 || h <= 4) {
 			graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, background);
 			return;
 		}
+		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, shade(background, 0.55f));
 		graphics.fill(x + 2, y + 2, x + w - 2, y + h - 2, background);
 	}
 
+	/** Утопленное поле списка: тёмное тело в рамке цвета тени. */
+	static void well(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
+		panel(graphics, x, y, w, h, TRACK, SHADOW);
+	}
+
+	/** Линия отделки под шапкой панели; рамку панели не задевает. */
+	static void divider(GuiGraphicsExtractor graphics, int x, int y, int w) {
+		graphics.fill(x + 2, y, x + w - 2, y + 1, DIVIDER);
+	}
+
+	/** Подсветка строки списка: на 1 px внутрь от краёв строки. */
+	static void row(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int color) {
+		graphics.fill(x + 2, y + 1, x + w - 2, y + h - 2, color);
+	}
+
 	/**
-	 * Кнопка пака: внешний контур, тело, светлая полоса сверху и тень снизу.
-	 * Те же слои, что у спрайта widget/button, поэтому свои кнопки не отличаются
-	 * от ванильных соседей по интерфейсу.
+	 * Кнопка пака: сначала заливка фоном панели (перекрывает ванильный спрайт),
+	 * затем внешний контур, тело, светлая полоса сверху и тень снизу — те же
+	 * слои, что у спрайта widget/button.
 	 */
-	static void bevel(GuiGraphicsExtractor graphics, int x, int y, int w, int h,
+	static void button(GuiGraphicsExtractor graphics, int x, int y, int w, int h,
 			int body, int band, int shadow, int side, int outline) {
 		if (w <= 0 || h <= 0) {
 			return;
 		}
+		graphics.fill(x, y, x + w, y + h, BG);
 		graphics.fill(x, y, x + w, y + h, outline);
 		int innerW = w - 2;
 		int innerH = h - 2;
@@ -271,66 +307,26 @@ final class Theme {
 		graphics.fill(left, top + innerH - shadowH, left + innerW, top + innerH, shadow);
 	}
 
-	/** Прямоугольник со скруглёнными углами (в паке не используется, радиус 0). */
-	static void rounded(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int color) {
-		rounded(graphics, x, y, w, h, color, RADIUS);
-	}
-
-	/** Прямоугольник со скруглёнными углами заданного радиуса. */
-	static void rounded(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int color, int radius) {
-		if (w <= 0 || h <= 0) {
-			return;
-		}
-		int r = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
-		if (r == 0) {
-			graphics.fill(x, y, x + w, y + h, color);
-			return;
-		}
-		for (int row = 0; row < h; row++) {
-			int inset = inset(row, h, r);
-			graphics.fill(x + inset, y + row, x + w - inset, y + row + 1, color);
-		}
-	}
-
-	/** Смещение внутрь на строке row: ноль вне зоны скругления. */
-	private static int inset(int row, int h, int r) {
-		int depth = Math.min(row, h - 1 - row);
-		if (depth >= r) {
-			return 0;
-		}
-		return r - (int) Math.round(Math.sqrt((double) r * r - (double) (r - depth) * (r - depth)));
-	}
-
 	/**
-	 * Картинка с рамкой пака: подложка цвета тени, картинка на 1 px внутри.
-	 * Без подложки обложка лежала бы квадратом прямо на панели.
+	 * Обложка в рамке пака: слот с тёмным полем, картинка внутри; без картинки —
+	 * значок эквалайзера цветом {@code icon} (0 — не рисовать).
 	 */
-	static void image(GuiGraphicsExtractor graphics, Identifier id, int x, int y, int w, int h,
-			int radius, int corner) {
-		if (w <= 0 || h <= 0) {
-			return;
-		}
-		graphics.fill(x - 1, y - 1, x + w + 1, y + h + 1, corner);
-		graphics.blit(id, x, y, x + w, y + h, 0f, 1f, 0f, 1f);
-		int r = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
-		if (r == 0) {
-			return;
-		}
-		for (int row = 0; row < h; row++) {
-			int edge = inset(row, h, r);
-			if (edge == 0) {
-				continue;
-			}
-			graphics.fill(x, y + row, x + edge, y + row + 1, corner);
-			graphics.fill(x + w - edge, y + row, x + w, y + row + 1, corner);
+	static void cover(GuiGraphicsExtractor graphics, Identifier art, int x, int y, int size,
+			int border, int field, int icon) {
+		panel(graphics, x, y, size, size, field, border);
+		int inset = size >= 20 ? 2 : 1;
+		if (art != null) {
+			graphics.blit(art, x + inset, y + inset, x + size - inset, y + size - inset, 0f, 1f, 0f, 1f);
+		} else if (icon != 0) {
+			Icons.equalizer(graphics, x + size / 2, y + size / 2, icon);
 		}
 	}
 
-	/** Полоса прогресса/громкости: тёмная дорожка, заливка и квадратная ручка. */
+	/** Полоса прогресса/громкости: тёмная дорожка, заливка и светлая ручка. */
 	static void bar(GuiGraphicsExtractor graphics, int x, int y, int w, int h, float fraction,
 			int fill, int track, boolean knob) {
 		float clamped = Math.max(0f, Math.min(1f, fraction));
-		rounded(graphics, x, y, w, h, track);
+		graphics.fill(x, y, x + w, y + h, track);
 
 		int filled = Math.round(w * clamped);
 		if (filled > 0) {
@@ -340,9 +336,9 @@ final class Theme {
 		if (knob) {
 			// ручка как у слайдера пака: светлая плашка в тёмном контуре, выше полосы
 			int kx = Math.max(x + 2, Math.min(x + w - 2, x + filled));
-			graphics.fill(kx - 4, y - 4, kx + 3, y + h + 4, 0xFF000000);
-			graphics.fill(kx - 3, y - 3, kx + 2, y + h + 3, 0xFFE9ECF2);
-			graphics.fill(kx - 3, y + h, kx + 2, y + h + 3, 0xFFA9B1BD);
+			graphics.fill(kx - 4, y - 4, kx + 3, y + h + 4, OUTLINE);
+			graphics.fill(kx - 3, y - 3, kx + 2, y + h + 3, TEXT);
+			graphics.fill(kx - 3, y + h, kx + 2, y + h + 3, shade(TEXT, 0.73f));
 		}
 	}
 

@@ -16,7 +16,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -348,7 +347,7 @@ public final class DiscboxScreen extends Screen {
 		Theme.panel(graphics, x, y, panelW, panelH, Theme.BG, Theme.BORDER);
 		// линия под шапкой, как индиго-отделка контейнеров пака: заголовок и
 		// кнопки сервиса отделены от контента
-		graphics.fill(x + 2, y + 24, x + panelW - 2, y + 25, Theme.DIVIDER);
+		Theme.divider(graphics, x, y + 24, panelW);
 		graphics.text(font, "discbox", x + PAD, y + 9, Theme.ACCENT, true);
 
 		trackList.draw(graphics, font, currentTracks(), player.current(), mouseX, mouseY,
@@ -375,14 +374,9 @@ public final class DiscboxScreen extends Screen {
 		int coverY = nowTitleY - 4;
 		int textX = coverX;
 		if (current != null) {
-			// обложка в рамке пака: светлый контур и тёмная грань, картинка внутри
-			Theme.panel(graphics, coverX, coverY, NOW_COVER, NOW_COVER, Theme.TRACK, Theme.BORDER);
-			Identifier art = CoverArt.cover(current);
-			if (art != null) {
-				Theme.image(graphics, art, coverX + 2, coverY + 2, NOW_COVER - 4, NOW_COVER - 4, 0, Theme.TRACK);
-			} else {
-				Icons.equalizer(graphics, coverX + NOW_COVER / 2, coverY + NOW_COVER / 2, Theme.TEXT_FAINT);
-			}
+			// обложка в рамке пака: светлый контур, тёмная грань и картинка внутри
+			Theme.cover(graphics, CoverArt.cover(current), coverX, coverY, NOW_COVER,
+					Theme.BORDER, Theme.TRACK, Theme.TEXT_FAINT);
 			textX = coverX + NOW_COVER + 8;
 		}
 
@@ -876,7 +870,7 @@ public final class DiscboxScreen extends Screen {
 			int rowY = y + 2 + i * MENU_ROW_H;
 			boolean hovered = inside(mouseX, mouseY, x + 2, rowY, width - 4, MENU_ROW_H);
 			if (hovered) {
-				Theme.rounded(graphics, x + 2, rowY, width - 4, MENU_ROW_H, Theme.ROW_HOVER);
+				Theme.row(graphics, x, rowY, width, MENU_ROW_H, Theme.ROW_HOVER);
 			}
 			graphics.text(font, Text.fit(font, Text.provider(candidate), width - 12), x + 7, rowY + 4,
 					candidate == provider ? Theme.ACCENT : Theme.TEXT_DIM);

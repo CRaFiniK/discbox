@@ -6,7 +6,6 @@ import dev.danik.discbox.provider.MusicTrack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.resources.Identifier;
 
 /**
  * Карточка «сейчас играет»: обложка, название, транспорт, перемотка и звук.
@@ -133,15 +132,9 @@ final class HudCard {
 		// обложка в рамке пака; картинка лежит внутри тёмной грани
 		int coverX = x + PAD;
 		int coverY = y + PAD;
-		int border = Theme.alpha(Theme.BORDER, alpha);
-		Theme.panel(graphics, coverX, coverY, COVER, COVER, Theme.alpha(Theme.TRACK, alpha), border);
-		Identifier cover = CoverArt.cover(track);
-		if (cover != null) {
-			Theme.image(graphics, cover, coverX + 2, coverY + 2, COVER - 4, COVER - 4, 0, Theme.alpha(Theme.TRACK, alpha));
-		} else {
-			Icons.equalizer(graphics, coverX + COVER / 2, coverY + COVER / 2,
-					Theme.alpha(Theme.TEXT_FAINT, alpha));
-		}
+		Theme.cover(graphics, CoverArt.cover(track), coverX, coverY, COVER,
+				Theme.alpha(Theme.BORDER, alpha), Theme.alpha(Theme.TRACK, alpha),
+				Theme.alpha(Theme.TEXT_FAINT, alpha));
 
 		// название короче: справа в той же строке стоит иконка звука
 		int titleWidth = speakerX(x) - 6 - (x + TEXT_X);
