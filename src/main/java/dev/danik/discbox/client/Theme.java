@@ -45,6 +45,15 @@ final class Theme {
 			0xACADD4, 0x0E1117, 0x191D26, 0x697178, 0x424751, 0x4B515E, 0x1B1F28,
 			0xE9ECF2, 0xA7AFBC, 0x6F7886, 0x0E1117
 	};
+	/**
+	 * Палитра прошлой версии: цвет, который остался равен своему старому
+	 * значению, пользователь не выбирал — его заменяем на новый, а подобранный
+	 * вручную оставляем как есть.
+	 */
+	private static final int[] LEGACY = {
+			0xFFCC00, 0x141419, 0x1C1C25, 0x2E2E3B, 0x242430, 0x32323F, 0x2C2C38,
+			0xE9E9F1, 0x9B9BAE, 0x666677, 0x131319
+	};
 
 	private static final Map<String, Integer> VALUES = new LinkedHashMap<>();
 
@@ -134,7 +143,13 @@ final class Theme {
 		VALUES.clear();
 		for (int i = 0; i < NAMES.length; i++) {
 			Integer stored = saved == null ? null : saved.get(NAMES[i]);
-			VALUES.put(NAMES[i], stored == null ? DEFAULTS[i] : (stored & 0xFFFFFF));
+			int value = stored == null ? DEFAULTS[i] : (stored & 0xFFFFFF);
+			// старое значение по умолчанию — значит, цвет не меняли: после смены
+			// стиля он должен перейти на новый, иначе у игрока останется прежняя палитра
+			if (value == LEGACY[i]) {
+				value = DEFAULTS[i];
+			}
+			VALUES.put(NAMES[i], value);
 		}
 		apply();
 	}
