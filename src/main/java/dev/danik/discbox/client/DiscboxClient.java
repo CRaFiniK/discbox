@@ -32,8 +32,8 @@ public final class DiscboxClient implements ClientModInitializer {
 		PlayerController player = PlayerController.get();
 		player.setVolume(config.volume);
 		// очередь и режимы из прошлого запуска: трек виден, но сам не играет
-		player.restore(config.queue.stream().map(saved -> saved.toTrack()).toList(),
-				config.queueIndex, config.queueWave, config.queuePosition);
+		player.restore(config.queue.stream().map(DiscboxConfig.SavedTrack::toTrack).toList(),
+				config.queueIndex, config.queueWave);
 		player.setShuffle(config.shuffle);
 		player.setRepeat(PlayerController.parseRepeat(config.repeat));
 

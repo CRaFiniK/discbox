@@ -76,6 +76,12 @@ final class IconButton extends Button {
 		return new IconButton(x, y, width, height, glyph, label, tone, true, onPress);
 	}
 
+	/** Подпись только при {@code showLabel}: на узкой панели та же кнопка — иконка. */
+	static IconButton of(int x, int y, int width, int height, Glyph glyph, Component label,
+			boolean showLabel, Tone tone, OnPress onPress) {
+		return new IconButton(x, y, width, height, glyph, label, tone, showLabel, onPress);
+	}
+
 	/** Кнопка только с иконкой; {@code narration} читается озвучкой, но не рисуется. */
 	static IconButton icon(int x, int y, int width, int height, Glyph glyph, Tone tone, Component narration,
 			OnPress onPress) {
@@ -141,7 +147,7 @@ final class IconButton extends Button {
 				case SEARCH -> Icons.search(graphics, iconX, centerY, contentColor);
 				case LIST -> Icons.list(graphics, iconX, centerY, contentColor);
 				case CLOSE -> Icons.close(graphics, iconX, centerY, contentColor);
-								case EQUALIZER -> Icons.equalizer(graphics, iconX, centerY, accent);
+				case EQUALIZER -> Icons.equalizer(graphics, iconX, centerY, accent);
 				case HEART -> Icons.heart(graphics, iconX, centerY, accent);
 				case CARD -> Icons.card(graphics, iconX, centerY,
 						!enabled || DiscboxConfig.get().hudHidden ? Theme.TEXT_FAINT : Theme.ACCENT);

@@ -58,9 +58,6 @@ public final class DiscboxScreen extends Screen {
 	private int panelW;
 	private int panelH;
 
-	private int tokenFieldX;
-	private int tokenFieldY;
-	private int tokenFieldW;
 	private int loginX;
 	private int searchFieldX;
 	private int searchFieldY;
@@ -79,11 +76,8 @@ public final class DiscboxScreen extends Screen {
 	private int providerButtonW;
 	private int themeButtonX;
 	private int partyButtonX;
-	private int keyButtonX;
 	/** Строка токена спрятана, пока сервис уже настроен; открывается кнопкой с ключом. */
 	private boolean tokenRowOpen;
-	private int shuffleX;
-	private int repeatX;
 	private boolean providerMenuOpen;
 	private List<MusicProvider> providerChoices = List.of();
 
@@ -185,7 +179,7 @@ public final class DiscboxScreen extends Screen {
 		providerButtonX = panelX + panelW - PAD - providerButtonW;
 		themeButtonX = providerButtonX - 4 - 18;
 		partyButtonX = themeButtonX - 4 - 18;
-		keyButtonX = partyButtonX - 4 - 18;
+		int keyButtonX = partyButtonX - 4 - 18;
 		addRenderableWidget(IconButton.icon(partyButtonX, providerButtonY, 18, 16,
 				IconButton.Glyph.PARTY, IconButton.Tone.SECONDARY,
 				Component.translatable("discbox.button.party"), button -> openParty()));
@@ -207,10 +201,7 @@ public final class DiscboxScreen extends Screen {
 		int rowY = panelY + 30;
 		tokenField = null;
 		if (showToken) {
-			tokenFieldY = rowY;
-			tokenFieldX = contentX;
-			tokenFieldW = loginX - 4 - contentX;
-			tokenField = new EditBox(font, tokenFieldX, tokenFieldY, tokenFieldW, rowHeight,
+			tokenField = new EditBox(font, contentX, rowY, loginX - 4 - contentX, rowHeight,
 					Component.translatable("discbox.field.token"));
 			tokenField.setMaxLength(4096);
 			tokenField.setHint(Component.translatable(localFiles
@@ -218,7 +209,7 @@ public final class DiscboxScreen extends Screen {
 					: "discbox.credential." + providerId));
 			tokenField.setValue(provider.credential());
 			addRenderableWidget(tokenField);
-			addRenderableWidget(IconButton.icon(loginX, tokenFieldY, 26, rowHeight,
+			addRenderableWidget(IconButton.icon(loginX, rowY, 26, rowHeight,
 					localFiles ? IconButton.Glyph.FOLDER : IconButton.Glyph.ENTER, IconButton.Tone.SECONDARY,
 					Component.translatable(localFiles ? "discbox.button.scan" : "discbox.button.login"),
 					button -> login()));
@@ -258,15 +249,9 @@ public final class DiscboxScreen extends Screen {
 		addRenderableWidget(IconButton.icon(searchX, searchFieldY, 26, rowHeight,
 				IconButton.Glyph.SEARCH, IconButton.Tone.SECONDARY,
 				Component.translatable("discbox.button.search"), button -> doSearch()));
-		if (compact) {
-			addRenderableWidget(IconButton.icon(waveX, searchFieldY, waveW, rowHeight,
-					IconButton.Glyph.EQUALIZER, IconButton.Tone.SECONDARY,
-					Component.literal(waveLabel), button -> loadWave()));
-		} else {
-			addRenderableWidget(IconButton.of(waveX, searchFieldY, waveW, rowHeight,
-					IconButton.Glyph.EQUALIZER, Component.literal(waveLabel),
-					IconButton.Tone.SECONDARY, button -> loadWave()));
-		}
+		addRenderableWidget(IconButton.of(waveX, searchFieldY, waveW, rowHeight,
+				IconButton.Glyph.EQUALIZER, Component.literal(waveLabel), !compact,
+				IconButton.Tone.SECONDARY, button -> loadWave()));
 		addRenderableWidget(IconButton.icon(libX, searchFieldY, 26, rowHeight,
 				IconButton.Glyph.LIST, IconButton.Tone.SECONDARY,
 				Component.translatable("discbox.button.library"), button -> openLibrary()));
@@ -297,8 +282,8 @@ public final class DiscboxScreen extends Screen {
 		volumeIconX = contentX;
 		volumeBarX = volumeIconX + 16;
 		boolean modes = panelW >= 340;
-		shuffleX = modes ? prevX - 10 - 18 : 0;
-		repeatX = modes ? nextX + nextW + 10 : 0;
+		int shuffleX = modes ? prevX - 10 - 18 : 0;
+		int repeatX = modes ? nextX + nextW + 10 : 0;
 		volumeBarW = Math.max(30, (modes ? shuffleX - 12 : prevX - 10) - volumeBarX);
 		volumeY = transportY + (transportH - 5) / 2;
 		statusY = bottom - 13;
@@ -468,7 +453,6 @@ public final class DiscboxScreen extends Screen {
 			seekTo(mx);
 			return true;
 		}
-
 
 		List<MusicTrack> tracks = currentTracks();
 		int row = trackList.rowAt(mx, my, tracks.size());

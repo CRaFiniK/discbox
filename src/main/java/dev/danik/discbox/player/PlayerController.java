@@ -154,8 +154,7 @@ public final class PlayerController {
 	}
 
 	public void toggleShuffle() {
-		shuffle = !shuffle;
-		saveState();
+		setShuffle(!shuffle);
 	}
 
 	public void setRepeat(Repeat value) {
@@ -265,9 +264,6 @@ public final class PlayerController {
 			return;
 		}
 		double from = Math.max(0, startSeconds);
-		// байты хоста кладём в кэш под собственным ключом: после переподключения
-		// трек не нужно тянуть заново, а кэш обычных сервисов не засоряется
-		AudioCache.get().put("party-" + track.providerId() + "-" + track.id(), bytes);
 		synchronized (this) {
 			queue.clear();
 			queue.add(track);
@@ -401,8 +397,8 @@ public final class PlayerController {
 	 * Возвращает очередь из конфига: трек виден и готов играть, но сам не
 	 * запускается — звук должен начинаться только по действию игрока.
 	 */
-	public void restore(List<MusicTrack> tracks, int at, boolean wave, double position) {
-		if (guest || tracks == null || tracks.isEmpty()) {
+	public void restore(List<MusicTrack> tracks, int at, boolean wave) {
+		if (tracks == null || tracks.isEmpty()) {
 			return;
 		}
 		synchronized (this) {
@@ -412,7 +408,7 @@ public final class PlayerController {
 			current = queue.get(index);
 			endless = wave;
 			currentAudio = null;
-			pausedAt = Math.max(0, position);
+			pausedAt = 0;
 		}
 		state = State.IDLE;
 	}
@@ -426,21 +422,18 @@ public final class PlayerController {
 		List<DiscboxConfig.SavedTrack> saved = new ArrayList<>();
 		int at;
 		boolean wave;
-		double position;
 		synchronized (this) {
 			for (MusicTrack track : queue) {
 				saved.add(DiscboxConfig.SavedTrack.of(track));
 			}
 			at = index;
 			wave = endless;
-			position = pausedAt;
 		}
 		config.shuffle = shuffle;
 		config.repeat = repeat.name().toLowerCase(Locale.ROOT);
 		config.queue = saved;
 		config.queueIndex = at;
 		config.queueWave = wave;
-		config.queuePosition = position;
 		config.save();
 	}
 
@@ -686,9 +679,12 @@ public final class PlayerController {
 			if (queue.isEmpty()) {
 				return;
 			}
+			boolean last = index + 1 >= queue.size();
 			restart = automatic && repeat == Repeat.ONE;
-			grow = !restart && endless && index + 1 >= queue.size();
-			stop = !restart && !grow && repeat == Repeat.OFF && index + 1 >= queue.size();
+			grow = !restart && endless && last;
+			// при перемешивании порядок случайный: «конец списка» ничего не значит,
+			// поэтому останавливаемся только в обычном порядке или на одном треке
+			stop = !restart && !grow && repeat == Repeat.OFF && last && (queue.size() == 1 || !shuffle);
 			if (!restart && !grow && !stop) {
 				index = shuffle && queue.size() > 1
 						? randomOtherIndex()
@@ -723,26 +719,29 @@ public final class PlayerController {
 
 	/** Повтор одного трека: перезапускаем те же байты без загрузки. */
 	private void replayCurrent() {
-		byte[] bytes = currentAudio;
+		MusicTrack track;
+		byte[] bytes;
+		synchronized (this) {
+			track = current;
+			bytes = currentAudio;
+		}
 		if (bytes == null) {
 			playCurrent();
 			return;
 		}
 		pausedAt = 0;
 		state = State.PLAYING;
-		audio.play(bytes, 0, () -> finishTrack(current()), this::onAudioFailure);
+		audio.play(bytes, 0, () -> finishTrack(track), this::onAudioFailure);
 	}
 
 	/** Случайный индекс, отличный от текущего (вызывать под synchronized). */
 	private int randomOtherIndex() {
-		if (queue.size() <= 1) {
+		int size = queue.size();
+		if (size <= 1) {
 			return 0;
 		}
-		int next = index;
-		while (next == index) {
-			next = RANDOM.nextInt(queue.size());
-		}
-		return next;
+		// сдвиг на 1..size-1 от текущего: индекс гарантированно другой
+		return (index + 1 + RANDOM.nextInt(size - 1)) % size;
 	}
 
 	public void previous() {
@@ -788,8 +787,10 @@ public final class PlayerController {
 			}
 			return;
 		}
+		MusicTrack track = current;
 		state = State.PLAYING;
-		audio.play(audioBytes, pausedAt, this::next, this::onAudioFailure);
+		// конец трека идёт тем же путём, что и обычно: повтор одного трека тоже работает
+		audio.play(audioBytes, pausedAt, () -> finishTrack(track), this::onAudioFailure);
 	}
 
 	/** Перемотка внутри текущего трека. */
@@ -799,8 +800,10 @@ public final class PlayerController {
 		}
 		double target = Math.max(0, Math.min(seconds, durationSeconds()));
 		pausedAt = target;
-		if (state == State.PLAYING && currentAudio != null) {
-			audio.play(currentAudio, target, this::next, this::onAudioFailure);
+		byte[] audioBytes = currentAudio;
+		if (state == State.PLAYING && audioBytes != null) {
+			MusicTrack track = current;
+			audio.play(audioBytes, target, () -> finishTrack(track), this::onAudioFailure);
 		}
 	}
 

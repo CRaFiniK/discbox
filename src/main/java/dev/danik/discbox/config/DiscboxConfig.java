@@ -52,7 +52,6 @@ public final class DiscboxConfig {
 	public List<SavedTrack> queue = new ArrayList<>();
 	public int queueIndex = -1;
 	public boolean queueWave = false;
-	public double queuePosition = 0;
 
 	/** Трек в конфиге: записываем поля явно, чтобы файл читался после обновлений. */
 	public static final class SavedTrack {
@@ -145,7 +144,10 @@ public final class DiscboxConfig {
 				if (parsed.queue == null) {
 					parsed.queue = new ArrayList<>();
 				}
-				parsed.queue.removeIf(track -> track == null || track.id == null);
+				// без сервиса и id трек не открыть: такие записи из файла отбрасываем
+				parsed.queue.removeIf(track -> track == null
+						|| track.id == null || track.id.isBlank()
+						|| track.providerId == null || track.providerId.isBlank());
 				return parsed;
 			}
 		} catch (Exception ignored) {
