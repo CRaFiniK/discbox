@@ -3,6 +3,7 @@ package dev.danik.discbox.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.danik.discbox.config.DiscboxConfig;
 import dev.danik.discbox.config.Favorites;
+import dev.danik.discbox.party.Party;
 import dev.danik.discbox.player.PlayerController;
 import dev.danik.discbox.provider.MusicProvider;
 import dev.danik.discbox.provider.MusicProviders;
@@ -77,6 +78,7 @@ public final class DiscboxScreen extends Screen {
 	private int providerButtonY;
 	private int providerButtonW;
 	private int themeButtonX;
+	private int partyButtonX;
 	private boolean providerMenuOpen;
 	private List<MusicProvider> providerChoices = List.of();
 
@@ -177,6 +179,10 @@ public final class DiscboxScreen extends Screen {
 		providerButtonW = font.width(providerName) + 24;
 		providerButtonX = panelX + panelW - PAD - providerButtonW;
 		themeButtonX = providerButtonX - 4 - 18;
+		partyButtonX = themeButtonX - 4 - 18;
+		addRenderableWidget(IconButton.icon(partyButtonX, providerButtonY, 18, 16,
+				IconButton.Glyph.PARTY, IconButton.Tone.SECONDARY,
+				Component.translatable("discbox.button.party"), button -> openParty()));
 		addRenderableWidget(IconButton.icon(themeButtonX, providerButtonY, 18, 16,
 				IconButton.Glyph.PALETTE, IconButton.Tone.SECONDARY,
 				Component.translatable("discbox.button.theme"), button -> openTheme()));
@@ -320,6 +326,9 @@ public final class DiscboxScreen extends Screen {
 		String message = status;
 		if (message.isEmpty() && player.state() == PlayerController.State.LOADING) {
 			message = player.status();
+		}
+		if (message.isEmpty() && Party.guest()) {
+			message = Text.tr("discbox.party.listening", Party.hostName());
 		}
 		if (message.isEmpty()) {
 			message = Text.tr("discbox.hint");
@@ -741,6 +750,10 @@ public final class DiscboxScreen extends Screen {
 
 	private void openTheme() {
 		Minecraft.getInstance().setScreenAndShow(new ThemeScreen());
+	}
+
+	private void openParty() {
+		Minecraft.getInstance().setScreenAndShow(new PartyScreen());
 	}
 
 	// ---------------------------------------------------------------- список сервисов

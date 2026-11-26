@@ -75,6 +75,12 @@ public final class PlayerController {
 	private MusicTrack prefetching;
 	/** Неудачные загрузки подряд — чтобы не крутиться на битом списке. */
 	private int failures;
+	/**
+	 * Гость совместной прослушки: транспорт ведёт хост, поэтому локальные команды
+	 * (переключение, пауза, перемотка) игнорируются, а состояние задают методы
+	 * {@code *Remote}.
+	 */
+	private volatile boolean guest;
 
 	private PlayerController() {
 	}
@@ -142,6 +148,153 @@ public final class PlayerController {
 		}
 	}
 
+	// ---------------------------------------------------------------- совместная прослушка
+
+	/** Слушаем хоста: свои треки и транспорт недоступны. */
+	public boolean guest() {
+		return guest;
+	}
+
+	/** Переход в режим слушателя: собственное воспроизведение выключается. */
+	public void beginGuest() {
+		guest = true;
+		request++;
+		audio.stop();
+		synchronized (this) {
+			queue.clear();
+			index = -1;
+			current = null;
+			currentAudio = null;
+			prefetched = null;
+			prefetchedAudio = null;
+			prefetching = null;
+			endless = false;
+		}
+		pausedAt = 0;
+		state = State.IDLE;
+		status = "";
+	}
+
+	/** Выход из режима слушателя: мод возвращается к своему воспроизведению. */
+	public void endGuest() {
+		guest = false;
+		request++;
+		audio.stop();
+		synchronized (this) {
+			queue.clear();
+			index = -1;
+			current = null;
+			currentAudio = null;
+		}
+		pausedAt = 0;
+		state = State.IDLE;
+		status = "";
+	}
+
+	/**
+	 * Трек от хоста: гость играет ровно присланные байты и ничего не докачивает.
+	 *
+	 * @param startSeconds с какой секунды начать (хост мог уже слушать трек)
+	 */
+	public void playRemote(MusicTrack track, byte[] bytes, double startSeconds, boolean paused) {
+		if (!guest || track == null || bytes == null || bytes.length == 0) {
+			return;
+		}
+		double from = Math.max(0, startSeconds);
+		synchronized (this) {
+			queue.clear();
+			queue.add(track);
+			index = 0;
+			current = track;
+			currentAudio = bytes;
+			pausedAt = from;
+			request++;
+			failures = 0;
+		}
+		if (paused) {
+			audio.stop();
+			state = State.PAUSED;
+			status = "";
+		} else {
+			state = State.PLAYING;
+			status = "";
+			audio.play(bytes, from, this::onRemoteFinished, this::onRemoteError);
+		}
+		LOGGER.info("discbox: слушаю с хостом — {}", track.displayLine());
+	}
+
+	/**
+	 * Позиция и пауза от хоста. Небольшое расхождение не трогаем, большое —
+	 * перезапускаем трек с нужной секунды: без этого звук уезжает за минуту.
+	 */
+	public void syncRemote(double position, boolean playing) {
+		if (!guest) {
+			return;
+		}
+		byte[] bytes = currentAudio;
+		if (bytes == null) {
+			return;
+		}
+		if (!playing) {
+			if (state == State.PLAYING) {
+				pausedAt = position;
+				audio.stop();
+				state = State.PAUSED;
+			} else if (Math.abs(pausedAt - position) > 0.75) {
+				pausedAt = position;
+			}
+			return;
+		}
+		if (state != State.PLAYING) {
+			// трек у гостя уже доиграл, а хост ещё на нём: не крутим финал по кругу
+			if (durationSeconds() > 0 && position >= durationSeconds() - 0.5) {
+				pausedAt = position;
+				return;
+			}
+			pausedAt = position;
+			state = State.PLAYING;
+			audio.play(bytes, Math.max(0, position), this::onRemoteFinished, this::onRemoteError);
+			return;
+		}
+		double local = audio.positionSeconds();
+		if (local > 0 && Math.abs(local - position) > 1.5) {
+			pausedAt = position;
+			audio.play(bytes, Math.max(0, position), this::onRemoteFinished, this::onRemoteError);
+		}
+	}
+
+	/** Хост ничего не играет: у гостя тоже тишина, но подключение остаётся. */
+	public void clearRemote() {
+		if (!guest) {
+			return;
+		}
+		if (current == null && state == State.IDLE) {
+			return;
+		}
+		request++;
+		audio.stop();
+		synchronized (this) {
+			current = null;
+			currentAudio = null;
+			queue.clear();
+			index = -1;
+		}
+		pausedAt = 0;
+		state = State.IDLE;
+		status = "";
+	}
+
+	/** Трек закончился у гостя: следующий пришлёт хост, сам ничего не переключаем. */
+	private void onRemoteFinished() {
+		state = State.IDLE;
+		pausedAt = durationSeconds();
+	}
+
+	private void onRemoteError(Throwable error) {
+		state = State.IDLE;
+		status = Errors.text(error);
+	}
+
 	// ---------------------------------------------------------------- управление
 
 	/** Ставит список треков в очередь и сразу включает нужный (играет по кругу). */
@@ -155,7 +308,7 @@ public final class PlayerController {
 	 * @param endless пополнять очередь у сервиса, когда треки заканчиваются
 	 */
 	public void playQueue(List<MusicTrack> tracks, int startIndex, boolean endless) {
-		if (tracks == null || tracks.isEmpty()) {
+		if (guest || tracks == null || tracks.isEmpty()) {
 			return;
 		}
 		synchronized (this) {
@@ -239,7 +392,7 @@ public final class PlayerController {
 	 * Байты трека: сначала диск-кэш, потом сеть. Скачанное кладём в кэш, чтобы
 	 * повторное включение и предзагрузка после перезапуска шли без сети.
 	 */
-	private static byte[] loadBytes(MusicTrack track) {
+	public static byte[] loadBytes(MusicTrack track) {
 		String key = track.providerId() + "-" + track.id();
 		MusicProvider provider = MusicProviders.byId(track.providerId());
 		if (provider == null) {
@@ -371,6 +524,9 @@ public final class PlayerController {
 	}
 
 	public void next() {
+		if (guest) {
+			return;
+		}
 		// в волне ручной переход — это пропуск, на нём модель подбора учится
 		if (endless()) {
 			sendFeedback("skip", current(), positionSeconds());
@@ -427,6 +583,9 @@ public final class PlayerController {
 	}
 
 	public void previous() {
+		if (guest) {
+			return;
+		}
 		synchronized (this) {
 			if (queue.isEmpty()) {
 				return;
@@ -437,6 +596,9 @@ public final class PlayerController {
 	}
 
 	public void togglePause() {
+		if (guest) {
+			return;
+		}
 		switch (state) {
 			case PLAYING -> {
 				pausedAt = audio.positionSeconds();
@@ -466,6 +628,9 @@ public final class PlayerController {
 
 	/** Перемотка внутри текущего трека. */
 	public void seek(double seconds) {
+		if (guest) {
+			return;
+		}
 		double target = Math.max(0, Math.min(seconds, durationSeconds()));
 		pausedAt = target;
 		if (state == State.PLAYING && currentAudio != null) {
@@ -474,6 +639,9 @@ public final class PlayerController {
 	}
 
 	public void stop() {
+		if (guest) {
+			return;
+		}
 		request++;
 		audio.stop();
 		state = State.IDLE;

@@ -1,6 +1,7 @@
 package dev.danik.discbox.client;
 
 import dev.danik.discbox.config.DiscboxConfig;
+import dev.danik.discbox.party.Party;
 import dev.danik.discbox.player.PlayerController;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -27,7 +28,8 @@ final class IconButton extends Button {
 		CARD,
 		LIST,
 		CLOSE,
-		PALETTE
+		PALETTE,
+		PARTY
 	}
 
 	/** Как выглядит кнопка. */
@@ -130,6 +132,8 @@ final class IconButton extends Button {
 				case CARD -> Icons.card(graphics, iconX, centerY,
 						DiscboxConfig.get().hudHidden ? Theme.TEXT_FAINT : Theme.ACCENT);
 				case PALETTE -> Icons.palette(graphics, iconX, centerY, contentColor);
+				case PARTY -> Icons.people(graphics, iconX, centerY,
+						Party.hosting() || Party.guest() ? Theme.ACCENT : contentColor);
 				case NONE -> {
 			}
 			}

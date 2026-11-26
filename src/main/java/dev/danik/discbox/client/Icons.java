@@ -205,6 +205,19 @@ final class Icons {
 		}
 	}
 
+	/** Два человечка — совместная прослушка. */
+	static void people(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
+		int left = centerX - 6;
+		int top = centerY - 5;
+		// левый — тот, кто раздаёт: голова и плечи
+		graphics.fill(left + 1, top, left + 5, top + 4, color);
+		graphics.fill(left, top + 5, left + 6, top + 9, color);
+		// правый — слушатель: позади и приглушённо
+		int faint = Theme.alpha(color, 0.55f);
+		graphics.fill(left + 7, top + 1, left + 10, top + 4, faint);
+		graphics.fill(left + 6, top + 5, left + 12, top + 9, faint);
+	}
+
 	/** Стрелка вправо — вход по токену. */
 	static void enter(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
 		graphics.fill(centerX - 5, centerY - 1, centerX + 2, centerY + 1, color);

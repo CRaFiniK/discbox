@@ -1,0 +1,219 @@
+package dev.danik.discbox.party;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.danik.discbox.player.PlayerController;
+import dev.danik.discbox.provider.MusicTrack;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+
+/**
+ * Сторона гостя: раз в полсекунды спрашивает у хоста, что играет, и подтягивает
+ * звук и позицию.
+ *
+ * <p>Трек при смене скачивается целиком — кэш мода при этом работает как обычно,
+ * поэтому повторное включение и перемотка уже не требуют сети. Дальше позиция
+ * сверяется с хостом: расхождение больше полутора секунд перезапускает трек с
+ * нужной секунды.</p>
+ */
+final class PartyClient {
+	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
+	/** Как часто спрашиваем состояние: чаще — точнее синхронизация. */
+	private static final int POLL_MS = 500;
+	/** Сколько неудачных запросов подряд терпим, прежде чем отключиться. */
+	private static final int MAX_FAILURES = 12;
+
+	private final String base;
+	private final String code;
+	private final HttpClient http = HttpClient.newBuilder()
+			.connectTimeout(Duration.ofSeconds(4))
+			.build();
+	private final Thread worker;
+	private volatile boolean running = true;
+	/** Сервис и id трека, который уже играет: по нему ловим смену трека. */
+	private String currentKey = "";
+
+	PartyClient(String host, int port, String code) {
+		this.base = "http://" + host + ":" + port;
+		this.code = code;
+		this.worker = new Thread(this::loop, "discbox-party-client");
+		this.worker.setDaemon(true);
+	}
+
+	void start() {
+		worker.start();
+	}
+
+	void stop() {
+		running = false;
+		worker.interrupt();
+	}
+
+	private void loop() {
+		int failures = 0;
+		while (running) {
+			try {
+				JsonObject sync = fetchSync();
+				if (!running) {
+					return;
+				}
+				if (sync == null) {
+					if (++failures >= MAX_FAILURES) {
+						Party.failGuest("discbox.party.offline");
+						return;
+					}
+					sleep(POLL_MS);
+					continue;
+				}
+				failures = 0;
+
+				String host = text(sync, "host");
+				if (!host.isEmpty()) {
+					Party.setHostName(host);
+				}
+
+				JsonObject trackJson = sync.has("track") && sync.get("track").isJsonObject()
+						? sync.getAsJsonObject("track")
+						: null;
+				if (trackJson == null) {
+					PlayerController.get().clearRemote();
+					currentKey = "";
+					Party.setStatus("discbox.party.waiting", host);
+				} else {
+					playTrack(trackJson, sync, host);
+				}
+			} catch (InterruptedException interrupted) {
+				Thread.currentThread().interrupt();
+				return;
+			} catch (Exception error) {
+				if (!running) {
+					return;
+				}
+				failures++;
+				LOGGER.debug("discbox: опрос хоста не удался ({}): {}", failures, error.toString());
+				if (failures >= MAX_FAILURES) {
+					Party.failGuest("discbox.party.offline");
+					return;
+				}
+			}
+
+			if (!sleep(POLL_MS)) {
+				return;
+			}
+		}
+	}
+
+	/** Смена трека — скачиваем байты и стартуем; тот же трек — только сверяем позицию. */
+	private void playTrack(JsonObject trackJson, JsonObject sync, String host) throws IOException, InterruptedException {
+		MusicTrack track = parseTrack(trackJson);
+		String key = track.providerId() + "-" + track.id();
+		double position = sync.get("position").getAsDouble();
+		boolean playing = sync.get("playing").getAsBoolean();
+
+		if (key.equals(currentKey)) {
+			PlayerController.get().syncRemote(position, playing);
+			return;
+		}
+
+		Party.setStatus("discbox.party.downloading");
+		byte[] bytes = fetchAudio(track);
+		if (!running) {
+			return;
+		}
+		if (bytes == null) {
+			// хост уже переключил трек: следующий опрос принесёт новый
+			sleep(POLL_MS);
+			return;
+		}
+
+		// пока качали, хост мог уехать вперёд — берём свежую позицию
+		JsonObject fresh = fetchSync();
+		if (fresh != null && fresh.has("track") && fresh.get("track").isJsonObject()) {
+			MusicTrack freshTrack = parseTrack(fresh.getAsJsonObject("track"));
+			if ((freshTrack.providerId() + "-" + freshTrack.id()).equals(key)) {
+				position = fresh.get("position").getAsDouble();
+				playing = fresh.get("playing").getAsBoolean();
+			} else {
+				return;
+			}
+		}
+
+		PlayerController.get().playRemote(track, bytes, position, !playing);
+		currentKey = key;
+		Party.setStatus("discbox.party.guest", host);
+	}
+
+	private JsonObject fetchSync() throws IOException, InterruptedException {
+		HttpResponse<String> response = http.send(
+				HttpRequest.newBuilder(URI.create(base + "/sync?code=" + encode(code)))
+						.timeout(Duration.ofSeconds(10))
+						.GET()
+						.build(),
+				HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+		if (response.statusCode() == 403) {
+			Party.failGuest("discbox.party.badcode");
+			return null;
+		}
+		if (response.statusCode() != 200) {
+			return null;
+		}
+		return JsonParser.parseString(response.body()).getAsJsonObject();
+	}
+
+	/** Байты трека с машины хоста; {@code null} — трек успел смениться. */
+	private byte[] fetchAudio(MusicTrack track) throws IOException, InterruptedException {
+		String path = "/audio?code=" + encode(code)
+				+ "&provider=" + encode(track.providerId())
+				+ "&id=" + encode(track.id());
+		HttpResponse<byte[]> response = http.send(
+				HttpRequest.newBuilder(URI.create(base + path))
+						.timeout(Duration.ofSeconds(60))
+						.GET()
+						.build(),
+				HttpResponse.BodyHandlers.ofByteArray());
+		if (response.statusCode() != 200) {
+			return null;
+		}
+		byte[] bytes = response.body();
+		return bytes == null || bytes.length == 0 ? null : bytes;
+	}
+
+	/** Пауза между опросами; {@code false} — поток попросили остановить. */
+	private boolean sleep(int millis) {
+		try {
+			Thread.sleep(millis);
+			return running;
+		} catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+			return false;
+		}
+	}
+
+	private static MusicTrack parseTrack(JsonObject json) {
+		return new MusicTrack(
+				text(json, "providerId"),
+				text(json, "id"),
+				text(json, "albumId"),
+				text(json, "title"),
+				text(json, "artists"),
+				json.has("durationMs") ? json.get("durationMs").getAsLong() : 0L,
+				text(json, "artworkUrl"));
+	}
+
+	private static String text(JsonObject json, String key) {
+		return json.has(key) && !json.get(key).isJsonNull() ? json.get(key).getAsString() : "";
+	}
+
+	private static String encode(String value) {
+		return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
+	}
+}
