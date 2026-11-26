@@ -1,5 +1,6 @@
 package dev.danik.discbox.audio;
 
+import dev.danik.discbox.util.Mp3;
 import javazoom.jl.decoder.Decoder;
 import javazoom.jl.decoder.JavaLayerException;
 import javazoom.jl.player.AudioDevice;
@@ -21,11 +22,16 @@ import java.util.function.Consumer;
  * <p>Важная деталь JLayer: {@code AudioDevice.open(Decoder)} вызывается до
  * декодирования первого фрейма, когда частота и число каналов ещё нули.
  * Поэтому линию открываем лениво — на первой записи, когда формат уже известен.</p>
+ *
+ * <p>Громкость меняется не рывком, а коротким фейдом: в начале трека она
+ * поднимается с нуля, на паузе и стопе плавно уходит в ноль. Так на границах
+ * воспроизведения нет щелчков.</p>
  */
 public final class AudioEngine {
 	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
-	/** Запасное значение — MPEG-1 Layer III при 44.1 кГц: 38.28125 фрейма в секунду. */
-	private static final double FALLBACK_FRAMES_PER_SECOND = 38.28125;
+	/** Длительность фейда. */
+	private static final int FADE_MS = 120;
+	private static final float FADE_SECONDS = FADE_MS / 1000f;
 
 	private volatile float volume = 0.7f;
 	private LineDevice device;
@@ -78,7 +84,7 @@ public final class AudioEngine {
 				}
 				// Внимание: у AdvancedPlayer это play(startFrame, endFrame):
 				// сначала пропускаются фреймы до startFrame, затем играем до endFrame.
-				int startFrame = (int) (from * framesPerSecond(audio));
+				int startFrame = (int) (from * Mp3.framesPerSecond(audio));
 				owner.play(startFrame, Integer.MAX_VALUE);
 			} catch (Throwable error) {
 				failure = error;
@@ -114,46 +120,32 @@ public final class AudioEngine {
 	}
 
 	/**
-	 * Сколько фреймов в секунду в этом потоке. Перемотка идёт по номерам фреймов,
-	 * поэтому частоту надо знать точно: у MPEG-1 фрейм — 1152 сэмпла, у MPEG-2/2.5 —
-	 * 576, и при 22–24 кГц фреймов в секунду вдвое больше, чем у 44.1 кГц.
+	 * Останавливает воспроизведение (трек не считается доигранным): громкость
+	 * уходит в ноль, и только потом линия закрывается — так стоп не щёлкает.
 	 */
-	private static double framesPerSecond(byte[] audio) {
-		int limit = Math.min(audio.length - 4, 8192);
-		for (int i = 0; i < limit; i++) {
-			if ((audio[i] & 0xFF) != 0xFF || (audio[i + 1] & 0xE0) != 0xE0) {
-				continue;
-			}
-			int header = ((audio[i] & 0xFF) << 24) | ((audio[i + 1] & 0xFF) << 16)
-					| ((audio[i + 2] & 0xFF) << 8) | (audio[i + 3] & 0xFF);
-			int version = (header >>> 19) & 0x3;
-			int layer = (header >>> 17) & 0x3;
-			int bitrate = (header >>> 12) & 0xF;
-			int rateIndex = (header >>> 10) & 0x3;
-			if (version == 1 || layer != 1 || bitrate == 0xF || rateIndex == 3) {
-				continue;
-			}
-			int rate = sampleRate(version, rateIndex);
-			if (rate <= 0) {
-				continue;
-			}
-			int samplesPerFrame = version == 3 ? 1152 : 576;
-			return rate / (double) samplesPerFrame;
-		}
-		return FALLBACK_FRAMES_PER_SECOND;
-	}
-
-	/** Частота дискретизации из заголовка фрейма (0 — версия/индекс не распознаны). */
-	private static int sampleRate(int version, int index) {
-		int[][] rates = {{11025, 12000, 8000}, null, {22050, 24000, 16000}, {44100, 48000, 32000}};
-		int[] row = rates[version];
-		return row == null ? 0 : row[index];
-	}
-
-	/** Останавливает воспроизведение (трек не считается доигранным). */
 	public synchronized void stop() {
-		generation++;
-		shutdown();
+		int expected = ++generation;
+		LineDevice current = device;
+		if (current == null) {
+			shutdown();
+			return;
+		}
+		current.fadeOut();
+		Thread closer = new Thread(() -> {
+			try {
+				Thread.sleep(FADE_MS + 40L);
+			} catch (InterruptedException interrupted) {
+				Thread.currentThread().interrupt();
+				return;
+			}
+			synchronized (AudioEngine.this) {
+				if (generation == expected) {
+					shutdown();
+				}
+			}
+		}, "discbox-fade");
+		closer.setDaemon(true);
+		closer.start();
 	}
 
 	private void shutdown() {
@@ -177,7 +169,7 @@ public final class AudioEngine {
 		}
 	}
 
-	/** Вывод PCM на устройство с учётом громкости. */
+	/** Вывод PCM на устройство с учётом громкости и фейда. */
 	private static final class LineDevice implements AudioDevice {
 		private final AudioEngine engine;
 		private final double startSeconds;
@@ -185,7 +177,10 @@ public final class AudioEngine {
 		private SourceDataLine line;
 		private volatile float sampleRate = 44100f;
 		private int channels = 2;
+		/** Целевая громкость. */
 		private volatile float gain;
+		/** Текущая громкость: подтягивается к целевой за FADE_SECONDS. */
+		private float applied;
 		private long frames;
 
 		LineDevice(AudioEngine engine, double startSeconds) {
@@ -208,6 +203,10 @@ public final class AudioEngine {
 
 		void setGain(float gain) {
 			this.gain = gain;
+		}
+
+		void fadeOut() {
+			this.gain = 0f;
 		}
 
 		@Override
@@ -258,7 +257,17 @@ public final class AudioEngine {
 				return;
 			}
 
-			float currentGain = gain;
+			// шаг фейда считаем в сэмплах этого блока, чтобы громкость менялась
+			// примерно за FADE_SECONDS независимо от размера блока
+			float target = gain;
+			float step = (float) (length / (double) Math.max(1, channels) / sampleRate() / FADE_SECONDS);
+			if (applied < target) {
+				applied = Math.min(target, applied + step);
+			} else if (applied > target) {
+				applied = Math.max(target, applied - step);
+			}
+			float currentGain = applied;
+
 			byte[] buffer = new byte[length * 2];
 			for (int i = 0; i < length; i++) {
 				int value = currentGain >= 1f ? samples[offset + i] : (int) (samples[offset + i] * currentGain);

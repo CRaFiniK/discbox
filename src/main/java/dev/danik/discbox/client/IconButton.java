@@ -24,7 +24,9 @@ final class IconButton extends Button {
 		SEARCH,
 		EQUALIZER,
 		HEART,
-		CARD
+		CARD,
+		LIST,
+		CLOSE
 	}
 
 	/** Как выглядит кнопка. */
@@ -41,24 +43,34 @@ final class IconButton extends Button {
 
 	private final Glyph glyph;
 	private final Tone tone;
+	/** Подпись рисуем только у кнопок с текстом; у иконочных она нужна для навигации. */
+	private final boolean showLabel;
 
-	private IconButton(int x, int y, int width, int height, Glyph glyph, Component label, Tone tone, OnPress onPress) {
+	private IconButton(int x, int y, int width, int height, Glyph glyph, Component label, Tone tone,
+			boolean showLabel, OnPress onPress) {
 		super(x, y, width, height, label, onPress, DEFAULT_NARRATION);
 		this.glyph = glyph;
 		this.tone = tone;
+		this.showLabel = showLabel;
 	}
 
 	static IconButton of(int x, int y, int width, int height, Glyph glyph, Tone tone, OnPress onPress) {
-		return new IconButton(x, y, width, height, glyph, Component.empty(), tone, onPress);
+		return new IconButton(x, y, width, height, glyph, Component.empty(), tone, true, onPress);
 	}
 
 	static IconButton of(int x, int y, int width, int height, Glyph glyph, Component label, Tone tone, OnPress onPress) {
-		return new IconButton(x, y, width, height, glyph, label, tone, onPress);
+		return new IconButton(x, y, width, height, glyph, label, tone, true, onPress);
+	}
+
+	/** Кнопка только с иконкой; {@code narration} читается озвучкой, но не рисуется. */
+	static IconButton icon(int x, int y, int width, int height, Glyph glyph, Tone tone, Component narration,
+			OnPress onPress) {
+		return new IconButton(x, y, width, height, glyph, narration, tone, false, onPress);
 	}
 
 	static IconButton tab(int x, int y, int width, int height, Component label, boolean active, OnPress onPress) {
 		return new IconButton(x, y, width, height, Glyph.NONE, label,
-				active ? Tone.TAB_ACTIVE : Tone.TAB_INACTIVE, onPress);
+				active ? Tone.TAB_ACTIVE : Tone.TAB_INACTIVE, true, onPress);
 	}
 
 	@Override
@@ -94,7 +106,7 @@ final class IconButton extends Button {
 		}
 
 		int centerY = y + height / 2;
-		String label = getMessage().getString();
+		String label = showLabel ? getMessage().getString() : "";
 
 		if (glyph != Glyph.NONE) {
 			int iconX = label.isEmpty() ? x + width / 2 : x + 10;
@@ -110,6 +122,8 @@ final class IconButton extends Button {
 				}
 				case ENTER -> Icons.enter(graphics, iconX, centerY, contentColor);
 				case SEARCH -> Icons.search(graphics, iconX, centerY, contentColor);
+				case LIST -> Icons.list(graphics, iconX, centerY, contentColor);
+				case CLOSE -> Icons.close(graphics, iconX, centerY, contentColor);
 				case EQUALIZER -> Icons.equalizer(graphics, iconX, centerY, Theme.ACCENT);
 				case HEART -> Icons.heart(graphics, iconX, centerY, Theme.ACCENT);
 				case CARD -> Icons.card(graphics, iconX, centerY,

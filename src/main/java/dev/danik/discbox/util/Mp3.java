@@ -1,0 +1,50 @@
+package dev.danik.discbox.util;
+
+/**
+ * Разбор заголовка MP3-фрейма. Перемотка у JLayer идёт по номерам фреймов,
+ * поэтому частоту фреймов надо знать точно: у MPEG-1 фрейм — 1152 сэмпла,
+ * у MPEG-2/2.5 — 576, и при 22–24 кГц фреймов вдвое больше, чем при 44.1 кГц.
+ */
+public final class Mp3 {
+	/** MPEG-1 Layer III при 44.1 кГц — 38.28125 фрейма в секунду. */
+	public static final double FALLBACK_FRAMES_PER_SECOND = 38.28125;
+
+	private Mp3() {
+	}
+
+	/** Фреймов в секунду у этого потока; запасное значение, если заголовок не найден. */
+	public static double framesPerSecond(byte[] audio) {
+		if (audio == null || audio.length < 5) {
+			return FALLBACK_FRAMES_PER_SECOND;
+		}
+		int limit = Math.min(audio.length - 4, 8192);
+		for (int i = 0; i < limit; i++) {
+			if ((audio[i] & 0xFF) != 0xFF || (audio[i + 1] & 0xE0) != 0xE0) {
+				continue;
+			}
+			int header = ((audio[i] & 0xFF) << 24) | ((audio[i + 1] & 0xFF) << 16)
+					| ((audio[i + 2] & 0xFF) << 8) | (audio[i + 3] & 0xFF);
+			int version = (header >>> 19) & 0x3;
+			int layer = (header >>> 17) & 0x3;
+			int bitrate = (header >>> 12) & 0xF;
+			int rateIndex = (header >>> 10) & 0x3;
+			if (version == 1 || layer != 1 || bitrate == 0xF || rateIndex == 3) {
+				continue;
+			}
+			int rate = sampleRate(version, rateIndex);
+			if (rate <= 0) {
+				continue;
+			}
+			int samplesPerFrame = version == 3 ? 1152 : 576;
+			return rate / (double) samplesPerFrame;
+		}
+		return FALLBACK_FRAMES_PER_SECOND;
+	}
+
+	/** Частота дискретизации из заголовка фрейма (0 — версия/индекс не распознаны). */
+	private static int sampleRate(int version, int index) {
+		int[][] rates = {{11025, 12000, 8000}, null, {22050, 24000, 16000}, {44100, 48000, 32000}};
+		int[] row = rates[version];
+		return row == null ? 0 : row[index];
+	}
+}

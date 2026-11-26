@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import dev.danik.discbox.provider.MusicTrack;
 import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +19,7 @@ import java.util.List;
  * поэтому список не зависит от того, что сервис успел отдать в этот раз.
  */
 public final class Favorites {
+	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final String FILE = "discbox-favorites.json";
 
@@ -90,8 +93,9 @@ public final class Favorites {
 					tracks.add(track);
 				}
 			}
-		} catch (Exception ignored) {
-			// повреждённый файл — начинаем с пустого избранного
+		} catch (Exception error) {
+			// повреждённый файл — начинаем с пустого избранного, но не молчим об этом
+			LOGGER.warn("discbox: избранное не прочиталось: {}", error.toString());
 		}
 	}
 
@@ -100,7 +104,8 @@ public final class Favorites {
 			Path file = path();
 			Files.createDirectories(file.getParent());
 			Files.writeString(file, GSON.toJson(tracks), StandardCharsets.UTF_8);
-		} catch (IOException ignored) {
+		} catch (IOException error) {
+			LOGGER.warn("discbox: избранное не сохранилось: {}", error.toString());
 		}
 	}
 }

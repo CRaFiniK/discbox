@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.danik.discbox.provider.MusicTrack;
+import dev.danik.discbox.provider.Playlist;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -49,9 +50,12 @@ public final class YandexApi {
 			.build();
 
 	private volatile String token = "";
+	/** id аккаунта для лайков и плейлистов; кэшируется после первого запроса. */
+	private volatile String uid = "";
 
 	public void setToken(String token) {
 		this.token = token == null ? "" : token.trim();
+		this.uid = "";
 	}
 
 	public boolean hasToken() {
@@ -71,8 +75,14 @@ public final class YandexApi {
 	}
 
 	public CompletableFuture<List<MusicTrack>> search(String text) {
+		return search(text, 0);
+	}
+
+	/** Страница поиска: 0 — первая, дальше по одному экрану. */
+	public CompletableFuture<List<MusicTrack>> search(String text, int page) {
 		String query = URLEncoder.encode(text, StandardCharsets.UTF_8);
-		return getJson("/search?text=" + query + "&type=track&page=0&nocorrect=false").thenApply(root -> {
+		int safePage = Math.max(0, page);
+		return getJson("/search?text=" + query + "&type=track&page=" + safePage + "&nocorrect=false").thenApply(root -> {
 			List<MusicTrack> tracks = new ArrayList<>();
 			JsonObject result = child(root, "result");
 			JsonObject container = result == null ? null : child(result, "tracks");
@@ -108,6 +118,123 @@ public final class YandexApi {
 			if (sequence != null) {
 				for (JsonElement element : sequence) {
 					MusicTrack track = mapTrack(child(obj(element), "track"));
+					if (track != null) {
+						tracks.add(track);
+					}
+				}
+			}
+			return tracks;
+		});
+	}
+
+	// ---------------------------------------------------------------- лайки, отзывы, библиотека
+
+	/** id пользователя: нужен для лайков и плейлистов. */
+	public CompletableFuture<String> userId() {
+		if (!uid.isEmpty()) {
+			return CompletableFuture.completedFuture(uid);
+		}
+		return getJson("/account/status").thenApply(root -> {
+			String value = str(child(child(root, "result"), "account"), "uid", "");
+			if (!value.isEmpty()) {
+				uid = value;
+			}
+			return value;
+		});
+	}
+
+	/** Ставит или снимает «Мне нравится» в сервисе. */
+	public CompletableFuture<Void> setLiked(String trackId, boolean liked) {
+		return userId().thenCompose(id -> {
+			if (id.isEmpty()) {
+				return CompletableFuture.failedFuture(new IOException("Не удалось определить аккаунт"));
+			}
+			String action = liked ? "add-multiple" : "remove";
+			String body = "track-ids=" + URLEncoder.encode(trackId, StandardCharsets.UTF_8);
+			return post("/users/" + id + "/likes/tracks/" + action, body, "application/x-www-form-urlencoded")
+					.thenApply(root -> null);
+		});
+	}
+
+	/**
+	 * Отзыв для «Моей волны»: на нём модель подбора учится. Без отзывов волна
+	 * играет одно и то же, поэтому начала, концы и пропуски треков отправляем.
+	 */
+	public CompletableFuture<Void> feedback(String event, String trackId, double playedSeconds) {
+		JsonObject body = new JsonObject();
+		body.addProperty("event", event);
+		if (trackId != null && !trackId.isEmpty()) {
+			body.addProperty("trackId", trackId);
+		}
+		body.addProperty("timestamp", Instant.now().toString());
+		body.addProperty("totalPlayedSeconds", Math.max(0, Math.round(playedSeconds)));
+		return post("/rotor/station/user:onyourwave/feedback", body.toString(), "application/json")
+				.thenApply(root -> null);
+	}
+
+	/** Плейлисты пользователя. */
+	public CompletableFuture<List<Playlist>> playlists() {
+		return userId().thenCompose(id -> getJson("/users/" + id + "/playlists/list")).thenApply(root -> {
+			List<Playlist> list = new ArrayList<>();
+			JsonArray result = root.getAsJsonArray("result");
+			if (result != null) {
+				for (JsonElement element : result) {
+					JsonObject playlist = obj(element);
+					String kind = str(playlist, "kind", "");
+					if (kind.isEmpty()) {
+						continue;
+					}
+					list.add(new Playlist(kind, str(playlist, "title", "Плейлист"), intOf(playlist, "trackCount", 0)));
+				}
+			}
+			return list;
+		});
+	}
+
+	/** Треки плейлиста по его kind. */
+	public CompletableFuture<List<MusicTrack>> playlistTracks(String playlistId) {
+		return userId().thenCompose(id -> getJson("/users/" + id + "/playlists/" + playlistId)).thenApply(root -> {
+			List<MusicTrack> tracks = new ArrayList<>();
+			JsonObject result = child(root, "result");
+			JsonArray items = result == null ? null : result.getAsJsonArray("tracks");
+			if (items != null) {
+				for (JsonElement element : items) {
+					MusicTrack track = mapTrack(child(obj(element), "track"));
+					if (track != null) {
+						tracks.add(track);
+					}
+				}
+			}
+			return tracks;
+		});
+	}
+
+	/** Сервисное «Мне нравится»: сначала id, потом полные треки одним запросом. */
+	public CompletableFuture<List<MusicTrack>> likedTracks() {
+		return userId().thenCompose(id -> getJson("/users/" + id + "/likes/tracks")).thenCompose(root -> {
+			List<String> ids = new ArrayList<>();
+			JsonObject library = child(child(root, "result"), "library");
+			JsonArray items = library == null ? null : library.getAsJsonArray("tracks");
+			if (items != null) {
+				for (JsonElement element : items) {
+					String id2 = str(obj(element), "id", "");
+					if (!id2.isEmpty()) {
+						ids.add(id2);
+					}
+				}
+			}
+			return ids.isEmpty() ? CompletableFuture.completedFuture(List.<MusicTrack>of()) : resolveTracks(ids);
+		});
+	}
+
+	private CompletableFuture<List<MusicTrack>> resolveTracks(List<String> ids) {
+		String joined = URLEncoder.encode(String.join(":", ids), StandardCharsets.UTF_8);
+		return getJson("/tracks?track-ids=" + joined).thenApply(root -> {
+			List<MusicTrack> tracks = new ArrayList<>();
+			JsonArray result = root.getAsJsonArray("result");
+			if (result != null) {
+				for (JsonElement element : result) {
+					MusicTrack track = mapTrack(obj(element));
 					if (track != null) {
 						tracks.add(track);
 					}
@@ -295,6 +422,28 @@ public final class YandexApi {
 					JsonElement parsed = JsonParser.parseString(response.body());
 					return parsed.isJsonObject() ? parsed.getAsJsonObject() : new JsonObject();
 				});
+	}
+
+	/** POST с телом (лайки и отзывы волны). */
+	private CompletableFuture<JsonObject> post(String path, String body, String contentType) {
+		return send(baseRequest(path)
+				.header("Content-Type", contentType)
+				.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+				.build());
+	}
+
+	private HttpRequest.Builder baseRequest(String path) {
+		HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(BASE + path))
+				.header("Accept", "application/json")
+				.header("Accept-Language", "ru")
+				.header("User-Agent", USER_AGENT)
+				.header("X-Requested-With", "XMLHttpRequest")
+				.header("X-Yandex-Music-Client", ANDROID_CLIENT)
+				.timeout(Duration.ofSeconds(30));
+		if (hasToken()) {
+			builder.header("Authorization", "OAuth " + token);
+		}
+		return builder;
 	}
 
 	private HttpRequest request(String path, boolean webProfile) {

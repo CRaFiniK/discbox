@@ -2,5 +2,57 @@
 	"key.discbox.open": "Music player",
 	"key.discbox.hud": "Hide / show HUD",
 	"key.categories.discbox.main": "Discbox",
-	"key.category.discbox.main": "Discbox"
+	"key.category.discbox.main": "Discbox",
+
+	"discbox.screen.title": "Discbox",
+	"discbox.field.token": "Token",
+	"discbox.field.token.hint": "Yandex Music OAuth token",
+	"discbox.field.search": "Search",
+	"discbox.field.search.hint": "Search tracks",
+
+	"discbox.button.login": "Sign in with token",
+	"discbox.button.clear": "Clear the search field",
+	"discbox.button.search": "Search",
+	"discbox.button.wave": "Wave",
+	"discbox.button.library": "Library and playlists",
+	"discbox.button.favorites": "Favorites",
+	"discbox.button.previous": "Previous track",
+	"discbox.button.play": "Pause or resume",
+	"discbox.button.next": "Next track",
+	"discbox.button.hud": "Hide or show the now playing card",
+
+	"discbox.now.nothing": "Nothing is playing",
+	"discbox.hint": "Space — pause, ← → — switch tracks, wheel over the bar — volume",
+	"discbox.list.empty": "Search for a track or start the wave",
+
+	"discbox.login.empty": "Paste an OAuth token",
+	"discbox.login.checking": "Checking the token…",
+	"discbox.login.ok": "Signed in as %s. The token is stored in config/discbox.json as plain text",
+	"discbox.need.login": "Sign in with a token first",
+
+	"discbox.search.empty": "Type a track or artist name",
+	"discbox.search.searching": "Searching “%s”…",
+	"discbox.search.found": "Found: %s (Enter — more)",
+	"discbox.search.nothing": "Nothing found",
+	"discbox.search.no.more": "No more results",
+
+	"discbox.wave.loading": "Loading the wave…",
+	"discbox.wave.empty": "The wave is empty",
+	"discbox.wave.loaded": "Wave: %s tracks",
+
+	"discbox.favorites.empty": "No favorites yet — press the heart next to a track",
+	"discbox.favorites.loaded": "Favorites: %s tracks",
+	"discbox.like.added": "Added to your likes",
+	"discbox.like.removed": "Removed from your likes",
+
+	"discbox.hud.hidden": "The card is hidden — press H to bring it back",
+	"discbox.hud.shown": "The card is shown",
+	"discbox.play.no.track": "Pick a track in the list or start the wave first",
+
+	"discbox.library.title": "Library",
+	"discbox.library.liked": "My likes",
+	"discbox.library.loading": "Loading “%s”…",
+	"discbox.library.empty": "Nothing here yet",
+	"discbox.library.loaded": "%s: %s tracks",
+	"discbox.library.tracks": "%s track(s)"
 }

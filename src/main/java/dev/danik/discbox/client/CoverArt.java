@@ -2,6 +2,7 @@ package dev.danik.discbox.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.danik.discbox.provider.MusicTrack;
+import dev.danik.discbox.util.CoverUrls;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
@@ -120,7 +121,7 @@ final class CoverArt {
 			NativeImage image = null;
 			try {
 				for (String size : bucket.sizes()) {
-					byte[] bytes = fetch(withSize(url, size));
+					byte[] bytes = fetch(CoverUrls.withSize(url, size));
 					if (bytes == null) {
 						continue;
 					}
@@ -149,22 +150,6 @@ final class CoverArt {
 		}, "discbox-cover");
 		thread.setDaemon(true);
 		thread.start();
-	}
-
-	/**
-	 * Ссылка ровно на нужный размер. У avatars размер — последний сегмент:
-	 * {@code .../hash/%%} или {@code .../hash/400x400}. Поэтому «%%» заменяем,
-	 * готовый размер (в том числе {@code orig}) подменяем, а если размера нет —
-	 * дописываем его. Полноразмерную ссылку не запрашиваем никогда.
-	 */
-	private static String withSize(String url, String size) {
-		if (url.contains("%%")) {
-			return url.replace("%%", size);
-		}
-		if (url.matches(".*/(\\d+x\\d+|orig)$")) {
-			return url.replaceFirst("/(\\d+x\\d+|orig)$", "/" + size);
-		}
-		return (url.endsWith("/") ? url : url + "/") + size;
 	}
 
 	private static byte[] fetch(String url) {

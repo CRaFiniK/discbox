@@ -143,6 +143,25 @@ final class Icons {
 		}
 	}
 
+	/** Список — значок библиотеки и плейлистов. */
+	static void list(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
+		int left = centerX - 6;
+		int top = centerY - 5;
+		for (int i = 0; i < 3; i++) {
+			int y = top + i * 4;
+			graphics.fill(left, y, left + 2, y + 2, color);
+			graphics.fill(left + 4, y + 1, left + 12, y + 2, color);
+		}
+	}
+
+	/** Крестик — очистить поле ввода. */
+	static void close(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
+		for (int i = -3; i <= 3; i++) {
+			graphics.fill(centerX + i, centerY + i, centerX + i + 1, centerY + i + 1, color);
+			graphics.fill(centerX + i, centerY - i, centerX + i + 1, centerY - i + 1, color);
+		}
+	}
+
 	/** Сердечко — лайк/избранное. */
 	static void heart(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
 		int left = centerX - 5;

@@ -8,7 +8,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -32,6 +34,8 @@ public final class DiscboxConfig {
 	public float hudY = 0f;
 	/** Скрыта ли карточка «сейчас играет» (клавиша H или кнопка в плеере). */
 	public boolean hudHidden = false;
+	/** Последние поисковые запросы — по ним ходят стрелками в поле поиска. */
+	public List<String> searchHistory = new ArrayList<>();
 
 	public static DiscboxConfig get() {
 		if (instance == null) {

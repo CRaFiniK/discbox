@@ -3,6 +3,7 @@ package dev.danik.discbox.provider.yandex;
 import dev.danik.discbox.config.DiscboxConfig;
 import dev.danik.discbox.provider.MusicProvider;
 import dev.danik.discbox.provider.MusicTrack;
+import dev.danik.discbox.provider.Playlist;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -64,6 +65,11 @@ public final class YandexMusicProvider implements MusicProvider {
 	}
 
 	@Override
+	public CompletableFuture<List<MusicTrack>> search(String query, int page) {
+		return api.search(query, page);
+	}
+
+	@Override
 	public CompletableFuture<List<MusicTrack>> personalWave() {
 		return api.personalWave();
 	}
@@ -80,5 +86,30 @@ public final class YandexMusicProvider implements MusicProvider {
 	@Override
 	public CompletableFuture<byte[]> loadAudio(MusicTrack track) {
 		return api.download(track.id());
+	}
+
+	@Override
+	public CompletableFuture<Void> setLiked(MusicTrack track, boolean liked) {
+		return api.setLiked(track.id(), liked);
+	}
+
+	@Override
+	public CompletableFuture<Void> feedback(String event, MusicTrack track, double playedSeconds) {
+		return api.feedback(event, track == null ? "" : track.id(), playedSeconds);
+	}
+
+	@Override
+	public CompletableFuture<List<Playlist>> playlists() {
+		return api.playlists();
+	}
+
+	@Override
+	public CompletableFuture<List<MusicTrack>> playlistTracks(String playlistId) {
+		return api.playlistTracks(playlistId);
+	}
+
+	@Override
+	public CompletableFuture<List<MusicTrack>> likedTracks() {
+		return api.likedTracks();
 	}
 }

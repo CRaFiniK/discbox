@@ -1,10 +1,16 @@
 package dev.danik.discbox.client;
 
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.resources.language.I18n;
 
-/** Общие мелочи текста: обрезка по ширине и время трека. */
+/** Общие мелочи текста: локализация, обрезка по ширине и время трека. */
 final class Text {
 	private Text() {
+	}
+
+	/** Локализованная строка по ключу — для текста, который рисуем вручную. */
+	static String tr(String key, Object... args) {
+		return I18n.get(key, args);
 	}
 
 	/** Обрезает строку по ширине и добавляет «…», если она не влезла. */

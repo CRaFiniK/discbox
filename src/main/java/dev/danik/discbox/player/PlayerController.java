@@ -1,11 +1,13 @@
 package dev.danik.discbox.player;
 
+import dev.danik.discbox.audio.AudioCache;
 import dev.danik.discbox.audio.AudioEngine;
 import dev.danik.discbox.config.DiscboxConfig;
 import dev.danik.discbox.provider.MusicProvider;
 import dev.danik.discbox.provider.MusicProviders;
 import dev.danik.discbox.provider.MusicTrack;
 import dev.danik.discbox.util.Errors;
+import dev.danik.discbox.util.WaveWindow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -220,7 +222,7 @@ public final class PlayerController {
 		status = "Загружаю: " + track.displayLine();
 		io.submit(() -> {
 			try {
-				byte[] audioBytes = provider.loadAudio(track).join();
+				byte[] audioBytes = loadBytes(track);
 				if (token != request) {
 					return;
 				}
@@ -231,6 +233,25 @@ public final class PlayerController {
 				}
 			}
 		});
+	}
+
+	/**
+	 * Байты трека: сначала диск-кэш, потом сеть. Скачанное кладём в кэш, чтобы
+	 * повторное включение и предзагрузка после перезапуска шли без сети.
+	 */
+	private static byte[] loadBytes(MusicTrack track) {
+		String key = track.providerId() + "-" + track.id();
+		byte[] cached = AudioCache.get().get(key);
+		if (cached != null) {
+			return cached;
+		}
+		MusicProvider provider = MusicProviders.byId(track.providerId());
+		if (provider == null) {
+			throw new IllegalStateException("Сервис «" + track.providerId() + "» не подключён");
+		}
+		byte[] bytes = provider.loadAudio(track).join();
+		AudioCache.get().put(key, bytes);
+		return bytes;
 	}
 
 	/** Запускает уже полученные байты и сразу готовит следующий трек. */
@@ -245,7 +266,10 @@ public final class PlayerController {
 			status = "";
 			failures = 0;
 		}
-		audio.play(bytes, 0, this::next, this::onAudioFailure);
+		audio.play(bytes, 0, () -> finishTrack(track), this::onAudioFailure);
+		if (endless()) {
+			sendFeedback("trackStarted", track, 0);
+		}
 		prefetchNext();
 	}
 
@@ -312,7 +336,7 @@ public final class PlayerController {
 
 		prefetchIo.submit(() -> {
 			try {
-				byte[] bytes = provider.loadAudio(next).join();
+				byte[] bytes = loadBytes(next);
 				synchronized (PlayerController.this) {
 					if (!sameTrack(prefetching, next)) {
 						return; // трек уже сменился — результат не нужен
@@ -339,18 +363,41 @@ public final class PlayerController {
 	 * позади текущего, поэтому индексы впереди и воспроизведение не меняются.
 	 */
 	private synchronized void trimWindow() {
-		if (queue.size() <= MAX_QUEUE) {
-			return;
-		}
-		int drop = Math.min(index - KEEP_BEFORE, queue.size() - MAX_QUEUE);
-		if (drop <= 0) {
-			return;
-		}
-		queue.subList(0, drop).clear();
-		index -= drop;
+		index = WaveWindow.trim(queue, index, MAX_QUEUE, KEEP_BEFORE);
 	}
 
 	public void next() {
+		// в волне ручной переход — это пропуск, на нём модель подбора учится
+		if (endless()) {
+			sendFeedback("skip", current(), positionSeconds());
+		}
+		advance();
+	}
+
+	/** Трек доиграл сам: без отзыва о пропуске, только переход дальше. */
+	private void finishTrack(MusicTrack track) {
+		if (endless()) {
+			sendFeedback("trackFinished", track, Math.max(0, track.durationMs()) / 1000.0);
+		}
+		advance();
+	}
+
+	/** Отправка отзыва сервису; ошибки сети не должны влиять на воспроизведение. */
+	private static void sendFeedback(String event, MusicTrack track, double playedSeconds) {
+		if (track == null) {
+			return;
+		}
+		MusicProvider provider = MusicProviders.byId(track.providerId());
+		if (provider == null) {
+			return;
+		}
+		provider.feedback(event, track, playedSeconds).exceptionally(error -> {
+			LOGGER.debug("discbox: отзыв {} не отправлен: {}", event, error.toString());
+			return null;
+		});
+	}
+
+	private void advance() {
 		boolean grow;
 		synchronized (this) {
 			if (queue.isEmpty()) {

@@ -18,6 +18,13 @@ dependencies {
 	// MP3 decoder, bundled inside the mod jar (jar-in-jar).
 	implementation "com.googlecode.soundlibs:jlayer:${project.jlayer_version}"
 	include "com.googlecode.soundlibs:jlayer:${project.jlayer_version}"
+
+	testImplementation "org.junit.jupiter:junit-jupiter:5.11.3"
+	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
 }
 
 processResources {
