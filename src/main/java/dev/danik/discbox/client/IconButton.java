@@ -41,6 +41,11 @@ final class IconButton extends Button {
 		TAB_INACTIVE
 	}
 
+	/** Ширина блока иконки в кнопке с подписью: иконки мельче, блок — с запасом. */
+	private static final int ICON_BLOCK = 12;
+	/** Зазор между иконкой и подписью. */
+	private static final int ICON_GAP = 4;
+
 	private final Glyph glyph;
 	private final Tone tone;
 	/** Подпись рисуем только у кнопок с текстом; у иконочных она нужна для навигации. */
@@ -81,35 +86,46 @@ final class IconButton extends Button {
 		int height = getHeight();
 		boolean hovered = isHovered();
 		boolean ready = PlayerController.get().current() != null;
+		boolean tab = tone == Tone.TAB_ACTIVE || tone == Tone.TAB_INACTIVE;
 
 		int background = switch (tone) {
 			case PRIMARY -> ready ? (hovered ? Theme.ACCENT_HI : Theme.ACCENT) : 0xFF4A3D0A;
 			case SECONDARY -> hovered ? Theme.BTN_HOVER : Theme.BTN;
-			case TAB_ACTIVE -> 0xFF2E2A18;
-			case TAB_INACTIVE -> hovered ? 0x1AFFFFFF : Theme.HEADER;
+			default -> 0;
 		};
 		int contentColor = switch (tone) {
 			case PRIMARY -> ready ? 0xFF1A1A1A : 0xFF8A7638;
 			case SECONDARY -> Theme.TEXT;
 			case TAB_ACTIVE -> Theme.ACCENT;
-			case TAB_INACTIVE -> Theme.TEXT_DIM;
+			case TAB_INACTIVE -> hovered ? Theme.TEXT : Theme.TEXT_DIM;
 		};
 
 		// Непрозрачная заливка перекрывает ванильный спрайт кнопки, поверх неё —
 		// своя кнопка со скруглёнными углами. Цвет маски — фон, на котором кнопка
 		// лежит: иначе по углам скругления оставался бы чёрный квадрат.
-		boolean inHeader = tone == Tone.TAB_ACTIVE || tone == Tone.TAB_INACTIVE;
-		graphics.fill(x, y, x + width, y + height, inHeader ? Theme.HEADER : Theme.BG);
-		Theme.rounded(graphics, x, y, width, height, background);
-		if (tone == Tone.TAB_ACTIVE) {
-			Theme.rounded(graphics, x + 4, y + height - 3, width - 8, 2, Theme.ACCENT, 1);
+		// У вкладок сервисов своего фона нет — остаётся только текст.
+		graphics.fill(x, y, x + width, y + height, Theme.BG);
+		if (!tab) {
+			Theme.rounded(graphics, x, y, width, height, background);
 		}
 
 		int centerY = y + height / 2;
+		Font font = Minecraft.getInstance().font;
 		String label = showLabel ? getMessage().getString() : "";
+		int labelWidth = label.isEmpty() ? 0 : font.width(label);
+		int glyphX = x + width / 2;
+		int textX = x + (width - labelWidth) / 2;
+
+		if (!label.isEmpty() && glyph != Glyph.NONE) {
+			// иконка и подпись центрируются вместе: при фиксированном отступе
+			// справа оставался заметно больший отступ, чем слева
+			int groupX = x + Math.max(8, (width - ICON_BLOCK - ICON_GAP - labelWidth) / 2);
+			glyphX = groupX + ICON_BLOCK / 2;
+			textX = groupX + ICON_BLOCK + ICON_GAP;
+		}
 
 		if (glyph != Glyph.NONE) {
-			int iconX = label.isEmpty() ? x + width / 2 : x + 10;
+			int iconX = glyphX;
 			switch (glyph) {
 				case PREVIOUS -> Icons.previous(graphics, iconX, centerY, contentColor);
 				case NEXT -> Icons.next(graphics, iconX, centerY, contentColor);
@@ -134,8 +150,6 @@ final class IconButton extends Button {
 		}
 
 		if (!label.isEmpty()) {
-			Font font = Minecraft.getInstance().font;
-			int textX = glyph == Glyph.NONE ? x + (width - font.width(label)) / 2 : x + 19;
 			graphics.text(font, label, textX, centerY - 4, contentColor);
 		}
 	}

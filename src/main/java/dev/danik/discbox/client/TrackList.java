@@ -18,8 +18,10 @@ import java.util.List;
 final class TrackList {
 	static final int ROW_H = 15;
 	private static final int ROW_COVER = 11;
-	/** Ширина зоны сердечка справа — по ней же проверяется клик. */
-	static final int HEART_ZONE = 22;
+	/** Отступ контента строки от правого края, когда показан бегунок. */
+	private static final int SCROLLBAR_GUTTER = 10;
+	/** Обычный отступ контента строки от правого края списка. */
+	private static final int ROW_RIGHT_PAD = 4;
 
 	private int x;
 	private int y;
@@ -83,6 +85,9 @@ final class TrackList {
 			double mouseX, double mouseY, String emptyText) {
 		scroll = clamp(scroll, tracks.size());
 		Theme.rounded(graphics, x, y, w, h, 0x66000000);
+		boolean scrollable = tracks.size() > visibleRows;
+		// справа оставляем полосу под бегунок: иначе он ложится на время и сердечко
+		int contentRight = contentRight(tracks.size());
 
 		graphics.enableScissor(x, y, x + w, y + h);
 		for (int row = 0; row < visibleRows; row++) {
@@ -107,7 +112,8 @@ final class TrackList {
 
 			int durationWidth = font.width(track.durationText());
 			boolean liked = Favorites.contains(track);
-			int heartX = x + w - durationWidth - 14;
+			int durationX = contentRight - durationWidth;
+			int heartX = durationX - 10;
 
 			// мини-обложка трека внутри скруглённой подложки: картинка лежит на
 			// 1 px отступа, поэтому её квадратные углы не выходят на скругление.
@@ -127,7 +133,7 @@ final class TrackList {
 			int textWidth = Math.max(20, heartX - 8 - textX);
 			graphics.text(font, Text.fit(font, track.displayLine(), textWidth), textX, rowY + 3,
 					playing ? Theme.ACCENT : Theme.TEXT);
-			graphics.text(font, track.durationText(), x + w - durationWidth - 4, rowY + 3, Theme.TEXT_FAINT);
+			graphics.text(font, track.durationText(), durationX, rowY + 3, Theme.TEXT_FAINT);
 			Icons.heart(graphics, heartX, rowY + ROW_H / 2 - 1,
 					liked ? Theme.ACCENT : (hovered ? Theme.TEXT_DIM : Theme.TEXT_FAINT));
 		}
@@ -137,13 +143,23 @@ final class TrackList {
 			graphics.text(font, emptyText, x + 6, y + 4, Theme.TEXT_FAINT);
 		}
 
-		if (tracks.size() > visibleRows) {
+		if (scrollable) {
 			// бегунок держим внутри скруглённого фона списка, а не у самого края
 			int barHeight = Math.max(12, (h - 8) * visibleRows / tracks.size());
 			int barY = y + 4 + (int) Math.round((h - 8 - barHeight)
 					* scroll / (double) Math.max(1, tracks.size() - visibleRows));
-			Theme.rounded(graphics, x + w - 5, barY, 3, barHeight, 0x55FFFFFF, 2);
+			Theme.rounded(graphics, x + w - 6, barY, 3, barHeight, 0x55FFFFFF, 2);
 		}
+	}
+
+	/** Правый край текста строки: с запасом под бегунок, когда список прокручивается. */
+	private int contentRight(int size) {
+		return x + w - (size > visibleRows ? SCROLLBAR_GUTTER : ROW_RIGHT_PAD);
+	}
+
+	/** Левый край зоны клика по сердечку — по той же геометрии, что и отрисовка. */
+	int heartZoneX(int durationWidth, int size) {
+		return contentRight(size) - durationWidth - 15;
 	}
 
 	private int clamp(int value, int size) {

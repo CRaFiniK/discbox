@@ -85,13 +85,12 @@ final class Icons {
 			return;
 		}
 
+		// неактивные «волны» тоже рисуем, только приглушённо: значок всегда
+		// занимает одну и ту же ширину, и отступ от края не «плавает» с громкостью
+		int faint = Theme.alpha(color, 0.3f);
 		graphics.fill(x + 6, y + 3, x + 7, y + 5, color);
-		if (volume > 0.35f) {
-			graphics.fill(x + 8, y + 2, x + 9, y + 7, color);
-		}
-		if (volume > 0.7f) {
-			graphics.fill(x + 10, y + 1, x + 11, y + 8, color);
-		}
+		graphics.fill(x + 8, y + 2, x + 9, y + 7, volume > 0.35f ? color : faint);
+		graphics.fill(x + 10, y + 1, x + 11, y + 8, volume > 0.7f ? color : faint);
 	}
 
 	/** Динамик: корпус, рупор и «волны» по текущей громкости. */

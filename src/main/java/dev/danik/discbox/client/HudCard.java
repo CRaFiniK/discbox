@@ -33,9 +33,10 @@ final class HudCard {
 	 * колонка «заголовок — исполнитель — транспорт» вставала по центру обложки.
 	 */
 	private static final int TITLE_Y = 9;
-	private static final int ARTIST_Y = 20;
-	/** Центр иконок транспорта по вертикали. */
-	private static final int ICONS_Y = 33;
+	/** Строки идут с обычным шагом шрифта (9 px): исполнитель ближе к названию. */
+	private static final int ARTIST_Y = 18;
+	/** Центр иконок транспорта: ниже исполнителя, чтобы кнопки не липли к тексту. */
+	private static final int ICONS_Y = 35;
 	/** Шаг кнопок: иконки мелкие, поэтому кнопки стоят плотнее и не «раздуты». */
 	private static final int CONTROL_STEP = 17;
 	/** Высота зоны нажатия транспорта (иконки мельче, зона — с запасом). */

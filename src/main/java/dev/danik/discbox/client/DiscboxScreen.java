@@ -160,19 +160,20 @@ public final class DiscboxScreen extends Screen {
 		List<MusicProvider> providers = List.copyOf(MusicProviders.all());
 		List<Integer> tabWidths = new ArrayList<>();
 		int tabsTotal = 0;
+		// вкладки — только подписи: по 8 px по краям под нажатие и 8 px между ними
 		for (MusicProvider candidate : providers) {
-			int tabWidth = Math.max(54, font.width(candidate.displayName()) + 16);
+			int tabWidth = font.width(candidate.displayName()) + 16;
 			tabWidths.add(tabWidth);
-			tabsTotal += tabWidth + 4;
+			tabsTotal += tabWidth + 8;
 		}
-		int tabCursor = panelX + panelW - PAD - tabsTotal + 4;
+		int tabCursor = panelX + panelW - PAD - tabsTotal + 8;
 		for (int i = 0; i < providers.size(); i++) {
 			MusicProvider candidate = providers.get(i);
 			int tabWidth = tabWidths.get(i);
 			addRenderableWidget(IconButton.tab(tabCursor, panelY + 5, tabWidth, 16,
 					Component.literal(candidate.displayName()), candidate == provider,
 					button -> switchProvider(candidate)));
-			tabCursor += tabWidth + 4;
+			tabCursor += tabWidth + 8;
 		}
 
 		// --- строка токена
@@ -292,16 +293,8 @@ public final class DiscboxScreen extends Screen {
 		int y = panelY;
 
 		Theme.panel(graphics, x, y, panelW, panelH, Theme.BG, Theme.BORDER);
-		graphics.fill(x + 1, y + 2, x + panelW - 1, y + 27, Theme.HEADER);
-		// жёлтая полоска — скруглённая и с отступом от рамки, иначе торчит углами
-		Theme.rounded(graphics, x + 5, y + 2, panelW - 10, 3, Theme.ACCENT, 2);
-		graphics.fill(x + 1, y + 26, x + panelW - 1, y + 27, Theme.BORDER);
-
-		graphics.text(font, "discbox", x + 10, y + 9, Theme.ACCENT, true);
-
-		// рамки полей ввода (сами EditBox рисуются ванильным слоем поверх)
-		frame(graphics, tokenFieldX - 2, tokenFieldY - 2, tokenFieldW + 4, rowHeight + 4);
-		frame(graphics, searchFieldX - 2, searchFieldY - 2, searchFieldW + 4, rowHeight + 4);
+		// шапка без фона и без полосы: заголовок и вкладки сервисов читаются как текст
+		graphics.text(font, "discbox", x + PAD, y + 9, Theme.ACCENT, true);
 
 		trackList.draw(graphics, font, currentTracks(), player.current(), mouseX, mouseY,
 				Text.tr("discbox.list.empty"));
@@ -351,10 +344,6 @@ public final class DiscboxScreen extends Screen {
 
 		graphics.text(font, Text.time(position) + " / " + Text.time(duration), panelX + PAD, timeY, Theme.TEXT_FAINT);
 
-		// громкость в процентах — в той же строке справа, чтобы не занимать место у шкалы
-		String volumeText = Math.round(player.volume() * 100) + "%";
-		graphics.text(font, volumeText, panelX + panelW - PAD - font.width(volumeText), timeY, Theme.TEXT_FAINT);
-
 		Theme.bar(graphics, progressX, progressY, progressW, 5, progress, Theme.ACCENT, Theme.TRACK, true);
 	}
 
@@ -372,10 +361,6 @@ public final class DiscboxScreen extends Screen {
 		}
 		Icons.speaker(graphics, volumeIconX, transportY + 6, volume,
 				hovered || player.muted() ? Theme.ACCENT : Theme.TEXT_DIM);
-	}
-
-	private void frame(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
-		Theme.rounded(graphics, x, y, w, h, 0xFF1E1E27);
 	}
 
 	// ---------------------------------------------------------------- ввод
@@ -412,8 +397,8 @@ public final class DiscboxScreen extends Screen {
 			MusicTrack track = tracks.get(row);
 			int rowY = trackList.rowY(row);
 			int durationWidth = font.width(track.durationText());
-			int heartZone = trackList.x() + trackList.width() - durationWidth - TrackList.HEART_ZONE;
-			if (inside(mx, my, heartZone, rowY, 16, TrackList.ROW_H - 2)) {
+			int heartZone = trackList.heartZoneX(durationWidth, tracks.size()) - 2;
+			if (inside(mx, my, heartZone, rowY, 14, TrackList.ROW_H - 2)) {
 				toggleLike(track);
 				return true;
 			}

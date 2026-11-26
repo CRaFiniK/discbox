@@ -9,7 +9,11 @@ final class Theme {
 	static final int ACCENT = 0xFFFFCC00;
 	static final int ACCENT_HI = 0xFFFFDB4D;
 
-	static final int BG = 0xF0141419;
+	/**
+	 * Фон панелей — непрозрачный: кнопки и вкладки перекрывают ванильный спрайт
+	 * заливкой этого же цвета, и полупрозрачный фон просвечивал бы в таких местах.
+	 */
+	static final int BG = 0xFF141419;
 	static final int BORDER = 0xFF2E2E3B;
 	/** Шапка панели: сплошной цвет, чтобы вкладки не выделялись фоном. */
 	static final int HEADER = 0xFF1C1C25;
