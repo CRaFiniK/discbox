@@ -58,13 +58,17 @@ public final class PartyScreen extends Screen {
 				button -> onClose()));
 
 		if (Party.hosting()) {
-			addRenderableWidget(IconButton.of(contentX, bottom - 62, 140, ROW_H,
+			// ширины — по подписям: «Остановить приглашение» в 140 px уже не помещалось
+			int copyW = Math.max(70, font.width(Text.tr("discbox.button.copy")) + 20);
+			int stopW = Math.min(contentW - 6 - copyW,
+					Math.max(90, font.width(Text.tr("discbox.button.stopHost")) + 20));
+			addRenderableWidget(IconButton.of(contentX, bottom - 62, stopW, ROW_H,
 					IconButton.Glyph.NONE, Component.translatable("discbox.button.stopHost"),
 					IconButton.Tone.SECONDARY, button -> {
 						Party.stop();
 						refresh();
 					}));
-			addRenderableWidget(IconButton.of(contentX + 146, bottom - 62, 120, ROW_H,
+			addRenderableWidget(IconButton.of(contentX + stopW + 6, bottom - 62, copyW, ROW_H,
 					IconButton.Glyph.NONE, Component.translatable("discbox.button.copy"),
 					IconButton.Tone.SECONDARY, button -> copyInvite()));
 			return;

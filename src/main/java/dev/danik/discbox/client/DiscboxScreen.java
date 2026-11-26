@@ -225,7 +225,10 @@ public final class DiscboxScreen extends Screen {
 		libX = favX - 4 - 26;
 		boolean compact = contentW < 300;
 		String waveLabel = providerKey("discbox.button.wave", MusicProvider::waveKey);
-		waveW = compact ? 26 : Math.min(96, font.width(waveLabel) + 26);
+		// запас 26 px — иконка с зазором и поля по краям; 120 хватает самым длинным
+		// подписям ("Перемешать папку", "Shuffle the folder"), а поле поиска остаётся
+		// шире 150 px
+		waveW = compact ? 26 : Math.min(120, font.width(waveLabel) + 26);
 		waveX = libX - 4 - waveW;
 		searchX = waveX - 4 - 26;
 		clearX = searchX - 4 - 16;

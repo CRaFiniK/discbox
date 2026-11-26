@@ -49,6 +49,8 @@ final class IconButton extends Button {
 	private static final int ICON_BLOCK = 12;
 	/** Зазор между иконкой и подписью. */
 	private static final int ICON_GAP = 4;
+	/** Минимальный отступ подписи от краёв кнопки. */
+	private static final int LABEL_PAD = 4;
 
 	private final Glyph glyph;
 	private final Tone tone;
@@ -118,15 +120,18 @@ final class IconButton extends Button {
 
 		int centerY = y + height / 2;
 		Font font = Minecraft.getInstance().font;
-		String label = showLabel ? getMessage().getString() : "";
+		// подпись обрезается по ширине кнопки: длинный перевод иначе вылезал за край
+		boolean withGlyph = showLabel && glyph != Glyph.NONE;
+		int labelSpace = Math.max(0, width - LABEL_PAD * 2 - (withGlyph ? ICON_BLOCK + ICON_GAP : 0));
+		String label = showLabel ? Text.fit(font, getMessage().getString(), labelSpace) : "";
 		int labelWidth = label.isEmpty() ? 0 : font.width(label);
 		int glyphX = x + width / 2;
 		int textX = x + (width - labelWidth) / 2;
 
-		if (!label.isEmpty() && glyph != Glyph.NONE) {
+		if (!label.isEmpty() && withGlyph) {
 			// иконка и подпись центрируются вместе: при фиксированном отступе
 			// справа оставался заметно больший отступ, чем слева
-			int groupX = x + Math.max(8, (width - ICON_BLOCK - ICON_GAP - labelWidth) / 2);
+			int groupX = x + Math.max(LABEL_PAD, (width - ICON_BLOCK - ICON_GAP - labelWidth) / 2);
 			glyphX = groupX + ICON_BLOCK / 2;
 			textX = groupX + ICON_BLOCK + ICON_GAP;
 		}
