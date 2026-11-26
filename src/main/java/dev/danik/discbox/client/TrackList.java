@@ -95,11 +95,14 @@ final class TrackList {
 			boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= rowY && mouseY < rowY + ROW_H - 2;
 			boolean playing = track.equals(current);
 
+			// подсветка строки — тоже со скруглением и отступом от края списка: прямоугольная
+			// плашка на первой/последней строке вылезала углами за скруглённый фон
 			if (playing) {
-				graphics.fill(x + 1, rowY, x + w - 1, rowY + ROW_H - 2, Theme.ROW_PLAYING);
-				graphics.fill(x + 1, rowY, x + 3, rowY + ROW_H - 2, Theme.ACCENT);
+				Theme.rounded(graphics, x + 2, rowY + 1, w - 4, ROW_H - 3, Theme.ROW_PLAYING, 4);
+				// метка играющего трека — короткая полоска целиком внутри подсветки
+				Theme.rounded(graphics, x + 4, rowY + 4, 2, ROW_H - 9, Theme.ACCENT, 1);
 			} else if (hovered) {
-				graphics.fill(x + 1, rowY, x + w - 1, rowY + ROW_H - 2, Theme.ROW_HOVER);
+				Theme.rounded(graphics, x + 2, rowY + 1, w - 4, ROW_H - 3, Theme.ROW_HOVER, 4);
 			}
 
 			int durationWidth = font.width(track.durationText());
@@ -107,8 +110,9 @@ final class TrackList {
 			int heartX = x + w - durationWidth - 14;
 
 			// мини-обложка трека внутри скруглённой подложки: картинка лежит на
-			// 1 px отступа, поэтому её квадратные углы не выходят на скругление
-			int coverX = x + (playing ? 7 : 5);
+			// 1 px отступа, поэтому её квадратные углы не выходят на скругление.
+			// Левый край один для всех строк — иначе у играющего трека колонка рваная
+			int coverX = x + 5;
 			int coverY = rowY + 1;
 			Theme.rounded(graphics, coverX, coverY, ROW_COVER, ROW_COVER, 0x33FFFFFF, 3);
 			Identifier art = CoverArt.thumb(track);
@@ -118,7 +122,9 @@ final class TrackList {
 			}
 
 			int textX = coverX + ROW_COVER + 4;
-			int textWidth = Math.max(20, w - durationWidth - 38);
+			// ширину считаем от сердечка, а не от края списка: иначе на узкой панели
+			// длинное название заезжало под сердечко
+			int textWidth = Math.max(20, heartX - 8 - textX);
 			graphics.text(font, Text.fit(font, track.displayLine(), textWidth), textX, rowY + 3,
 					playing ? Theme.ACCENT : Theme.TEXT);
 			graphics.text(font, track.durationText(), x + w - durationWidth - 4, rowY + 3, Theme.TEXT_FAINT);
