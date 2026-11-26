@@ -5,7 +5,14 @@
 
 	"discbox.screen.title": "Discbox",
 	"discbox.field.token": "Token",
-	"discbox.field.token.hint": "Yandex Music OAuth token",
+	"discbox.field.token.hint": "Service OAuth token",
+	"discbox.field.folder.hint": "Path to a folder with MP3 files",
+	"discbox.credential.yandex": "Yandex Music OAuth token",
+	"discbox.credential.vk": "VK token with the audio scope",
+
+	"discbox.provider.yandex": "Yandex Music",
+	"discbox.provider.vk": "VK Music",
+	"discbox.provider.local": "Local files",
 	"discbox.field.search": "Search",
 	"discbox.field.search.hint": "Search tracks",
 
@@ -19,6 +26,10 @@
 	"discbox.button.play": "Pause or resume",
 	"discbox.button.next": "Next track",
 	"discbox.button.hud": "Hide or show the now playing card",
+	"discbox.button.theme": "Customize the mod colors",
+	"discbox.button.scan": "Scan the folder",
+	"discbox.button.reset": "Reset",
+	"discbox.button.done": "Done",
 
 	"discbox.now.nothing": "Nothing is playing",
 	"discbox.hint": "Space — pause, ← → — switch tracks, wheel over the bar — volume",
@@ -28,6 +39,8 @@
 	"discbox.login.checking": "Checking the token…",
 	"discbox.login.ok": "Signed in as %s. The token is stored in config/discbox.json as plain text",
 	"discbox.need.login": "Sign in with a token first",
+	"discbox.need.folder": "Choose a folder with MP3 files and press the arrow",
+	"discbox.local.ready": "Music folder: %s",
 
 	"discbox.search.empty": "Type a track or artist name",
 	"discbox.search.searching": "Searching “%s”…",
@@ -53,5 +66,22 @@
 	"discbox.library.loading": "Loading “%s”…",
 	"discbox.library.empty": "Nothing here yet",
 	"discbox.library.loaded": "%s: %s tracks",
-	"discbox.library.tracks": "%s track(s)"
+	"discbox.library.tracks": "%s track(s)",
+
+	"discbox.theme.title": "Theme",
+	"discbox.theme.hint": "interface and card colors",
+	"discbox.theme.accent": "Accent",
+	"discbox.theme.bg": "Panel background",
+	"discbox.theme.header": "Header",
+	"discbox.theme.border": "Border",
+	"discbox.theme.button": "Button",
+	"discbox.theme.buttonHover": "Button hover",
+	"discbox.theme.track": "Bar track",
+	"discbox.theme.text": "Text",
+	"discbox.theme.textDim": "Secondary text",
+	"discbox.theme.textFaint": "Muted text",
+	"discbox.theme.hudBg": "HUD card",
+	"discbox.theme.preview": "Preview",
+	"discbox.theme.preview.track": "Track title",
+	"discbox.theme.preview.artist": "Artist"
 }

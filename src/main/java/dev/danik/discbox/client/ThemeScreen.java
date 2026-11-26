@@ -1,0 +1,233 @@
+package dev.danik.discbox.client;
+
+import dev.danik.discbox.config.DiscboxConfig;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+
+/**
+ * Настройка цветов мода: слева список элементов палитры, справа ползунки R/G/B
+ * выбранного цвета. Экран сам нарисован текущей темой, поэтому результат виден
+ * сразу, без «применить».
+ *
+ * <p>Цвета хранятся в конфиге как RGB (без альфы): прозрачность полей задаёт
+ * сам мод, иначе можно было бы сделать панель просвечивающей и сломать маску
+ * кнопок. Изменения сохраняются при отпускании ползунка и при закрытии.</p>
+ */
+final class ThemeScreen extends Screen {
+	private static final int PANEL_W = 372;
+	private static final int PANEL_H = 236;
+	private static final int PAD = 8;
+	private static final int ROW_H = 15;
+	private static final int LEFT_BUTTON = 1;
+	private static final int SLIDER_H = 6;
+	private static final int SLIDER_STEP = 22;
+
+	private int panelX;
+	private int panelY;
+	private int panelW;
+	private int panelH;
+
+	private int listX;
+	private int listY;
+	private int listW;
+	private int sliderX;
+	private int sliderW;
+	private int sliderTop;
+
+	/** Индекс выбранного цвета в {@link Theme#names()}. */
+	private int selected;
+	/** Какая составляющая тянется мышью: 0 — R, 1 — G, 2 — B, -1 — ничего. */
+	private int dragging = -1;
+
+	ThemeScreen() {
+		super(Component.translatable("discbox.theme.title"));
+	}
+
+	@Override
+	protected void init() {
+		panelW = Math.min(PANEL_W, width - 8);
+		panelH = Math.min(PANEL_H, height - 8);
+		panelX = Math.max(4, (width - panelW) / 2);
+		panelY = Math.max(4, (height - panelH) / 2);
+
+		listX = panelX + PAD;
+		listY = panelY + 30;
+		listW = 150;
+
+		sliderX = panelX + 190;
+		// запас справа — под число 0..255 рядом с ползунком
+		sliderW = Math.max(60, panelW - (sliderX - panelX) - PAD - 26);
+		sliderTop = panelY + 92;
+
+		addRenderableOnly(this::paint);
+
+		int buttonW = 80;
+		int buttonY = panelY + panelH - PAD - 18;
+		addRenderableWidget(IconButton.of(panelX + PAD, buttonY, buttonW, 18, IconButton.Glyph.NONE,
+				Component.translatable("discbox.button.reset"), IconButton.Tone.SECONDARY, button -> reset()));
+		addRenderableWidget(IconButton.of(panelX + panelW - PAD - buttonW, buttonY, buttonW, 18,
+				IconButton.Glyph.NONE, Component.translatable("discbox.button.done"),
+				IconButton.Tone.SECONDARY, button -> onClose()));
+	}
+
+	// ---------------------------------------------------------------- отрисовка
+
+	private void paint(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+		Theme.panel(graphics, panelX, panelY, panelW, panelH, Theme.BG, Theme.BORDER);
+
+		graphics.text(font, Text.tr("discbox.theme.title"), panelX + PAD, panelY + 9, Theme.ACCENT, true);
+		graphics.text(font, Text.tr("discbox.theme.hint"), panelX + PAD + 52, panelY + 11, Theme.TEXT_FAINT);
+
+		drawList(graphics, mouseX, mouseY);
+		drawEditor(graphics);
+	}
+
+	private void drawList(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		List<String> names = Theme.names();
+		for (int i = 0; i < names.size(); i++) {
+			int rowY = listY + i * ROW_H;
+			boolean hovered = inside(mouseX, mouseY, listX, rowY, listW, ROW_H - 1);
+			boolean active = i == selected;
+			if (active || hovered) {
+				Theme.rounded(graphics, listX - 2, rowY, listW + 4, ROW_H - 1,
+						active ? Theme.alpha(Theme.ACCENT, 0.16f) : Theme.ROW_HOVER, 4);
+			}
+			int rgb = Theme.get(names.get(i));
+			Theme.rounded(graphics, listX + 1, rowY + 3, 9, 9, 0x40000000 | rgb, 2);
+			graphics.text(font, Text.tr("discbox.theme." + names.get(i)), listX + 16, rowY + 3,
+					active ? Theme.ACCENT : Theme.TEXT_DIM);
+		}
+	}
+
+	private void drawEditor(GuiGraphicsExtractor graphics) {
+		String name = Theme.names().get(selected);
+		int rgb = Theme.get(name);
+
+		// крупный образец цвета и его HEX: видно, что именно настраивается
+		Theme.rounded(graphics, sliderX, panelY + 28, 34, 34, Theme.BORDER, 5);
+		Theme.rounded(graphics, sliderX + 1, panelY + 29, 32, 32, 0xFF000000 | rgb, 4);
+		graphics.text(font, Theme.hex(rgb), sliderX + 42, panelY + 34, Theme.TEXT);
+		graphics.text(font, Text.tr("discbox.theme." + name),
+				sliderX + 42, panelY + 46, Theme.TEXT_FAINT);
+
+		String[] labels = {"R", "G", "B"};
+		int[] colors = {0xFFD05A5A, 0xFF62C462, 0xFF5A8AD0};
+		for (int channel = 0; channel < 3; channel++) {
+			int y = sliderTop + channel * SLIDER_STEP;
+			int value = (rgb >> (16 - channel * 8)) & 0xFF;
+			graphics.text(font, labels[channel], sliderX, y - 1, Theme.TEXT_FAINT);
+			Theme.bar(graphics, sliderX + 12, y, sliderW, SLIDER_H, value / 255f,
+					colors[channel], Theme.TRACK, true);
+			String number = Integer.toString(value);
+			graphics.text(font, number, sliderX + 14 + sliderW, y - 1, Theme.TEXT_DIM);
+		}
+
+		graphics.text(font, Text.tr("discbox.theme.preview"), sliderX, panelY + 150, Theme.TEXT_FAINT);
+		drawPreview(graphics, sliderX, panelY + 162, sliderW + 20, 42);
+	}
+
+	/** Мини-плеер: показывает, как палитра выглядит в самом интерфейсе. */
+	private void drawPreview(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
+		Theme.panel(graphics, x, y, w, h, Theme.BG, Theme.BORDER);
+		graphics.text(font, "discbox", x + 6, y + 6, Theme.ACCENT, true);
+		Theme.rounded(graphics, x + 6, y + 17, 18, 18, Theme.BORDER, 4);
+		Theme.rounded(graphics, x + 7, y + 18, 16, 16, Theme.BTN, 3);
+		graphics.text(font, Text.fit(font, Text.tr("discbox.theme.preview.track"), w - 32),
+				x + 28, y + 18, Theme.TEXT);
+		graphics.text(font, Text.tr("discbox.theme.preview.artist"), x + 28, y + 28, Theme.TEXT_DIM);
+		Theme.bar(graphics, x + 6, y + 34, w - 12, 4, 0.45f, Theme.ACCENT, Theme.TRACK, false);
+	}
+
+	// ---------------------------------------------------------------- ввод
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		if (event.button() != LEFT_BUTTON) {
+			return super.mouseClicked(event, doubleClick);
+		}
+
+		List<String> names = Theme.names();
+		for (int i = 0; i < names.size(); i++) {
+			int rowY = listY + i * ROW_H;
+			if (inside(event.x(), event.y(), listX, rowY, listW, ROW_H - 1)) {
+				selected = i;
+				return true;
+			}
+		}
+
+		for (int channel = 0; channel < 3; channel++) {
+			int y = sliderTop + channel * SLIDER_STEP;
+			if (inside(event.x(), event.y(), sliderX, y - 6, sliderW + 20, SLIDER_H + 12)) {
+				dragging = channel;
+				applyChannel(event.x(), channel);
+				return true;
+			}
+		}
+
+		return super.mouseClicked(event, doubleClick);
+	}
+
+	@Override
+	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+		if (dragging >= 0) {
+			applyChannel(event.x(), dragging);
+			return true;
+		}
+		return super.mouseDragged(event, dragX, dragY);
+	}
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent event) {
+		if (dragging >= 0) {
+			dragging = -1;
+			save();
+			return true;
+		}
+		return super.mouseReleased(event);
+	}
+
+	@Override
+	public void onClose() {
+		save();
+		Minecraft.getInstance().setScreenAndShow(new DiscboxScreen());
+	}
+
+	// ---------------------------------------------------------------- действия
+
+	private void applyChannel(double mouseX, int channel) {
+		float fraction = (float) Math.max(0.0, Math.min(1.0, (mouseX - (sliderX + 12)) / (double) sliderW));
+		int value = Math.round(fraction * 255f);
+		String name = Theme.names().get(selected);
+		int rgb = Theme.get(name);
+		int r = (rgb >> 16) & 0xFF;
+		int g = (rgb >> 8) & 0xFF;
+		int b = rgb & 0xFF;
+		switch (channel) {
+			case 0 -> r = value;
+			case 1 -> g = value;
+			default -> b = value;
+		}
+		Theme.set(name, (r << 16) | (g << 8) | b);
+	}
+
+	private void reset() {
+		Theme.reset();
+		save();
+	}
+
+	private void save() {
+		DiscboxConfig config = DiscboxConfig.get();
+		config.theme = new LinkedHashMap<>(Theme.snapshot());
+		config.save();
+	}
+
+	private static boolean inside(double mouseX, double mouseY, int x, int y, int w, int h) {
+		return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+	}
+}

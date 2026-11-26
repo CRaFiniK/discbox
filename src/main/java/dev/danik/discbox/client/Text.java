@@ -1,5 +1,6 @@
 package dev.danik.discbox.client;
 
+import dev.danik.discbox.provider.MusicProvider;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.resources.language.I18n;
 
@@ -11,6 +12,11 @@ final class Text {
 	/** Локализованная строка по ключу — для текста, который рисуем вручную. */
 	static String tr(String key, Object... args) {
 		return I18n.get(key, args);
+	}
+
+	/** Локализованное название сервиса для шапки и списка выбора. */
+	static String provider(MusicProvider provider) {
+		return provider == null ? "" : tr(provider.displayKey());
 	}
 
 	/** Обрезает строку по ширине и добавляет «…», если она не влезла. */

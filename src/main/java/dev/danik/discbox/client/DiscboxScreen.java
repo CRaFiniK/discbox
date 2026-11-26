@@ -44,6 +44,8 @@ public final class DiscboxScreen extends Screen {
 	/** В 26.3 кнопки мыши нумеруются с единицы: левая — 1 (так же проверяет AbstractWidget). */
 	private static final int LEFT_BUTTON = 1;
 	private static final int HISTORY_LIMIT = 5;
+	/** Высота строки в выпадающем списке сервисов. */
+	private static final int MENU_ROW_H = 15;
 
 	private MusicProvider provider;
 
@@ -69,6 +71,14 @@ public final class DiscboxScreen extends Screen {
 	private int libX;
 	private int favX;
 	private int rowHeight = 18;
+
+	/** Кнопка сервиса с выпадающим списком и кнопка темы в шапке. */
+	private int providerButtonX;
+	private int providerButtonY;
+	private int providerButtonW;
+	private int themeButtonX;
+	private boolean providerMenuOpen;
+	private List<MusicProvider> providerChoices = List.of();
 
 	/** Список треков живёт в своём классе: строки, прокрутка, попадания мыши. */
 	private final TrackList trackList = new TrackList();
@@ -120,7 +130,11 @@ public final class DiscboxScreen extends Screen {
 
 	public DiscboxScreen() {
 		super(Component.translatable("discbox.screen.title"));
-		this.provider = MusicProviders.primary();
+		// сервис запоминается в конфиге: при следующем открытии остаётся тот же
+		this.provider = MusicProviders.byId(DiscboxConfig.get().provider);
+		if (this.provider == null) {
+			this.provider = MusicProviders.primary();
+		}
 		State state = saved;
 		this.results = state.results();
 		this.waveMode = state.waveMode();
@@ -156,25 +170,19 @@ public final class DiscboxScreen extends Screen {
 		int contentX = panelX + PAD;
 		int contentW = panelW - PAD * 2;
 
-		// --- шапка: вкладки сервисов справа (ванильные Button)
-		List<MusicProvider> providers = List.copyOf(MusicProviders.all());
-		List<Integer> tabWidths = new ArrayList<>();
-		int tabsTotal = 0;
-		// вкладки — только подписи: по 8 px по краям под нажатие и 8 px между ними
-		for (MusicProvider candidate : providers) {
-			int tabWidth = font.width(candidate.displayName()) + 16;
-			tabWidths.add(tabWidth);
-			tabsTotal += tabWidth + 8;
-		}
-		int tabCursor = panelX + panelW - PAD - tabsTotal + 8;
-		for (int i = 0; i < providers.size(); i++) {
-			MusicProvider candidate = providers.get(i);
-			int tabWidth = tabWidths.get(i);
-			addRenderableWidget(IconButton.tab(tabCursor, panelY + 5, tabWidth, 16,
-					Component.literal(candidate.displayName()), candidate == provider,
-					button -> switchProvider(candidate)));
-			tabCursor += tabWidth + 8;
-		}
+		// --- шапка: название сервиса открывает список, рядом — настройка цветов
+		providerChoices = List.copyOf(MusicProviders.all());
+		String providerName = Text.provider(provider);
+		providerButtonY = panelY + 5;
+		providerButtonW = font.width(providerName) + 24;
+		providerButtonX = panelX + panelW - PAD - providerButtonW;
+		themeButtonX = providerButtonX - 4 - 18;
+		addRenderableWidget(IconButton.icon(themeButtonX, providerButtonY, 18, 16,
+				IconButton.Glyph.PALETTE, IconButton.Tone.SECONDARY,
+				Component.translatable("discbox.button.theme"), button -> openTheme()));
+		addRenderableWidget(IconButton.of(providerButtonX, providerButtonY, providerButtonW, 16,
+				IconButton.Glyph.NONE, Component.literal(providerName), IconButton.Tone.SECONDARY,
+				button -> providerMenuOpen = !providerMenuOpen));
 
 		// --- строка токена
 		tokenFieldY = panelY + 30;
@@ -182,12 +190,16 @@ public final class DiscboxScreen extends Screen {
 		tokenFieldX = contentX;
 		tokenFieldW = loginX - 4 - contentX;
 
+		String providerId = provider == null ? "" : provider.id();
+		boolean localFiles = "local".equals(providerId);
 		tokenField = new EditBox(font, tokenFieldX, tokenFieldY, tokenFieldW, rowHeight,
 				Component.translatable("discbox.field.token"));
 		tokenField.setMaxLength(4096);
-		tokenField.setHint(Component.translatable("discbox.field.token.hint"));
+		tokenField.setHint(Component.translatable(localFiles
+				? "discbox.field.folder.hint"
+				: "discbox.credential." + providerId));
 		if (provider != null) {
-			tokenField.setValue(DiscboxConfig.get().tokens.getOrDefault(provider.id(), ""));
+			tokenField.setValue(provider.credential());
 		}
 		addRenderableWidget(tokenField);
 
@@ -214,7 +226,8 @@ public final class DiscboxScreen extends Screen {
 		// кнопки строк ввода — тоже ванильные Button
 		addRenderableWidget(IconButton.icon(loginX, tokenFieldY, 26, rowHeight,
 				IconButton.Glyph.ENTER, IconButton.Tone.SECONDARY,
-				Component.translatable("discbox.button.login"), button -> login()));
+				Component.translatable(localFiles ? "discbox.button.scan" : "discbox.button.login"),
+				button -> login()));
 		addRenderableWidget(IconButton.icon(clearX, searchFieldY, 16, rowHeight,
 				IconButton.Glyph.CLOSE, IconButton.Tone.SECONDARY,
 				Component.translatable("discbox.button.clear"), button -> clearSearch()));
@@ -280,6 +293,9 @@ public final class DiscboxScreen extends Screen {
 		// пересборке виджетов (HUD, смена сервиса, ресайз) сохраняем текущую
 		trackList.scrollTo(laidOut ? trackList.scroll() : saved.scroll(), currentTracks().size());
 		laidOut = true;
+
+		// список сервисов рисуется последним, поэтому поля ввода его не перекрывают
+		addRenderableOnly(this::paintOverlay);
 
 		LOGGER.info("discbox: экран открыт, окно {}x{}, панель {}x{} в ({},{}), строк в списке {}",
 				width, height, panelW, panelH, panelX, panelY, trackList.height() / TrackList.ROW_H);
@@ -375,6 +391,11 @@ public final class DiscboxScreen extends Screen {
 		double my = event.y();
 		PlayerController player = PlayerController.get();
 
+		// открытый список сервисов забирает клик себе, чтобы он не попал в поля
+		if (providerMenuOpen) {
+			return handleProviderMenuClick(mx, my);
+		}
+
 		if (overVolume(mx, my)) {
 			if (inside(mx, my, volumeBarX, transportY, volumeBarW, transportH)) {
 				draggingVolume = true;
@@ -448,6 +469,11 @@ public final class DiscboxScreen extends Screen {
 		boolean fieldFocused = (searchField != null && searchField.isFocused())
 				|| (tokenField != null && tokenField.isFocused());
 
+		if (providerMenuOpen && event.key() == InputConstants.KEY_ESCAPE) {
+			providerMenuOpen = false;
+			return true;
+		}
+
 		if (searchField != null && searchField.isFocused()) {
 			if (event.key() == InputConstants.KEY_UP) {
 				recallHistory(1);
@@ -512,7 +538,8 @@ public final class DiscboxScreen extends Screen {
 	// ---------------------------------------------------------------- действия
 
 	private void login() {
-		if (provider == null) {
+		MusicProvider active = provider;
+		if (active == null) {
 			return;
 		}
 		String token = tokenField == null ? "" : tokenField.getValue().trim();
@@ -521,9 +548,11 @@ public final class DiscboxScreen extends Screen {
 			return;
 		}
 		status = Text.tr("discbox.login.checking");
-		provider.authorize(token).whenComplete((name, error) -> {
+		active.authorize(token).whenComplete((name, error) -> {
 			if (error != null) {
 				status = Errors.message(error);
+			} else if ("local".equals(active.id())) {
+				status = Text.tr("discbox.local.ready", name);
 			} else {
 				// токен лежит в конфиге открытым текстом — предупреждаем сразу
 				status = Text.tr("discbox.login.ok", name);
@@ -690,6 +719,7 @@ public final class DiscboxScreen extends Screen {
 	}
 
 	private void switchProvider(MusicProvider candidate) {
+		providerMenuOpen = false;
 		if (candidate == null || candidate == provider) {
 			return;
 		}
@@ -698,8 +728,88 @@ public final class DiscboxScreen extends Screen {
 		waveMode = false;
 		results = List.of();
 		trackList.scrollTo(0, 0);
-		status = "";
+		// у локальной музыки вместо входа — папка: сразу говорим, какая именно
+		if ("local".equals(candidate.id())) {
+			status = candidate.isAuthorized()
+					? Text.tr("discbox.local.ready", candidate.credential())
+					: Text.tr("discbox.need.folder");
+		} else {
+			status = candidate.isAuthorized() ? "" : Text.tr("discbox.need.login");
+		}
 		rebuildWidgets();
+	}
+
+	private void openTheme() {
+		Minecraft.getInstance().setScreenAndShow(new ThemeScreen());
+	}
+
+	// ---------------------------------------------------------------- список сервисов
+
+	/** Ширина выпадающего списка: по самой длинной подписи, не уже кнопки. */
+	private int providerMenuWidth() {
+		int width = providerButtonW;
+		for (MusicProvider candidate : providerChoices) {
+			width = Math.max(width, font.width(Text.provider(candidate)) + 14);
+		}
+		return width;
+	}
+
+	private int providerMenuX() {
+		return panelX + panelW - PAD - providerMenuWidth();
+	}
+
+	private int providerMenuY() {
+		return providerButtonY + 16 + 2;
+	}
+
+	/** Слой поверх виджетов: шеврон на кнопке и сам список сервисов. */
+	private void paintOverlay(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+		Icons.chevron(graphics, providerButtonX + providerButtonW - 8, providerButtonY + 8,
+				providerMenuOpen, Theme.TEXT_DIM);
+		if (!providerMenuOpen || providerChoices.isEmpty()) {
+			return;
+		}
+
+		int x = providerMenuX();
+		int y = providerMenuY();
+		int width = providerMenuWidth();
+		int height = providerChoices.size() * MENU_ROW_H + 4;
+		Theme.panel(graphics, x, y, width, height, Theme.HEADER, Theme.BORDER);
+
+		for (int i = 0; i < providerChoices.size(); i++) {
+			MusicProvider candidate = providerChoices.get(i);
+			int rowY = y + 2 + i * MENU_ROW_H;
+			boolean hovered = inside(mouseX, mouseY, x + 2, rowY, width - 4, MENU_ROW_H);
+			if (hovered) {
+				Theme.rounded(graphics, x + 2, rowY, width - 4, MENU_ROW_H, Theme.ROW_HOVER, 4);
+			}
+			graphics.text(font, Text.fit(font, Text.provider(candidate), width - 12), x + 7, rowY + 4,
+					candidate == provider ? Theme.ACCENT : Theme.TEXT_DIM);
+		}
+	}
+
+	private int providerMenuRowAt(double mouseX, double mouseY) {
+		if (providerChoices.isEmpty()) {
+			return -1;
+		}
+		int x = providerMenuX();
+		int y = providerMenuY();
+		int width = providerMenuWidth();
+		int height = providerChoices.size() * MENU_ROW_H + 4;
+		if (!inside(mouseX, mouseY, x, y, width, height)) {
+			return -1;
+		}
+		int index = (int) ((mouseY - y - 2) / MENU_ROW_H);
+		return index >= 0 && index < providerChoices.size() ? index : -1;
+	}
+
+	private boolean handleProviderMenuClick(double mouseX, double mouseY) {
+		int row = providerMenuRowAt(mouseX, mouseY);
+		providerMenuOpen = false;
+		if (row >= 0) {
+			switchProvider(providerChoices.get(row));
+		}
+		return true;
 	}
 
 	private void seekTo(double mouseX) {

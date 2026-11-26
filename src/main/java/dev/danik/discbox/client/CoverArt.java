@@ -16,6 +16,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -120,8 +122,10 @@ final class CoverArt {
 		Thread thread = new Thread(() -> {
 			NativeImage image = null;
 			try {
-				for (String size : bucket.sizes()) {
-					byte[] bytes = fetch(CoverUrls.withSize(url, size));
+				// локальные обложки (file:) лежат на диске уже в одном размере
+				String[] sizes = fileUrl(url) ? new String[]{""} : bucket.sizes();
+				for (String size : sizes) {
+					byte[] bytes = fileUrl(url) ? readFile(url) : fetch(CoverUrls.withSize(url, size));
 					if (bytes == null) {
 						continue;
 					}
@@ -150,6 +154,20 @@ final class CoverArt {
 		}, "discbox-cover");
 		thread.setDaemon(true);
 		thread.start();
+	}
+
+	/** Обложка из тега локального файла: {@code file:} — читаем с диска, а не по сети. */
+	private static boolean fileUrl(String url) {
+		return url.startsWith("file:");
+	}
+
+	private static byte[] readFile(String url) {
+		try {
+			return Files.readAllBytes(Path.of(URI.create(url)));
+		} catch (Exception error) {
+			LOGGER.debug("discbox: локальная обложка не прочиталась: {}", error.toString());
+			return null;
+		}
 	}
 
 	private static byte[] fetch(String url) {

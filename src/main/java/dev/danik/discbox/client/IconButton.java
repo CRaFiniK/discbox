@@ -26,7 +26,8 @@ final class IconButton extends Button {
 		HEART,
 		CARD,
 		LIST,
-		CLOSE
+		CLOSE,
+		PALETTE
 	}
 
 	/** Как выглядит кнопка. */
@@ -35,10 +36,6 @@ final class IconButton extends Button {
 		PRIMARY,
 		/** Обычная тёмная. */
 		SECONDARY,
-		/** Активная вкладка сервиса. */
-		TAB_ACTIVE,
-		/** Неактивная вкладка сервиса. */
-		TAB_INACTIVE
 	}
 
 	/** Ширина блока иконки в кнопке с подписью: иконки мельче, блок — с запасом. */
@@ -73,11 +70,6 @@ final class IconButton extends Button {
 		return new IconButton(x, y, width, height, glyph, narration, tone, false, onPress);
 	}
 
-	static IconButton tab(int x, int y, int width, int height, Component label, boolean active, OnPress onPress) {
-		return new IconButton(x, y, width, height, Glyph.NONE, label,
-				active ? Tone.TAB_ACTIVE : Tone.TAB_INACTIVE, true, onPress);
-	}
-
 	@Override
 	protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		int x = getX();
@@ -86,28 +78,21 @@ final class IconButton extends Button {
 		int height = getHeight();
 		boolean hovered = isHovered();
 		boolean ready = PlayerController.get().current() != null;
-		boolean tab = tone == Tone.TAB_ACTIVE || tone == Tone.TAB_INACTIVE;
 
 		int background = switch (tone) {
 			case PRIMARY -> ready ? (hovered ? Theme.ACCENT_HI : Theme.ACCENT) : 0xFF4A3D0A;
 			case SECONDARY -> hovered ? Theme.BTN_HOVER : Theme.BTN;
-			default -> 0;
 		};
 		int contentColor = switch (tone) {
 			case PRIMARY -> ready ? 0xFF1A1A1A : 0xFF8A7638;
 			case SECONDARY -> Theme.TEXT;
-			case TAB_ACTIVE -> Theme.ACCENT;
-			case TAB_INACTIVE -> hovered ? Theme.TEXT : Theme.TEXT_DIM;
 		};
 
 		// Непрозрачная заливка перекрывает ванильный спрайт кнопки, поверх неё —
 		// своя кнопка со скруглёнными углами. Цвет маски — фон, на котором кнопка
 		// лежит: иначе по углам скругления оставался бы чёрный квадрат.
-		// У вкладок сервисов своего фона нет — остаётся только текст.
 		graphics.fill(x, y, x + width, y + height, Theme.BG);
-		if (!tab) {
-			Theme.rounded(graphics, x, y, width, height, background);
-		}
+		Theme.rounded(graphics, x, y, width, height, background);
 
 		int centerY = y + height / 2;
 		Font font = Minecraft.getInstance().font;
@@ -144,6 +129,7 @@ final class IconButton extends Button {
 				case HEART -> Icons.heart(graphics, iconX, centerY, Theme.ACCENT);
 				case CARD -> Icons.card(graphics, iconX, centerY,
 						DiscboxConfig.get().hudHidden ? Theme.TEXT_FAINT : Theme.ACCENT);
+				case PALETTE -> Icons.palette(graphics, iconX, centerY, contentColor);
 				case NONE -> {
 			}
 			}

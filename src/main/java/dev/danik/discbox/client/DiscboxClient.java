@@ -4,6 +4,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.danik.discbox.config.DiscboxConfig;
 import dev.danik.discbox.player.PlayerController;
 import dev.danik.discbox.provider.MusicProviders;
+import dev.danik.discbox.provider.local.LocalFilesProvider;
+import dev.danik.discbox.provider.vk.VkMusicProvider;
 import dev.danik.discbox.provider.yandex.YandexMusicProvider;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -24,6 +26,9 @@ public final class DiscboxClient implements ClientModInitializer {
 		DiscboxConfig config = DiscboxConfig.get();
 
 		MusicProviders.register(new YandexMusicProvider());
+		MusicProviders.register(new VkMusicProvider());
+		MusicProviders.register(new LocalFilesProvider());
+		Theme.load(config.theme);
 		PlayerController.get().setVolume(config.volume);
 
 		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));

@@ -187,6 +187,24 @@ final class Icons {
 		graphics.fill(left + 6, top + 5, left + 9, top + 6, color);
 	}
 
+	/** Шеврон выпадающего списка: раскрыт — вверх, закрыт — вниз. */
+	static void chevron(GuiGraphicsExtractor graphics, int centerX, int centerY, boolean up, int color) {
+		for (int i = 0; i < 4; i++) {
+			int y = up ? centerY + 1 - i : centerY - 2 + i;
+			graphics.fill(centerX - 4 + i, y, centerX - 3 + i, y + 1, color);
+			graphics.fill(centerX + 3 - i, y, centerX + 4 - i, y + 1, color);
+		}
+	}
+
+	/** Палитра — три ползунка цвета. */
+	static void palette(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
+		for (int i = 0; i < 3; i++) {
+			int y = centerY - 5 + i * 4;
+			graphics.fill(centerX - 5, y + 1, centerX + 5, y + 2, color);
+			graphics.fill(centerX - 2 + i * 3, y, centerX - 1 + i * 3, y + 3, color);
+		}
+	}
+
 	/** Стрелка вправо — вход по токену. */
 	static void enter(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
 		graphics.fill(centerX - 5, centerY - 1, centerX + 2, centerY + 1, color);

@@ -241,16 +241,20 @@ public final class PlayerController {
 	 */
 	private static byte[] loadBytes(MusicTrack track) {
 		String key = track.providerId() + "-" + track.id();
-		byte[] cached = AudioCache.get().get(key);
-		if (cached != null) {
-			return cached;
-		}
 		MusicProvider provider = MusicProviders.byId(track.providerId());
 		if (provider == null) {
 			throw new IllegalStateException("Сервис «" + track.providerId() + "» не подключён");
 		}
+		// у локальных файлов кэш не нужен: файл уже лежит на диске
+		boolean cache = provider.cacheAudio();
+		byte[] cached = cache ? AudioCache.get().get(key) : null;
+		if (cached != null) {
+			return cached;
+		}
 		byte[] bytes = provider.loadAudio(track).join();
-		AudioCache.get().put(key, bytes);
+		if (cache) {
+			AudioCache.get().put(key, bytes);
+		}
 		return bytes;
 	}
 

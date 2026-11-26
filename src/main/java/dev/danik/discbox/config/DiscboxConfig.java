@@ -36,6 +36,11 @@ public final class DiscboxConfig {
 	public boolean hudHidden = false;
 	/** Последние поисковые запросы — по ним ходят стрелками в поле поиска. */
 	public List<String> searchHistory = new ArrayList<>();
+	/**
+	 * Палитра интерфейса: имя цвета -> RGB без альфы. Пустая карта —
+	 * исходная тема мода.
+	 */
+	public Map<String, Integer> theme = new HashMap<>();
 
 	public static DiscboxConfig get() {
 		if (instance == null) {
@@ -82,6 +87,12 @@ public final class DiscboxConfig {
 			if (parsed != null) {
 				if (parsed.tokens == null) {
 					parsed.tokens = new HashMap<>();
+				}
+				if (parsed.theme == null) {
+					parsed.theme = new HashMap<>();
+				}
+				if (parsed.searchHistory == null) {
+					parsed.searchHistory = new ArrayList<>();
 				}
 				return parsed;
 			}

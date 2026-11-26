@@ -5,7 +5,14 @@
 
 	"discbox.screen.title": "Discbox",
 	"discbox.field.token": "Токен",
-	"discbox.field.token.hint": "OAuth-токен Яндекс Музыки",
+	"discbox.field.token.hint": "OAuth-токен сервиса",
+	"discbox.field.folder.hint": "Путь к папке с MP3",
+	"discbox.credential.yandex": "OAuth-токен Яндекс Музыки",
+	"discbox.credential.vk": "Токен VK с правом audio",
+
+	"discbox.provider.yandex": "Яндекс Музыка",
+	"discbox.provider.vk": "VK Музыка",
+	"discbox.provider.local": "Локальные файлы",
 	"discbox.field.search": "Поиск",
 	"discbox.field.search.hint": "Поиск треков",
 
@@ -19,6 +26,10 @@
 	"discbox.button.play": "Пауза или продолжить",
 	"discbox.button.next": "Следующий трек",
 	"discbox.button.hud": "Скрыть или показать карточку «сейчас играет»",
+	"discbox.button.theme": "Настроить цвета мода",
+	"discbox.button.scan": "Просканировать папку",
+	"discbox.button.reset": "Сбросить",
+	"discbox.button.done": "Готово",
 
 	"discbox.now.nothing": "Ничего не играет",
 	"discbox.hint": "Пробел — пауза, ← → — переключение треков, колесо над полосой — громкость",
@@ -28,6 +39,8 @@
 	"discbox.login.checking": "Проверяю токен…",
 	"discbox.login.ok": "Вошёл как %s. Токен хранится в config/discbox.json открытым текстом",
 	"discbox.need.login": "Сначала войди по токену",
+	"discbox.need.folder": "Укажи папку с MP3 и нажми стрелку",
+	"discbox.local.ready": "Папка музыки: %s",
 
 	"discbox.search.empty": "Введи название трека или исполнителя",
 	"discbox.search.searching": "Ищу «%s»…",
@@ -53,5 +66,22 @@
 	"discbox.library.loading": "Загружаю «%s»…",
 	"discbox.library.empty": "Здесь пока пусто",
 	"discbox.library.loaded": "%s: %s треков",
-	"discbox.library.tracks": "%s трек(ов)"
+	"discbox.library.tracks": "%s трек(ов)",
+
+	"discbox.theme.title": "Тема",
+	"discbox.theme.hint": "цвета интерфейса и карточки",
+	"discbox.theme.accent": "Акцент",
+	"discbox.theme.bg": "Фон панели",
+	"discbox.theme.header": "Шапка",
+	"discbox.theme.border": "Рамка",
+	"discbox.theme.button": "Кнопка",
+	"discbox.theme.buttonHover": "Кнопка под курсором",
+	"discbox.theme.track": "Дорожка полосы",
+	"discbox.theme.text": "Текст",
+	"discbox.theme.textDim": "Второстепенный текст",
+	"discbox.theme.textFaint": "Приглушённый текст",
+	"discbox.theme.hudBg": "Карточка HUD",
+	"discbox.theme.preview": "Предпросмотр",
+	"discbox.theme.preview.track": "Название трека",
+	"discbox.theme.preview.artist": "Исполнитель"
 }
