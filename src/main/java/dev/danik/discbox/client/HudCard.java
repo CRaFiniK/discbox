@@ -27,8 +27,13 @@ final class HudCard {
 	private static final int PAD = 7;
 	private static final int COVER = 30;
 	private static final int TEXT_X = PAD + COVER + 8;
-	private static final int TITLE_Y = 6;
-	private static final int ARTIST_Y = 18;
+	/**
+	 * Строки текста выровнены по обложке (она занимает {@code PAD..PAD+COVER}), а
+	 * не начинаются выше её верхнего края: заголовок на 2 px ниже рамки, чтобы
+	 * колонка «заголовок — исполнитель — транспорт» вставала по центру обложки.
+	 */
+	private static final int TITLE_Y = 9;
+	private static final int ARTIST_Y = 20;
 	/** Центр иконок транспорта по вертикали. */
 	private static final int ICONS_Y = 33;
 	/** Шаг кнопок: иконки мелкие, поэтому кнопки стоят плотнее и не «раздуты». */
