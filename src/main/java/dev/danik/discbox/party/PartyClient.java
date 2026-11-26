@@ -43,7 +43,7 @@ final class PartyClient {
 	private String currentKey = "";
 
 	PartyClient(String code) {
-		this.base = Party.RELAY;
+		this.base = Party.relay();
 		this.code = code;
 		this.worker = new Thread(this::loop, "discbox-party-client");
 		this.worker.setDaemon(true);

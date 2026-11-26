@@ -24,6 +24,8 @@ import java.util.Map;
 public final class DiscboxConfig {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final String LEGACY_FILE = "yandex-music.json";
+	/** Адрес релея по умолчанию: тот, что поднят на хостинге мода. */
+	public static final String DEFAULT_RELAY = "https://stp8610.raigos.fun";
 	private static DiscboxConfig instance;
 
 	/** providerId -> OAuth-токен */
@@ -42,6 +44,8 @@ public final class DiscboxConfig {
 	 * исходная тема мода.
 	 */
 	public Map<String, Integer> theme = new HashMap<>();
+	/** Релей совместной прослушки; пусто — берётся {@link #DEFAULT_RELAY}. */
+	public String relayUrl = DEFAULT_RELAY;
 	/** Последний код совместной прослушки — чтобы не вписывать заново. */
 	public String partyCode = "";
 	/** Перемешивание и повтор: очередь возвращается при следующем запуске. */
@@ -130,6 +134,9 @@ public final class DiscboxConfig {
 				}
 				if (parsed.searchHistory == null) {
 					parsed.searchHistory = new ArrayList<>();
+				}
+				if (parsed.relayUrl == null || parsed.relayUrl.isBlank()) {
+					parsed.relayUrl = DEFAULT_RELAY;
 				}
 				if (parsed.partyCode == null) {
 					parsed.partyCode = "";

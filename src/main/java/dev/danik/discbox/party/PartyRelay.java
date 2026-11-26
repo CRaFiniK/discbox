@@ -119,7 +119,7 @@ final class PartyRelay {
 		}
 		try {
 			HttpResponse<String> response = http.send(
-					HttpRequest.newBuilder(URI.create(Party.RELAY + "/audio?code=" + encode(code)
+					HttpRequest.newBuilder(URI.create(Party.relay() + "/audio?code=" + encode(code)
 									+ "&provider=" + encode(track.providerId())
 									+ "&id=" + encode(track.id())))
 							.timeout(Duration.ofSeconds(60))
@@ -154,7 +154,7 @@ final class PartyRelay {
 		body.put("position", player.positionSeconds());
 		body.put("track", track == null ? null : trackBody(track));
 		HttpResponse<String> response = http.send(
-				HttpRequest.newBuilder(URI.create(Party.RELAY + "/state?code=" + encode(code)))
+				HttpRequest.newBuilder(URI.create(Party.relay() + "/state?code=" + encode(code)))
 						.timeout(Duration.ofSeconds(8))
 						.header("Content-Type", "application/json; charset=utf-8")
 						.POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body), StandardCharsets.UTF_8))
@@ -171,7 +171,7 @@ final class PartyRelay {
 	private void endSession() {
 		Thread closing = new Thread(() -> {
 			try {
-				http.send(HttpRequest.newBuilder(URI.create(Party.RELAY + "/end?code=" + encode(code)))
+				http.send(HttpRequest.newBuilder(URI.create(Party.relay() + "/end?code=" + encode(code)))
 								.timeout(Duration.ofSeconds(5))
 								.POST(HttpRequest.BodyPublishers.noBody())
 								.build(),

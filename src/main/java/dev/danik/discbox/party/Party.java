@@ -1,5 +1,6 @@
 package dev.danik.discbox.party;
 
+import dev.danik.discbox.config.DiscboxConfig;
 import dev.danik.discbox.player.PlayerController;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -7,6 +8,7 @@ import net.minecraft.client.resources.language.I18n;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.net.URI;
 import java.security.SecureRandom;
 
 /**
@@ -25,10 +27,6 @@ public final class Party {
 		GUEST
 	}
 
-	/** Релей: пул портов хостинга, HTTPS с готовым сертификатом. */
-	public static final String RELAY = "https://stp8610.raigos.fun";
-	/** Адрес релея без схемы — его показываем в приглашении. */
-	public static final String RELAY_HOST = "stp8610.raigos.fun";
 	/** Сколько символов в коде приглашения: 32^6 вариантов, перебирать бессмысленно. */
 	public static final int CODE_LEN = 6;
 
@@ -73,6 +71,32 @@ public final class Party {
 	/** Адрес релея — то, что видит хост в приглашении. */
 	public static String address() {
 		return address;
+	}
+
+	/**
+	 * Релей из конфига: адрес можно поменять в {@code config/discbox.json}, не
+	 * пересобирая мод. Косые черты в конце убираем, чтобы не было двойных.
+	 */
+	public static String relay() {
+		String url = DiscboxConfig.get().relayUrl;
+		if (url == null || url.isBlank()) {
+			url = DiscboxConfig.DEFAULT_RELAY;
+		}
+		url = url.trim();
+		while (url.endsWith("/")) {
+			url = url.substring(0, url.length() - 1);
+		}
+		return url;
+	}
+
+	/** Голый адрес релея без схемы — так он выглядит в окне приглашения. */
+	public static String relayHost() {
+		try {
+			String host = URI.create(relay()).getHost();
+			return host == null || host.isBlank() ? relay() : host;
+		} catch (IllegalArgumentException error) {
+			return relay();
+		}
 	}
 
 	/** Код приглашения — единственное, что вписывает гость. */
@@ -138,7 +162,7 @@ public final class Party {
 		role = Role.HOST;
 		hostName = name;
 		code = newCode;
-		address = RELAY_HOST;
+		address = relayHost();
 		setListeners(0);
 		status = I18n.get("discbox.party.started");
 		if (PlayerController.get().guest()) {
@@ -164,7 +188,7 @@ public final class Party {
 		role = Role.GUEST;
 		hostName = "";
 		code = pass;
-		address = RELAY_HOST;
+		address = relayHost();
 		status = I18n.get("discbox.party.connecting");
 		PlayerController.get().beginGuest();
 		PartyClient created = new PartyClient(pass);
