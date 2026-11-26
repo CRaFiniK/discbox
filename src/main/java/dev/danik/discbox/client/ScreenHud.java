@@ -3,7 +3,15 @@ package dev.danik.discbox.client;
 import dev.danik.discbox.config.DiscboxConfig;
 import dev.danik.discbox.player.PlayerController;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.MultiLineEditBox;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
+
+import java.util.List;
 
 /**
  * Пока открыт любой экран (пауза, главное меню, инвентарь), карточка «сейчас
@@ -31,6 +39,16 @@ final class ScreenHud {
 			if (screen instanceof DiscboxScreen) {
 				return;
 			}
+
+			// Плеер открывается и из меню: в мире клавиша работает через KeyMapping,
+			// а на экранах его не опрашивают, поэтому ловим нажатие здесь.
+			ScreenKeyboardEvents.allowKeyPress(screen).register((s, event) -> {
+				if (isModScreen(s) || isTyping(s) || !DiscboxClient.isOpenKey(event)) {
+					return true;
+				}
+				DiscboxClient.openPlayer();
+				return false;
+			});
 
 			ScreenEvents.afterExtract(screen).register((s, graphics, mouseX, mouseY, delta) -> {
 				if (!HudCard.visible()) {
@@ -112,6 +130,34 @@ final class ScreenHud {
 				return false;
 			});
 		});
+	}
+
+	/**
+	 * Экраны самого мода: на них клавиша ничего не делает, иначе плеер открывался
+	 * бы поверх библиотеки и возврат ходил бы по кругу между ними.
+	 */
+	private static boolean isModScreen(Screen screen) {
+		return screen instanceof DiscboxScreen || screen instanceof PlaylistScreen
+				|| screen instanceof ThemeScreen || screen instanceof PartyScreen;
+	}
+
+	/** Поле ввода в фокусе: там «M» — это буква, а не горячая клавиша. */
+	private static boolean isTyping(Screen screen) {
+		return hasFocusedInput(screen.children());
+	}
+
+	/** Фокус может быть и внутри вложенного контейнера (чат, таблички, книги). */
+	private static boolean hasFocusedInput(List<? extends GuiEventListener> widgets) {
+		for (GuiEventListener widget : widgets) {
+			boolean input = widget instanceof EditBox || widget instanceof MultiLineEditBox;
+			if (input && widget.isFocused()) {
+				return true;
+			}
+			if (widget instanceof ContainerEventHandler container && hasFocusedInput(container.children())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static void save() {

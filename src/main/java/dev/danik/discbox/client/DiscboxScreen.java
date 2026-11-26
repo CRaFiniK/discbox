@@ -570,6 +570,12 @@ public final class DiscboxScreen extends Screen {
 		return false;
 	}
 
+	/** Закрытие возвращает туда, откуда открыли: в игру или в прежний экран. */
+	@Override
+	public void onClose() {
+		DiscboxClient.closePlayer();
+	}
+
 	@Override
 	public void removed() {
 		DiscboxConfig config = DiscboxConfig.get();

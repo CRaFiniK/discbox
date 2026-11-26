@@ -12,14 +12,42 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.resources.Identifier;
 
 public final class DiscboxClient implements ClientModInitializer {
 	public static final String MOD_ID = "discbox";
 
-	private KeyMapping openKey;
+	private static KeyMapping openKey;
 	private KeyMapping hudKey;
 	private NowPlayingHud nowPlayingHud;
+	/** Экран, из которого открыли плеер: туда же возвращаемся по Escape. */
+	private static Screen returnTo;
+
+	/**
+	 * Открывает плеер с любого места: из мира, главного меню, паузы или
+	 * инвентаря. Экран запоминается, чтобы закрытие вернуло туда же.
+	 */
+	static void openPlayer() {
+		Minecraft minecraft = Minecraft.getInstance();
+		returnTo = minecraft.gui.screen();
+		minecraft.setScreenAndShow(new DiscboxScreen());
+	}
+
+	/** Закрытие плеера: прежний экран, а если его не было — обратно в игру. */
+	static void closePlayer() {
+		Screen back = returnTo;
+		returnTo = null;
+		// тем же способом, каким ванильные экраны возвращают к предыдущему
+		Minecraft.getInstance().gui.setScreen(back);
+	}
+
+	/** Нажата ли привязка «Плеер музыки» — по текущим настройкам игрока. */
+	static boolean isOpenKey(KeyEvent event) {
+		return openKey != null && openKey.matches(event);
+	}
 
 	@Override
 	public void onInitializeClient() {
@@ -52,7 +80,7 @@ public final class DiscboxClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			nowPlayingHud.tick();
 			while (openKey.consumeClick()) {
-				client.setScreenAndShow(new DiscboxScreen());
+				openPlayer();
 			}
 			while (hudKey.consumeClick()) {
 				DiscboxConfig settings = DiscboxConfig.get();
