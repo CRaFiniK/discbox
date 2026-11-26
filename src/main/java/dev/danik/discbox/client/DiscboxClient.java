@@ -29,7 +29,13 @@ public final class DiscboxClient implements ClientModInitializer {
 		MusicProviders.register(new VkMusicProvider());
 		MusicProviders.register(new LocalFilesProvider());
 		Theme.load(config.theme);
-		PlayerController.get().setVolume(config.volume);
+		PlayerController player = PlayerController.get();
+		player.setVolume(config.volume);
+		// очередь и режимы из прошлого запуска: трек виден, но сам не играет
+		player.restore(config.queue.stream().map(saved -> saved.toTrack()).toList(),
+				config.queueIndex, config.queueWave, config.queuePosition);
+		player.setShuffle(config.shuffle);
+		player.setRepeat(PlayerController.parseRepeat(config.repeat));
 
 		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
 		openKey = KeyMappingHelper.registerKeyMapping(

@@ -224,4 +224,55 @@ final class Icons {
 		play(graphics, centerX + 2, centerY, 6, color);
 		graphics.fill(centerX - 6, centerY - 4, centerX - 5, centerY + 4, color);
 	}
+
+	/** Ключ — доступ сервиса: токен или папка с музыкой. */
+	static void key(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
+		int left = centerX - 6;
+		int top = centerY - 4;
+		// кольцо головки
+		graphics.fill(left, top + 1, left + 4, top + 2, color);
+		graphics.fill(left, top + 4, left + 4, top + 5, color);
+		graphics.fill(left, top + 2, left + 1, top + 4, color);
+		graphics.fill(left + 3, top + 2, left + 4, top + 4, color);
+		// стержень и зубцы
+		graphics.fill(left + 4, top + 2, left + 12, top + 3, color);
+		graphics.fill(left + 6, top + 3, left + 7, top + 6, color);
+		graphics.fill(left + 9, top + 3, left + 10, top + 5, color);
+	}
+
+	/** Папка — локальная музыка. */
+	static void folder(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
+		int left = centerX - 6;
+		int top = centerY - 3;
+		graphics.fill(left, top, left + 5, top + 2, color);
+		graphics.fill(left, top + 2, left + 12, top + 7, color);
+	}
+
+	/** Пересекающиеся стрелки — перемешивание. */
+	static void shuffle(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
+		int left = centerX - 6;
+		int top = centerY - 4;
+		graphics.fill(left, top, left + 6, top + 1, color);
+		graphics.fill(left + 3, top + 1, left + 10, top + 2, color);
+		graphics.fill(left + 3, top + 7, left + 10, top + 8, color);
+		graphics.fill(left, top + 8, left + 6, top + 9, color);
+		play(graphics, left + 10, top + 1, 4, color);
+		play(graphics, left + 10, top + 8, 4, color);
+	}
+
+	/** Петля — повтор треков. */
+	static void repeat(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
+		int left = centerX - 6;
+		int top = centerY - 4;
+		graphics.fill(left, top, left + 10, top + 1, color);
+		graphics.fill(left + 9, top, left + 10, top + 6, color);
+		graphics.fill(left + 2, top + 6, left + 10, top + 7, color);
+		graphics.fill(left, top + 2, left + 1, top + 7, color);
+		playLeft(graphics, left + 2, top + 6, 4, color);
+	}
+
+	/** Точка «один трек» внутри значка повтора. */
+	static void dot(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
+		graphics.fill(centerX - 1, centerY - 1, centerX + 1, centerY + 1, color);
+	}
 }

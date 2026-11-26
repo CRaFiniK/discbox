@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -29,7 +30,11 @@ final class IconButton extends Button {
 		LIST,
 		CLOSE,
 		PALETTE,
-		PARTY
+		PARTY,
+		KEY,
+		FOLDER,
+		SHUFFLE,
+		REPEAT
 	}
 
 	/** Как выглядит кнопка. */
@@ -56,6 +61,11 @@ final class IconButton extends Button {
 		this.glyph = glyph;
 		this.tone = tone;
 		this.showLabel = showLabel;
+		// у кнопок-иконок подписи на экране нет, поэтому название показываем
+		// подсказкой при наведении — иначе непонятно, что делает значок
+		if (!showLabel && !label.getString().isBlank()) {
+			setTooltip(Tooltip.create(label));
+		}
 	}
 
 	static IconButton of(int x, int y, int width, int height, Glyph glyph, Tone tone, OnPress onPress) {
@@ -78,17 +88,21 @@ final class IconButton extends Button {
 		int y = getY();
 		int width = getWidth();
 		int height = getHeight();
-		boolean hovered = isHovered();
-		boolean ready = PlayerController.get().current() != null;
+		boolean enabled = active;
+		boolean hovered = enabled && isHovered();
+		boolean ready = enabled && PlayerController.get().current() != null;
 
-		int background = switch (tone) {
+		int background = !enabled ? Theme.BTN : switch (tone) {
 			case PRIMARY -> ready ? (hovered ? Theme.ACCENT_HI : Theme.ACCENT) : 0xFF4A3D0A;
 			case SECONDARY -> hovered ? Theme.BTN_HOVER : Theme.BTN;
 		};
-		int contentColor = switch (tone) {
+		int contentColor = !enabled ? Theme.TEXT_FAINT : switch (tone) {
 			case PRIMARY -> ready ? 0xFF1A1A1A : 0xFF8A7638;
 			case SECONDARY -> Theme.TEXT;
 		};
+		// акцентные значки гаснут вместе с кнопкой: иначе выключенный транспорт
+		// у гостя всё равно выглядит активным
+		int accent = enabled ? Theme.ACCENT : Theme.TEXT_FAINT;
 
 		// Непрозрачная заливка перекрывает ванильный спрайт кнопки, поверх неё —
 		// своя кнопка со скруглёнными углами. Цвет маски — фон, на котором кнопка
@@ -127,15 +141,26 @@ final class IconButton extends Button {
 				case SEARCH -> Icons.search(graphics, iconX, centerY, contentColor);
 				case LIST -> Icons.list(graphics, iconX, centerY, contentColor);
 				case CLOSE -> Icons.close(graphics, iconX, centerY, contentColor);
-				case EQUALIZER -> Icons.equalizer(graphics, iconX, centerY, Theme.ACCENT);
-				case HEART -> Icons.heart(graphics, iconX, centerY, Theme.ACCENT);
+								case EQUALIZER -> Icons.equalizer(graphics, iconX, centerY, accent);
+				case HEART -> Icons.heart(graphics, iconX, centerY, accent);
 				case CARD -> Icons.card(graphics, iconX, centerY,
-						DiscboxConfig.get().hudHidden ? Theme.TEXT_FAINT : Theme.ACCENT);
+						!enabled || DiscboxConfig.get().hudHidden ? Theme.TEXT_FAINT : Theme.ACCENT);
 				case PALETTE -> Icons.palette(graphics, iconX, centerY, contentColor);
 				case PARTY -> Icons.people(graphics, iconX, centerY,
-						Party.hosting() || Party.guest() ? Theme.ACCENT : contentColor);
+						enabled && (Party.hosting() || Party.guest()) ? Theme.ACCENT : contentColor);
+				case KEY -> Icons.key(graphics, iconX, centerY, contentColor);
+				case FOLDER -> Icons.folder(graphics, iconX, centerY, contentColor);
+				case SHUFFLE -> Icons.shuffle(graphics, iconX, centerY,
+						PlayerController.get().shuffle() ? Theme.ACCENT : contentColor);
+				case REPEAT -> {
+					boolean on = PlayerController.get().repeat() != PlayerController.Repeat.OFF;
+					Icons.repeat(graphics, iconX, centerY, enabled && on ? Theme.ACCENT : contentColor);
+					if (enabled && PlayerController.get().repeat() == PlayerController.Repeat.ONE) {
+						Icons.dot(graphics, iconX, centerY, Theme.ACCENT);
+					}
+				}
 				case NONE -> {
-			}
+				}
 			}
 		}
 

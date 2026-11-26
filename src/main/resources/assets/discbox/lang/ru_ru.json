@@ -19,9 +19,9 @@
 	"discbox.button.login": "Войти по токену",
 	"discbox.button.clear": "Очистить поле поиска",
 	"discbox.button.search": "Найти",
-	"discbox.button.wave": "Волна",
+	"discbox.button.wave": "Моя волна",
 	"discbox.button.library": "Библиотека и плейлисты",
-	"discbox.button.favorites": "Избранное",
+	"discbox.button.favorites": "Мне нравится",
 	"discbox.button.previous": "Предыдущий трек",
 	"discbox.button.play": "Пауза или продолжить",
 	"discbox.button.next": "Следующий трек",
@@ -30,11 +30,23 @@
 	"discbox.button.party": "Совместная прослушка",
 	"discbox.button.invite": "Пригласить",
 	"discbox.button.join": "Подключиться",
-	"discbox.button.stopHost": "Остановить",
+	"discbox.button.stopHost": "Остановить приглашение",
 	"discbox.button.leave": "Отключиться",
 	"discbox.button.scan": "Просканировать папку",
 	"discbox.button.reset": "Сбросить",
 	"discbox.button.done": "Готово",
+	"discbox.button.back": "Назад",
+	"discbox.button.copy": "Копировать",
+	"discbox.button.credentials": "Токен или папка музыки",
+	"discbox.button.shuffle": "Перемешать",
+	"discbox.button.repeat": "Повтор треков",
+
+	"discbox.error": "Ошибка: %s",
+	"discbox.shuffle.on": "Перемешивание включено",
+	"discbox.shuffle.off": "Перемешивание выключено",
+	"discbox.repeat.all": "Повтор всех треков",
+	"discbox.repeat.one": "Повтор одного трека",
+	"discbox.repeat.off": "Повтор выключен",
 
 	"discbox.now.nothing": "Ничего не играет",
 	"discbox.hint": "Пробел — пауза, ← → — переключение треков, колесо над полосой — громкость",
@@ -57,8 +69,8 @@
 	"discbox.wave.empty": "Волна пуста",
 	"discbox.wave.loaded": "Моя волна: %s треков",
 
-	"discbox.favorites.empty": "В избранном пусто — жми сердечко у трека",
-	"discbox.favorites.loaded": "Избранное: %s треков",
+	"discbox.favorites.empty": "В «Мне нравится» пусто — жми сердечко у трека",
+	"discbox.favorites.loaded": "«Мне нравится»: %s треков",
 	"discbox.like.added": "Добавлено в «Мне нравится»",
 	"discbox.like.removed": "Убрано из «Мне нравится»",
 
@@ -85,6 +97,10 @@
 	"discbox.party.badcode": "Хост не принял код",
 	"discbox.party.offline": "Хост не отвечает",
 	"discbox.party.enter": "Впиши IP:порт и код из окна приглашения",
+	"discbox.party.need.port": "Нужен адрес с портом, например 192.168.1.5:24123",
+	"discbox.party.controlled": "Транспортом управляет %s",
+	"discbox.party.copied": "Скопировано: %s",
+	"discbox.party.version": "У хоста другая версия мода: %s (у тебя %s)",
 
 	"discbox.library.title": "Библиотека",
 	"discbox.library.liked": "Мне нравится",
@@ -108,5 +124,6 @@
 	"discbox.theme.hudBg": "Карточка HUD",
 	"discbox.theme.preview": "Предпросмотр",
 	"discbox.theme.preview.track": "Название трека",
-	"discbox.theme.preview.artist": "Исполнитель"
+	"discbox.theme.preview.artist": "Исполнитель",
+	"discbox.theme.hex": "Цвет в HEX"
 }

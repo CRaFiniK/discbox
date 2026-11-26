@@ -1,9 +1,12 @@
 package dev.danik.discbox.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.danik.discbox.config.DiscboxConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
@@ -44,6 +47,8 @@ final class ThemeScreen extends Screen {
 	private int selected;
 	/** Какая составляющая тянется мышью: 0 — R, 1 — G, 2 — B, -1 — ничего. */
 	private int dragging = -1;
+	/** Поле HEX: цвет можно вписать точно, а не только подобрать ползунками. */
+	private EditBox hexField;
 
 	ThemeScreen() {
 		super(Component.translatable("discbox.theme.title"));
@@ -66,6 +71,17 @@ final class ThemeScreen extends Screen {
 		sliderTop = panelY + 92;
 
 		addRenderableOnly(this::paint);
+
+		hexField = new EditBox(font, sliderX + 42, panelY + 29, 76, 16,
+				Component.translatable("discbox.theme.hex"));
+		hexField.setMaxLength(7);
+		hexField.setValue(Theme.hex(Theme.get(Theme.names().get(selected))));
+		hexField.setResponder(text -> {
+			if (text != null && (text.startsWith("#") ? text.length() == 7 : text.length() == 6)) {
+				applyHex();
+			}
+		});
+		addRenderableWidget(hexField);
 
 		int buttonW = 80;
 		int buttonY = panelY + panelH - PAD - 18;
@@ -112,9 +128,8 @@ final class ThemeScreen extends Screen {
 		// крупный образец цвета и его HEX: видно, что именно настраивается
 		Theme.rounded(graphics, sliderX, panelY + 28, 34, 34, Theme.BORDER, 5);
 		Theme.rounded(graphics, sliderX + 1, panelY + 29, 32, 32, 0xFF000000 | rgb, 4);
-		graphics.text(font, Theme.hex(rgb), sliderX + 42, panelY + 34, Theme.TEXT);
 		graphics.text(font, Text.tr("discbox.theme." + name),
-				sliderX + 42, panelY + 46, Theme.TEXT_FAINT);
+				sliderX + 42, panelY + 51, Theme.TEXT_FAINT);
 
 		String[] labels = {"R", "G", "B"};
 		int[] colors = {0xFFD05A5A, 0xFF62C462, 0xFF5A8AD0};
@@ -157,6 +172,7 @@ final class ThemeScreen extends Screen {
 			int rowY = listY + i * ROW_H;
 			if (inside(event.x(), event.y(), listX, rowY, listW, ROW_H - 1)) {
 				selected = i;
+				syncHex();
 				return true;
 			}
 		}
@@ -214,10 +230,39 @@ final class ThemeScreen extends Screen {
 			default -> b = value;
 		}
 		Theme.set(name, (r << 16) | (g << 8) | b);
+		syncHex();
+	}
+
+	/** Применяет значение из поля HEX; мусор в поле оставляет цвет как был. */
+	private void applyHex() {
+		if (hexField == null) {
+			return;
+		}
+		String name = Theme.names().get(selected);
+		Theme.set(name, Theme.parseHex(hexField.getValue(), Theme.get(name)));
+	}
+
+	/** Показывает текущий цвет выбранного элемента в поле HEX. */
+	private void syncHex() {
+		if (hexField != null) {
+			hexField.setValue(Theme.hex(Theme.get(Theme.names().get(selected))));
+		}
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event) {
+		if (hexField != null && hexField.isFocused() && event.key() == InputConstants.KEY_RETURN) {
+			applyHex();
+			save();
+			syncHex();
+			return true;
+		}
+		return super.keyPressed(event);
 	}
 
 	private void reset() {
 		Theme.reset();
+		syncHex();
 		save();
 	}
 

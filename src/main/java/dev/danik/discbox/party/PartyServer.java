@@ -91,6 +91,8 @@ final class PartyServer {
 			MusicTrack track = player.current();
 			Map<String, Object> body = new LinkedHashMap<>();
 			body.put("host", hostName);
+			// версия мода: гость сразу увидит, что сборки разные
+			body.put("version", Party.modVersion());
 			body.put("playing", player.state() == PlayerController.State.PLAYING);
 			body.put("position", player.positionSeconds());
 			body.put("track", track == null ? null : trackBody(track));

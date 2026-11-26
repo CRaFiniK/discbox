@@ -1,5 +1,7 @@
 package dev.danik.discbox.util;
 
+import net.minecraft.client.resources.language.I18n;
+
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 
@@ -8,9 +10,9 @@ public final class Errors {
 	private Errors() {
 	}
 
-	/** «Ошибка: …» для статусной строки. */
+	/** «Ошибка: …» для статусной строки — с переводом префикса. */
 	public static String message(Throwable error) {
-		return "Ошибка: " + text(error);
+		return I18n.get("discbox.error", text(error));
 	}
 
 	/** Текст причины без префикса. */

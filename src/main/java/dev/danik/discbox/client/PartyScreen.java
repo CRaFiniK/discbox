@@ -33,6 +33,8 @@ public final class PartyScreen extends Screen {
 
 	private EditBox addressField;
 	private EditBox codeField;
+	/** «Скопировано» живёт до пересборки экрана, а не в статическом Party. */
+	private String note = "";
 
 	public PartyScreen() {
 		super(Component.translatable("discbox.party.title"));
@@ -57,12 +59,15 @@ public final class PartyScreen extends Screen {
 				button -> onClose()));
 
 		if (Party.hosting()) {
-			addRenderableWidget(IconButton.of(contentX, bottom - 62, 108, ROW_H,
+			addRenderableWidget(IconButton.of(contentX, bottom - 62, 140, ROW_H,
 					IconButton.Glyph.NONE, Component.translatable("discbox.button.stopHost"),
 					IconButton.Tone.SECONDARY, button -> {
 						Party.stop();
 						refresh();
 					}));
+			addRenderableWidget(IconButton.of(contentX + 146, bottom - 62, 120, ROW_H,
+					IconButton.Glyph.NONE, Component.translatable("discbox.button.copy"),
+					IconButton.Tone.SECONDARY, button -> copyInvite()));
 			return;
 		}
 		if (Party.guest()) {
@@ -114,6 +119,13 @@ public final class PartyScreen extends Screen {
 		init();
 	}
 
+	/** Адрес и код одной строкой в буфер обмена — их и пересылают другу. */
+	private void copyInvite() {
+		String invite = Party.address() + "  " + Party.code();
+		Minecraft.getInstance().keyboardHandler.setClipboard(invite);
+		note = Text.tr("discbox.party.copied", invite);
+	}
+
 	private void join() {
 		String address = addressField == null ? "" : addressField.getValue().trim();
 		String code = codeField == null ? "" : codeField.getValue().trim();
@@ -140,6 +152,10 @@ public final class PartyScreen extends Screen {
 		graphics.text(font, Text.tr("discbox.party.title"), contentX, panelY + 9, Theme.ACCENT, true);
 		graphics.text(font, Text.fit(font, Text.tr("discbox.party.hint"), contentW),
 				contentX, panelY + 23, Theme.TEXT_FAINT);
+		String compat = Party.compatWarning();
+		if (!compat.isEmpty()) {
+			graphics.text(font, Text.fit(font, compat, contentW), contentX, panelY + 34, Theme.ACCENT);
+		}
 
 		if (Party.hosting()) {
 			graphics.text(font, Text.tr("discbox.party.hosting"), contentX, panelY + 44, Theme.TEXT, true);
@@ -158,7 +174,7 @@ public final class PartyScreen extends Screen {
 			graphics.text(font, Text.tr("discbox.party.join.title"), contentX, panelY + 68, Theme.TEXT_DIM);
 		}
 
-		String status = Party.status();
+		String status = note.isEmpty() ? Party.status() : note;
 		if (!status.isEmpty()) {
 			graphics.text(font, Text.fit(font, status, contentW - 80), contentX, panelY + panelH - 32,
 					Theme.TEXT_FAINT);

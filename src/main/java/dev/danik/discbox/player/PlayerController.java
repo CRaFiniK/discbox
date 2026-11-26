@@ -13,6 +13,8 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Random;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -38,7 +40,18 @@ public final class PlayerController {
 		PAUSED
 	}
 
+	/** Что делать, когда треки в обычной очереди закончились. */
+	public enum Repeat {
+		/** Остановиться на последнем. */
+		OFF,
+		/** Играть очередь по кругу (как было всегда). */
+		ALL,
+		/** Повторять текущий трек. */
+		ONE
+	}
+
 	private static final PlayerController INSTANCE = new PlayerController();
+	private static final Random RANDOM = new Random();
 
 	public static PlayerController get() {
 		return INSTANCE;
@@ -67,6 +80,9 @@ public final class PlayerController {
 	private volatile int request;
 	/** Волна: очередь пополняется сама. */
 	private boolean endless;
+	/** Перемешивание и повтор обычной очереди. */
+	private volatile boolean shuffle;
+	private volatile Repeat repeat = Repeat.ALL;
 	private boolean appending;
 	private float lastAudible = 0.7f;
 	/** Скачанный заранее следующий трек и тот, что качается прямо сейчас. */
@@ -107,6 +123,54 @@ public final class PlayerController {
 
 	public synchronized boolean endless() {
 		return endless;
+	}
+
+	public boolean shuffle() {
+		return shuffle;
+	}
+
+	public Repeat repeat() {
+		return repeat;
+	}
+
+	/** Разбор значения из конфига; неизвестное значение — повтор всех. */
+	public static Repeat parseRepeat(String value) {
+		if (value == null) {
+			return Repeat.ALL;
+		}
+		try {
+			return Repeat.valueOf(value.trim().toUpperCase(Locale.ROOT));
+		} catch (IllegalArgumentException error) {
+			return Repeat.ALL;
+		}
+	}
+
+	public void setShuffle(boolean value) {
+		if (shuffle == value) {
+			return;
+		}
+		shuffle = value;
+		saveState();
+	}
+
+	public void toggleShuffle() {
+		shuffle = !shuffle;
+		saveState();
+	}
+
+	public void setRepeat(Repeat value) {
+		Repeat next = value == null ? Repeat.ALL : value;
+		if (repeat == next) {
+			return;
+		}
+		repeat = next;
+		saveState();
+	}
+
+	/** Повтор переключается по кругу: все → один → выключен. */
+	public void cycleRepeat() {
+		repeat = repeat == Repeat.ALL ? Repeat.ONE : repeat == Repeat.ONE ? Repeat.OFF : Repeat.ALL;
+		saveState();
 	}
 
 	public double durationSeconds() {
@@ -201,6 +265,9 @@ public final class PlayerController {
 			return;
 		}
 		double from = Math.max(0, startSeconds);
+		// байты хоста кладём в кэш под собственным ключом: после переподключения
+		// трек не нужно тянуть заново, а кэш обычных сервисов не засоряется
+		AudioCache.get().put("party-" + track.providerId() + "-" + track.id(), bytes);
 		synchronized (this) {
 			queue.clear();
 			queue.add(track);
@@ -322,11 +389,59 @@ public final class PlayerController {
 			prefetching = null;
 			failures = 0;
 		}
+		saveState();
 		playCurrent();
 	}
 
 	public void playNow(MusicTrack track) {
 		playQueue(List.of(track), 0);
+	}
+
+	/**
+	 * Возвращает очередь из конфига: трек виден и готов играть, но сам не
+	 * запускается — звук должен начинаться только по действию игрока.
+	 */
+	public void restore(List<MusicTrack> tracks, int at, boolean wave, double position) {
+		if (guest || tracks == null || tracks.isEmpty()) {
+			return;
+		}
+		synchronized (this) {
+			queue.clear();
+			queue.addAll(tracks);
+			index = Math.max(0, Math.min(at, queue.size() - 1));
+			current = queue.get(index);
+			endless = wave;
+			currentAudio = null;
+			pausedAt = Math.max(0, position);
+		}
+		state = State.IDLE;
+	}
+
+	/** Сохраняет очередь и режимы в конфиг, чтобы они пережили перезапуск. */
+	public void saveState() {
+		if (guest) {
+			return;
+		}
+		DiscboxConfig config = DiscboxConfig.get();
+		List<DiscboxConfig.SavedTrack> saved = new ArrayList<>();
+		int at;
+		boolean wave;
+		double position;
+		synchronized (this) {
+			for (MusicTrack track : queue) {
+				saved.add(DiscboxConfig.SavedTrack.of(track));
+			}
+			at = index;
+			wave = endless;
+			position = pausedAt;
+		}
+		config.shuffle = shuffle;
+		config.repeat = repeat.name().toLowerCase(Locale.ROOT);
+		config.queue = saved;
+		config.queueIndex = at;
+		config.queueWave = wave;
+		config.queuePosition = position;
+		config.save();
 	}
 
 	private void playCurrent() {
@@ -531,7 +646,7 @@ public final class PlayerController {
 		if (endless()) {
 			sendFeedback("skip", current(), positionSeconds());
 		}
-		advance();
+		advance(false);
 	}
 
 	/** Трек доиграл сам: без отзыва о пропуске, только переход дальше. */
@@ -539,7 +654,7 @@ public final class PlayerController {
 		if (endless()) {
 			sendFeedback("trackFinished", track, Math.max(0, track.durationMs()) / 1000.0);
 		}
-		advance();
+		advance(true);
 	}
 
 	/** Отправка отзыва сервису; ошибки сети не должны влиять на воспроизведение. */
@@ -557,16 +672,40 @@ public final class PlayerController {
 		});
 	}
 
-	private void advance() {
+	/**
+	 * Переход к следующему треку.
+	 *
+	 * @param automatic трек доиграл сам; повтор одного трека срабатывает только
+	 *                  здесь, иначе кнопка «следующий» не работала бы
+	 */
+	private void advance(boolean automatic) {
+		boolean restart;
 		boolean grow;
+		boolean stop;
 		synchronized (this) {
 			if (queue.isEmpty()) {
 				return;
 			}
-			grow = endless && index + 1 >= queue.size();
-			if (!grow) {
-				index = Math.floorMod(index + 1, queue.size());
+			restart = automatic && repeat == Repeat.ONE;
+			grow = !restart && endless && index + 1 >= queue.size();
+			stop = !restart && !grow && repeat == Repeat.OFF && index + 1 >= queue.size();
+			if (!restart && !grow && !stop) {
+				index = shuffle && queue.size() > 1
+						? randomOtherIndex()
+						: Math.floorMod(index + 1, queue.size());
 			}
+		}
+		if (restart) {
+			replayCurrent();
+			return;
+		}
+		if (stop) {
+			audio.stop();
+			pausedAt = 0;
+			state = State.IDLE;
+			status = "";
+			saveState();
+			return;
 		}
 		if (!grow) {
 			playCurrent();
@@ -582,6 +721,30 @@ public final class PlayerController {
 		});
 	}
 
+	/** Повтор одного трека: перезапускаем те же байты без загрузки. */
+	private void replayCurrent() {
+		byte[] bytes = currentAudio;
+		if (bytes == null) {
+			playCurrent();
+			return;
+		}
+		pausedAt = 0;
+		state = State.PLAYING;
+		audio.play(bytes, 0, () -> finishTrack(current()), this::onAudioFailure);
+	}
+
+	/** Случайный индекс, отличный от текущего (вызывать под synchronized). */
+	private int randomOtherIndex() {
+		if (queue.size() <= 1) {
+			return 0;
+		}
+		int next = index;
+		while (next == index) {
+			next = RANDOM.nextInt(queue.size());
+		}
+		return next;
+	}
+
 	public void previous() {
 		if (guest) {
 			return;
@@ -590,7 +753,9 @@ public final class PlayerController {
 			if (queue.isEmpty()) {
 				return;
 			}
-			index = Math.floorMod(index - 1, queue.size());
+			index = shuffle && queue.size() > 1
+					? randomOtherIndex()
+					: Math.floorMod(index - 1, queue.size());
 		}
 		playCurrent();
 	}
@@ -604,6 +769,7 @@ public final class PlayerController {
 				pausedAt = audio.positionSeconds();
 				audio.stop();
 				state = State.PAUSED;
+				saveState();
 			}
 			case PAUSED -> resume();
 			case IDLE, LOADING -> {
@@ -646,6 +812,7 @@ public final class PlayerController {
 		audio.stop();
 		state = State.IDLE;
 		pausedAt = 0;
+		saveState();
 	}
 
 	// ---------------------------------------------------------------- волна

@@ -80,6 +80,13 @@ final class PartyClient {
 				if (!host.isEmpty()) {
 					Party.setHostName(host);
 				}
+				// одинаковые ли сборки: от версии зависит формат /sync и /audio
+				String version = text(sync, "version");
+				if (!version.isEmpty() && !version.equals(Party.modVersion())) {
+					Party.setCompatWarning(version);
+				} else {
+					Party.clearCompatWarning();
+				}
 
 				JsonObject trackJson = sync.has("track") && sync.get("track").isJsonObject()
 						? sync.getAsJsonObject("track")

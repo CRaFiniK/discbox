@@ -1,6 +1,7 @@
 package dev.danik.discbox.party;
 
 import dev.danik.discbox.player.PlayerController;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
 import org.slf4j.Logger;
@@ -34,14 +35,15 @@ public final class Party {
 	/** Случайный высокий порт: не пересекается с типовыми сервисами. */
 	private static final int PORT_MIN = 20_000;
 	private static final int PORT_RANGE = 20_000;
-	/** Порт, если гость вписал адрес без него. */
-	private static final int DEFAULT_PORT = 8787;
+	/** Имя мода для версии в рукопожатии. */
+	private static final String MOD_ID = "discbox";
 
 	private static volatile Role role = Role.NONE;
 	private static volatile String hostName = "";
 	private static volatile String address = "";
 	private static volatile String code = "";
 	private static volatile String status = "";
+	private static volatile String compat = "";
 	private static PartyServer server;
 	private static PartyClient client;
 
@@ -78,6 +80,30 @@ public final class Party {
 	/** Готовая строка для экрана; уже переведена. */
 	public static String status() {
 		return status;
+	}
+
+	/** Предупреждение о разных версиях мода у хоста и гостя (пусто — всё совпало). */
+	public static String compatWarning() {
+		return compat;
+	}
+
+	static void setCompatWarning(String hostVersion) {
+		compat = I18n.get("discbox.party.version", hostVersion, modVersion());
+	}
+
+	static void clearCompatWarning() {
+		compat = "";
+	}
+
+	/** Версия мода для рукопожатия: гость видит, что у хоста другая сборка. */
+	static String modVersion() {
+		try {
+			return FabricLoader.getInstance().getModContainer(MOD_ID)
+					.map(container -> container.getMetadata().getVersion().getFriendlyString())
+					.orElse("");
+		} catch (Throwable error) {
+			return "";
+		}
 	}
 
 	public static int listeners() {
@@ -137,19 +163,23 @@ public final class Party {
 			return;
 		}
 
-		String host = typed;
-		int port = DEFAULT_PORT;
+		// порт обязателен: хост открывает случайный высокий порт и 8787 никогда
+		// не занимает, поэтому догадка про порт только вводила бы в заблуждение
 		int colon = typed.lastIndexOf(':');
-		if (colon > 0 && colon < typed.length() - 1) {
-			try {
-				port = Integer.parseInt(typed.substring(colon + 1).trim());
-				host = typed.substring(0, colon).trim();
-			} catch (NumberFormatException ignored) {
-				// оставляем адрес как есть: порт по умолчанию
-			}
+		if (colon <= 0 || colon >= typed.length() - 1) {
+			status = I18n.get("discbox.party.need.port");
+			return;
+		}
+		String host = typed.substring(0, colon).trim();
+		int port;
+		try {
+			port = Integer.parseInt(typed.substring(colon + 1).trim());
+		} catch (NumberFormatException error) {
+			status = I18n.get("discbox.party.need.port");
+			return;
 		}
 		if (host.isEmpty() || port <= 0 || port > 65535) {
-			status = I18n.get("discbox.party.enter");
+			status = I18n.get("discbox.party.need.port");
 			return;
 		}
 
@@ -176,6 +206,7 @@ public final class Party {
 		}
 		role = Role.NONE;
 		hostName = "";
+		compat = "";
 		status = I18n.get(key);
 		LOGGER.info("discbox: совместная прослушка прервана ({})", key);
 	}
@@ -200,6 +231,7 @@ public final class Party {
 		address = "";
 		code = "";
 		status = "";
+		compat = "";
 	}
 
 	// ---------------------------------------------------------------- мелочи

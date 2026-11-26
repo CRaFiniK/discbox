@@ -2,6 +2,7 @@ package dev.danik.discbox.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import dev.danik.discbox.provider.MusicTrack;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
@@ -44,6 +45,41 @@ public final class DiscboxConfig {
 	/** Последний адрес и код совместной прослушки — чтобы не вписывать заново. */
 	public String partyAddress = "";
 	public String partyCode = "";
+	/** Перемешивание и повтор: очередь возвращается при следующем запуске. */
+	public boolean shuffle = false;
+	/** "all" — по кругу (как раньше), "one" — текущий трек, "off" — без повтора. */
+	public String repeat = "all";
+	public List<SavedTrack> queue = new ArrayList<>();
+	public int queueIndex = -1;
+	public boolean queueWave = false;
+	public double queuePosition = 0;
+
+	/** Трек в конфиге: записываем поля явно, чтобы файл читался после обновлений. */
+	public static final class SavedTrack {
+		public String providerId = "";
+		public String id = "";
+		public String albumId = "";
+		public String title = "";
+		public String artists = "";
+		public long durationMs;
+		public String artworkUrl = "";
+
+		public static SavedTrack of(MusicTrack track) {
+			SavedTrack saved = new SavedTrack();
+			saved.providerId = track.providerId();
+			saved.id = track.id();
+			saved.albumId = track.albumId() == null ? "" : track.albumId();
+			saved.title = track.title();
+			saved.artists = track.artists();
+			saved.durationMs = track.durationMs();
+			saved.artworkUrl = track.artworkUrl();
+			return saved;
+		}
+
+		public MusicTrack toTrack() {
+			return new MusicTrack(providerId, id, albumId, title, artists, durationMs, artworkUrl);
+		}
+	}
 
 	public static DiscboxConfig get() {
 		if (instance == null) {
@@ -103,6 +139,13 @@ public final class DiscboxConfig {
 				if (parsed.partyCode == null) {
 					parsed.partyCode = "";
 				}
+				if (parsed.repeat == null) {
+					parsed.repeat = "all";
+				}
+				if (parsed.queue == null) {
+					parsed.queue = new ArrayList<>();
+				}
+				parsed.queue.removeIf(track -> track == null || track.id == null);
 				return parsed;
 			}
 		} catch (Exception ignored) {

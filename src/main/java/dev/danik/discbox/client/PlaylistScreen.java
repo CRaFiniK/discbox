@@ -59,6 +59,12 @@ public final class PlaylistScreen extends Screen {
 
 		addRenderableOnly(this::paint);
 
+		// назад в плеер: Escape и кнопка ведут себя одинаково
+		int backW = 54;
+		addRenderableWidget(IconButton.of(panelX + panelW - PAD - backW, panelY + 7, backW, 16,
+				IconButton.Glyph.NONE, Component.translatable("discbox.button.back"),
+				IconButton.Tone.SECONDARY, button -> onClose()));
+
 		status = Text.tr("discbox.library.loading", "");
 		provider.playlists().whenComplete((loaded, error) -> {
 			if (error != null) {
@@ -141,6 +147,11 @@ public final class PlaylistScreen extends Screen {
 			return true;
 		}
 		return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
+	}
+
+	@Override
+	public void onClose() {
+		Minecraft.getInstance().setScreenAndShow(new DiscboxScreen());
 	}
 
 	private void choose(Playlist entry) {
