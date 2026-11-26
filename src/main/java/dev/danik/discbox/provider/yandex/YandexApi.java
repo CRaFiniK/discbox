@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 import java.util.concurrent.CompletionException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -43,6 +44,8 @@ public final class YandexApi {
 	private static final String USER_AGENT = "Mozilla/5.0 (compatible; YandexMusicMod)";
 	/** Ключ подписи из веб-плеера; меняется вместе с фронтендом сервиса. */
 	private static final String SIGN_SECRET = "7tvSmFbyf5hJnIHhCimDDD";
+	/** Сколько id истории влезает в queue волны (проверено до 80; 100 — с запасом). */
+	private static final int MAX_QUEUE_IDS = 100;
 
 	private final HttpClient http = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(15))
@@ -100,17 +103,26 @@ public final class YandexApi {
 	}
 
 	public CompletableFuture<List<MusicTrack>> personalWave() {
-		return personalWave("");
+		return personalWave(List.of());
 	}
 
 	/**
-	 * Следующая порция волны. Сервис продолжает подборку с трека, переданного
-	 * в {@code queue}, поэтому волна не обрывается на первых пяти песнях.
+	 * Следующая порция волны. В {@code queue} сервис ждёт список уже известных
+	 * треков через запятую и не повторяет их. Один id вместо списка сервис
+	 * принимает как обычный старт: проверено на живом API — порция на 2–3 трека
+	 * из 5 совпадала с предыдущей, из-за чего волна топталась на месте.
 	 */
-	public CompletableFuture<List<MusicTrack>> personalWave(String afterTrackId) {
-		String queue = afterTrackId == null || afterTrackId.isBlank()
-				? ""
-				: "&queue=" + URLEncoder.encode(afterTrackId, StandardCharsets.UTF_8);
+	public CompletableFuture<List<MusicTrack>> personalWave(List<String> history) {
+		String queue = "";
+		if (history != null && !history.isEmpty()) {
+			String joined = history.stream()
+					.filter(id -> id != null && !id.isBlank())
+					.limit(MAX_QUEUE_IDS)
+					.collect(Collectors.joining(","));
+			if (!joined.isEmpty()) {
+				queue = "&queue=" + URLEncoder.encode(joined, StandardCharsets.UTF_8);
+			}
+		}
 		return getJson("/rotor/station/user:onyourwave/tracks?settings2=true" + queue).thenApply(root -> {
 			List<MusicTrack> tracks = new ArrayList<>();
 			JsonObject result = child(root, "result");

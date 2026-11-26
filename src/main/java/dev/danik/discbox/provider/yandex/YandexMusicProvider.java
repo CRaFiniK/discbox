@@ -5,6 +5,7 @@ import dev.danik.discbox.provider.MusicProvider;
 import dev.danik.discbox.provider.MusicTrack;
 import dev.danik.discbox.provider.Playlist;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -76,11 +77,16 @@ public final class YandexMusicProvider implements MusicProvider {
 
 	@Override
 	public CompletableFuture<List<MusicTrack>> moreWave(List<MusicTrack> played) {
-		String last = "";
-		if (played != null && !played.isEmpty()) {
-			last = played.get(played.size() - 1).id();
+		// сервису передаём всю историю: треки из неё он не повторяет
+		List<String> history = new ArrayList<>();
+		if (played != null) {
+			for (MusicTrack track : played) {
+				if (track != null && ID.equals(track.providerId())) {
+					history.add(track.id());
+				}
+			}
 		}
-		return api.personalWave(last);
+		return api.personalWave(history);
 	}
 
 	@Override
