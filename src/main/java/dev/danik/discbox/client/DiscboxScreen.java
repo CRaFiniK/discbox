@@ -188,7 +188,8 @@ public final class DiscboxScreen extends Screen {
 				Component.translatable("discbox.button.theme"), button -> openTheme()));
 		addRenderableWidget(IconButton.icon(keyButtonX, providerButtonY, 18, 16,
 				IconButton.Glyph.KEY, IconButton.Tone.SECONDARY,
-				Component.translatable("discbox.button.credentials"), button -> toggleTokenRow()));
+				Component.translatable(providerKey("discbox.button.credentials", MusicProvider::credentialKey)),
+				button -> toggleTokenRow()));
 		addRenderableWidget(IconButton.of(providerButtonX, providerButtonY, providerButtonW, 16,
 				IconButton.Glyph.NONE, Component.literal(providerName), IconButton.Tone.SECONDARY,
 				button -> providerMenuOpen = !providerMenuOpen));
@@ -202,7 +203,7 @@ public final class DiscboxScreen extends Screen {
 		tokenField = null;
 		if (showToken) {
 			tokenField = new EditBox(font, contentX, rowY, loginX - 4 - contentX, rowHeight,
-					Component.translatable("discbox.field.token"));
+					Component.translatable(providerKey("discbox.field.token", MusicProvider::credentialFieldKey)));
 			tokenField.setMaxLength(4096);
 			tokenField.setHint(Component.translatable(localFiles
 					? "discbox.field.folder.hint"
@@ -223,7 +224,7 @@ public final class DiscboxScreen extends Screen {
 		favX = contentX + contentW - 26;
 		libX = favX - 4 - 26;
 		boolean compact = contentW < 300;
-		String waveLabel = Text.tr("discbox.button.wave");
+		String waveLabel = providerKey("discbox.button.wave", MusicProvider::waveKey);
 		waveW = compact ? 26 : Math.min(96, font.width(waveLabel) + 26);
 		waveX = libX - 4 - waveW;
 		searchX = waveX - 4 - 26;
@@ -254,7 +255,8 @@ public final class DiscboxScreen extends Screen {
 				IconButton.Tone.SECONDARY, button -> loadWave()));
 		addRenderableWidget(IconButton.icon(libX, searchFieldY, 26, rowHeight,
 				IconButton.Glyph.LIST, IconButton.Tone.SECONDARY,
-				Component.translatable("discbox.button.library"), button -> openLibrary()));
+				Component.translatable(providerKey("discbox.button.library", MusicProvider::libraryKey)),
+				button -> openLibrary()));
 		addRenderableWidget(IconButton.icon(favX, searchFieldY, 26, rowHeight,
 				IconButton.Glyph.HEART, IconButton.Tone.SECONDARY,
 				Component.translatable("discbox.button.favorites"), button -> showFavorites()));
@@ -345,7 +347,7 @@ public final class DiscboxScreen extends Screen {
 		graphics.text(font, "discbox", x + PAD, y + 9, Theme.ACCENT, true);
 
 		trackList.draw(graphics, font, currentTracks(), player.current(), mouseX, mouseY,
-				Text.tr("discbox.list.empty"));
+				providerKey("discbox.list.empty", MusicProvider::emptyKey));
 		drawNowPlaying(graphics, player);
 		drawVolume(graphics, mouseX, mouseY, player);
 
@@ -621,7 +623,7 @@ public final class DiscboxScreen extends Screen {
 			return;
 		}
 		if (!provider.isAuthorized()) {
-			status = Text.tr("discbox.need.login");
+			status = Text.tr(provider.setupKey());
 			return;
 		}
 		// повторный поиск того же запроса листает следующую страницу
@@ -692,23 +694,23 @@ public final class DiscboxScreen extends Screen {
 			return;
 		}
 		if (!provider.isAuthorized()) {
-			status = Text.tr("discbox.need.login");
+			status = Text.tr(provider.setupKey());
 			return;
 		}
-		status = Text.tr("discbox.wave.loading");
+		status = Text.tr(provider.waveLoadingKey());
 		provider.personalWave().whenComplete((tracks, error) -> {
 			if (error != null) {
 				status = Errors.message(error);
 				return;
 			}
 			if (tracks.isEmpty()) {
-				status = Text.tr("discbox.wave.empty");
+				status = Text.tr(provider.waveEmptyKey());
 				return;
 			}
 			results = tracks;
 			waveMode = true;
 			trackList.scrollTo(0, 0);
-			status = Text.tr("discbox.wave.loaded", tracks.size());
+			status = Text.tr(provider.waveLoadedKey(), tracks.size());
 			PlayerController.get().playQueue(tracks, 0, true);
 		});
 	}
@@ -729,7 +731,7 @@ public final class DiscboxScreen extends Screen {
 
 	private void openLibrary() {
 		if (provider == null || !provider.isAuthorized()) {
-			status = Text.tr("discbox.need.login");
+			status = Text.tr(provider == null ? "discbox.need.login" : provider.setupKey());
 			return;
 		}
 		Minecraft.getInstance().setScreenAndShow(new PlaylistScreen(provider));
@@ -782,14 +784,19 @@ public final class DiscboxScreen extends Screen {
 		results = List.of();
 		trackList.scrollTo(0, 0);
 		// у локальной музыки вместо входа — папка: сразу говорим, какая именно
-		if ("local".equals(candidate.id())) {
-			status = candidate.isAuthorized()
+		if (candidate.isAuthorized()) {
+			status = "local".equals(candidate.id())
 					? Text.tr("discbox.local.ready", candidate.credential())
-					: Text.tr("discbox.need.folder");
+					: "";
 		} else {
-			status = candidate.isAuthorized() ? "" : Text.tr("discbox.need.login");
+			status = Text.tr(candidate.setupKey());
 		}
 		rebuildWidgets();
+	}
+
+	/** Подпись у активного сервиса; пока сервиса нет — ключ по умолчанию. */
+	private String providerKey(String fallback, java.util.function.Function<MusicProvider, String> key) {
+		return Text.tr(provider == null ? fallback : key.apply(provider));
 	}
 
 	private void openTheme() {

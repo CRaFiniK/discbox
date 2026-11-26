@@ -26,6 +26,62 @@ public interface MusicProvider {
 		return "discbox.provider." + id();
 	}
 
+	// ---------------------------------------------------------------- подписи
+
+	/**
+	 * Ключи подписей, которые зависят от сервиса. Значения по умолчанию —
+	 * формулировки сетевого сервиса с обученной волной (Яндекс Музыка);
+	 * VK и локальные файлы переопределяют то, что у них работает иначе.
+	 */
+	default String waveKey() {
+		return "discbox.button.wave";
+	}
+
+	/** Подборка загружается. */
+	default String waveLoadingKey() {
+		return "discbox.wave.loading";
+	}
+
+	/** Подборка пришла пустой. */
+	default String waveEmptyKey() {
+		return "discbox.wave.empty";
+	}
+
+	/** Подборка загружена; принимает число треков. */
+	default String waveLoadedKey() {
+		return "discbox.wave.loaded";
+	}
+
+	/** Кнопка библиотеки. */
+	default String libraryKey() {
+		return "discbox.button.library";
+	}
+
+	/** Первая строка библиотеки — то, что сервис считает лайкнутым. */
+	default String likedKey() {
+		return "discbox.library.liked";
+	}
+
+	/** Кнопка строки доступа в шапке. */
+	default String credentialKey() {
+		return "discbox.button.credentials";
+	}
+
+	/** Подпись поля строки доступа. */
+	default String credentialFieldKey() {
+		return "discbox.field.token";
+	}
+
+	/** Сервис ещё не настроен. */
+	default String setupKey() {
+		return "discbox.need.login";
+	}
+
+	/** Заглушка пустого списка треков. */
+	default String emptyKey() {
+		return "discbox.list.empty";
+	}
+
 	/** Есть ли уже сохранённые учётные данные (токен или папка с музыкой). */
 	boolean isAuthorized();
 
@@ -98,7 +154,10 @@ public interface MusicProvider {
 		return CompletableFuture.completedFuture(List.of());
 	}
 
-	/** Треки из сервисного «Мне нравится». */
+	/**
+	 * Треки первой строки библиотеки: сервисные лайки, а у локальных файлов —
+	 * избранное мода, которое хранится на диске.
+	 */
 	default CompletableFuture<List<MusicTrack>> likedTracks() {
 		return CompletableFuture.completedFuture(List.of());
 	}

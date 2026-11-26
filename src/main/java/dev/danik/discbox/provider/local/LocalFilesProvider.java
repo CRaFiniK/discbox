@@ -1,6 +1,7 @@
 package dev.danik.discbox.provider.local;
 
 import dev.danik.discbox.config.DiscboxConfig;
+import dev.danik.discbox.config.Favorites;
 import dev.danik.discbox.provider.MusicProvider;
 import dev.danik.discbox.provider.MusicTrack;
 import dev.danik.discbox.provider.Playlist;
@@ -74,6 +75,60 @@ public final class LocalFilesProvider implements MusicProvider {
 	@Override
 	public String displayName() {
 		return "Локальные файлы";
+	}
+
+	// ---------------------------------------------------------------- подписи
+
+	/** У папки нет рекомендаций: кнопка просто перемешивает файлы. */
+	@Override
+	public String waveKey() {
+		return "discbox.button.local.wave";
+	}
+
+	@Override
+	public String waveLoadingKey() {
+		return "discbox.wave.local.loading";
+	}
+
+	@Override
+	public String waveEmptyKey() {
+		return "discbox.wave.local.empty";
+	}
+
+	@Override
+	public String waveLoadedKey() {
+		return "discbox.wave.local.loaded";
+	}
+
+	/** В библиотеке вместо плейлистов сервиса — папки с файлами. */
+	@Override
+	public String libraryKey() {
+		return "discbox.button.local.library";
+	}
+
+	@Override
+	public String likedKey() {
+		return "discbox.library.local.liked";
+	}
+
+	@Override
+	public String credentialKey() {
+		return "discbox.button.local.credentials";
+	}
+
+	@Override
+	public String credentialFieldKey() {
+		return "discbox.field.local.folder";
+	}
+
+	@Override
+	public String setupKey() {
+		return "discbox.need.folder";
+	}
+
+	@Override
+	public String emptyKey() {
+		return "discbox.list.empty.local";
 	}
 
 	@Override
@@ -199,6 +254,12 @@ public final class LocalFilesProvider implements MusicProvider {
 			}
 			return List.copyOf(tracks);
 		}, io);
+	}
+
+	/** «Мне нравится» у файлов — избранное мода: сервиса, где ставить лайк, нет. */
+	@Override
+	public CompletableFuture<List<MusicTrack>> likedTracks() {
+		return CompletableFuture.completedFuture(Favorites.all());
 	}
 
 	// ---------------------------------------------------------------- папка и сканирование

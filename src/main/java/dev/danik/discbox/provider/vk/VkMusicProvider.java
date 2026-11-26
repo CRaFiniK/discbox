@@ -33,6 +33,35 @@ public final class VkMusicProvider implements MusicProvider {
 		return "VK Музыка";
 	}
 
+	// ---------------------------------------------------------------- подписи
+
+	/** VK отдаёт рекомендации без обучения на скипах — волной это называть нельзя. */
+	@Override
+	public String waveKey() {
+		return "discbox.button.vk.wave";
+	}
+
+	@Override
+	public String waveLoadingKey() {
+		return "discbox.wave.vk.loading";
+	}
+
+	@Override
+	public String waveEmptyKey() {
+		return "discbox.wave.vk.empty";
+	}
+
+	@Override
+	public String waveLoadedKey() {
+		return "discbox.wave.vk.loaded";
+	}
+
+	/** Первая строка библиотеки — вся музыка из VK, а не отдельный список лайков. */
+	@Override
+	public String likedKey() {
+		return "discbox.library.vk.liked";
+	}
+
 	@Override
 	public boolean isAuthorized() {
 		return api.hasToken();

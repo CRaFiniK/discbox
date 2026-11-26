@@ -106,7 +106,7 @@ public final class PlaylistScreen extends Screen {
 				graphics.fill(listX + 1, rowY, listX + listW - 1, rowY + ROW_H - 2, Theme.ROW_HOVER);
 			}
 
-			String title = LIKED.equals(entry.id()) ? Text.tr("discbox.library.liked") : entry.title();
+			String title = LIKED.equals(entry.id()) ? Text.tr(provider.likedKey()) : entry.title();
 			int textX = listX + 6;
 			if (LIKED.equals(entry.id())) {
 				Icons.heart(graphics, listX + 8, rowY + ROW_H / 2 - 1, Theme.ACCENT);
@@ -156,7 +156,7 @@ public final class PlaylistScreen extends Screen {
 
 	private void choose(Playlist entry) {
 		boolean liked = LIKED.equals(entry.id());
-		String title = liked ? Text.tr("discbox.library.liked") : entry.title();
+		String title = liked ? Text.tr(provider.likedKey()) : entry.title();
 		status = Text.tr("discbox.library.loading", title);
 		CompletableFuture<List<MusicTrack>> request = liked
 				? provider.likedTracks()
