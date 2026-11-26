@@ -10,6 +10,13 @@ import java.util.Map;
 /**
  * Палитра интерфейса и общие примитивы отрисовки.
  *
+ * <p>Стиль взят из ресурспака Mandala's GUI (dark mode): сине-серые кнопки с
+ * трёхпиксельной светлой полосой сверху, двухпиксельной тенью снизу и контуром,
+ * который на наведении становится белым; панели в светлой однопиксельной рамке
+ * с тёмной внутренней гранью; поля ввода — чёрные. Акцент — индиго из узора
+ * фона пака. Всё квадратное: у пака нет скруглений, и мод их тоже не рисует,
+ * иначе свои кнопки выбивались бы из интерфейса игры.</p>
+ *
  * <p>Цвета не константы, а поля: их меняет экран темы, поэтому весь мод
  * (экран, список, карточка HUD, библиотека) перекрашивается сразу. Значения
  * хранятся как RGB без альфы — прозрачность задаётся правилом поля, чтобы
@@ -33,42 +40,59 @@ final class Theme {
 			ACCENT_KEY, BG_KEY, HEADER_KEY, BORDER_KEY, BUTTON_KEY, BUTTON_HOVER_KEY, TRACK_KEY,
 			TEXT_KEY, TEXT_DIM_KEY, TEXT_FAINT_KEY, HUD_KEY
 	};
+	/** Значения из пака: индиго его отделки, почти чёрные контейнеры, кнопка и её тень. */
 	private static final int[] DEFAULTS = {
-			0xFFCC00, 0x141419, 0x1C1C25, 0x2E2E3B, 0x242430, 0x32323F, 0x2C2C38,
-			0xE9E9F1, 0x9B9BAE, 0x666677, 0x131319
+			0xACADD4, 0x0E1117, 0x191D26, 0x697178, 0x424751, 0x4B515E, 0x1B1F28,
+			0xE9ECF2, 0xA7AFBC, 0x6F7886, 0x0E1117
 	};
 
 	private static final Map<String, Integer> VALUES = new LinkedHashMap<>();
 
-	/** Акцент — жёлтый Яндекс Музыки (меняется в теме). */
-	static int ACCENT = 0xFFFFCC00;
-	static int ACCENT_HI = 0xFFFFDB4D;
+	/** Акцент — светлый индиго отделки контейнеров пака (меняется в теме). */
+	static int ACCENT = 0xFFACADD4;
+	static int ACCENT_HI = 0xFFC4C5E3;
 
 	/**
 	 * Фон панелей — непрозрачный: кнопки перекрывают ванильный спрайт заливкой
-	 * этого же цвета, и полупрозрачный фон просвечивал бы в местах скруглений.
+	 * этого же цвета, и полупрозрачный фон просвечивал бы по краям кнопок.
 	 */
-	static int BG = 0xFF141419;
-	static int BORDER = 0xFF2E2E3B;
-	/** Шапка панели: отдельный цвет для библиотеки плейлистов. */
-	static int HEADER = 0xFF1C1C25;
+	static int BG = 0xFF0E1117;
+	static int BORDER = 0xFF697178;
+	/** Шапка панели: цвет выпадающего списка сервисов. */
+	static int HEADER = 0xFF191D26;
 
-	static int BTN = 0xFF242430;
-	static int BTN_HOVER = 0xFF32323F;
-	static int TRACK = 0xFF2C2C38;
+	static int BTN = 0xFF424751;
+	static int BTN_HOVER = 0xFF4B515E;
+	static int TRACK = 0xFF1B1F28;
 
-	static int TEXT = 0xFFE9E9F1;
-	static int TEXT_DIM = 0xFF9B9BAE;
-	static int TEXT_FAINT = 0xFF666677;
+	static int TEXT = 0xFFE9ECF2;
+	static int TEXT_DIM = 0xFFA7AFBC;
+	static int TEXT_FAINT = 0xFF6F7886;
 
 	static int ROW_HOVER = 0x14FFFFFF;
 	/** Подсветка играющего трека выводится из акцента, поэтому следует теме. */
-	static int ROW_PLAYING = 0x24FFCC00;
+	static int ROW_PLAYING = 0x24ACADD4;
 
-	static int HUD_BG = 0xD9131319;
+	static int HUD_BG = 0xDD0E1117;
 
-	/** Радиус скругления по умолчанию: заметно круглые углы. */
-	static final int RADIUS = 6;
+	/** Светлая полоса сверху кнопки — та же, что на спрайте пака. */
+	static final int BAND = 0xFF697178;
+	/** Боковые грани кнопки: темнее тела, светлее тени. */
+	static final int SIDE = 0xFF333843;
+	/** Тень под кнопкой — из спрайта пака. */
+	static final int SHADOW = 0xFF252A36;
+	/** Внешний контур: на наведении, как в паке, становится белым. */
+	static final int OUTLINE = 0xFF05070C;
+	static final int OUTLINE_HOVER = 0xFFE9EDF3;
+	/** Контур выключенной кнопки: у пака остаётся только рамка. */
+	static final int EDGE_OFF = 0xFF39404C;
+	/** Линия-разделитель в шапке и между блоками — приглушённый индиго пака. */
+	static final int DIVIDER = 0xFF3F4459;
+	/** Текст на светлой акцентной заливке. */
+	static final int ON_ACCENT = 0xFF16191F;
+
+	/** Скруглений нет: пак нарисован пиксельными прямоугольниками. */
+	static final int RADIUS = 0;
 
 	static {
 		reset();
@@ -132,7 +156,7 @@ final class Theme {
 		TEXT = opaque(TEXT_KEY);
 		TEXT_DIM = opaque(TEXT_DIM_KEY);
 		TEXT_FAINT = opaque(TEXT_FAINT_KEY);
-		HUD_BG = 0xD9000000 | (get(HUD_KEY) & 0xFFFFFF);
+		HUD_BG = 0xDD000000 | (get(HUD_KEY) & 0xFFFFFF);
 		ROW_PLAYING = alpha(ACCENT, 0.14f);
 	}
 
@@ -167,27 +191,77 @@ final class Theme {
 		r = Math.round(r + (255 - r) * factor);
 		g = Math.round(g + (255 - g) * factor);
 		b = Math.round(b + (255 - b) * factor);
-		return 0xFF000000 | (r << 16) | (g << 8) | b;
+		return (color & 0xFF000000) | (r << 16) | (g << 8) | b;
+	}
+
+	/** Затемнение цвета (RGB умножается, альфа сохраняется) — тени и грани. */
+	static int shade(int color, float factor) {
+		float f = Math.max(0f, Math.min(1f, factor));
+		int r = Math.round(((color >> 16) & 0xFF) * f);
+		int g = Math.round(((color >> 8) & 0xFF) * f);
+		int b = Math.round((color & 0xFF) * f);
+		return (color & 0xFF000000) | (r << 16) | (g << 8) | b;
 	}
 
 	// ---------------------------------------------------------------- примитивы
 
-	/** Карточка с 1px рамкой и скруглёнными углами. */
+	/**
+	 * Панель как у пака: светлая рамка в 1 px, тёмная внутренняя грань и тело.
+	 * Цвета могут быть с альфой — карточка HUD рисуется полупрозрачной.
+	 */
 	static void panel(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int background, int border) {
-		rounded(graphics, x, y, w, h, border);
-		rounded(graphics, x + 1, y + 1, w - 2, h - 2, background, RADIUS - 1);
+		if (w <= 0 || h <= 0) {
+			return;
+		}
+		graphics.fill(x, y, x + w, y + h, border);
+		if (w <= 2 || h <= 2) {
+			return;
+		}
+		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, shade(background, 0.55f));
+		if (w <= 4 || h <= 4) {
+			graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, background);
+			return;
+		}
+		graphics.fill(x + 2, y + 2, x + w - 2, y + h - 2, background);
 	}
 
-	/** Прямоугольник со скруглёнными углами. */
+	/**
+	 * Кнопка пака: внешний контур, тело, светлая полоса сверху и тень снизу.
+	 * Те же слои, что у спрайта widget/button, поэтому свои кнопки не отличаются
+	 * от ванильных соседей по интерфейсу.
+	 */
+	static void bevel(GuiGraphicsExtractor graphics, int x, int y, int w, int h,
+			int body, int band, int shadow, int side, int outline) {
+		if (w <= 0 || h <= 0) {
+			return;
+		}
+		graphics.fill(x, y, x + w, y + h, outline);
+		int innerW = w - 2;
+		int innerH = h - 2;
+		if (innerW <= 0 || innerH <= 0) {
+			return;
+		}
+		int left = x + 1;
+		int top = y + 1;
+		graphics.fill(left, top, left + innerW, top + innerH, body);
+		if (innerW > 2) {
+			graphics.fill(left, top, left + 1, top + innerH, side);
+			graphics.fill(left + innerW - 1, top, left + innerW, top + innerH, side);
+			left++;
+			innerW -= 2;
+		}
+		int bandH = Math.min(3, Math.max(1, innerH / 5));
+		int shadowH = Math.min(2, Math.max(1, innerH / 8));
+		graphics.fill(left, top, left + innerW, top + bandH, band);
+		graphics.fill(left, top + innerH - shadowH, left + innerW, top + innerH, shadow);
+	}
+
+	/** Прямоугольник со скруглёнными углами (в паке не используется, радиус 0). */
 	static void rounded(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int color) {
 		rounded(graphics, x, y, w, h, color, RADIUS);
 	}
 
-	/**
-	 * Прямоугольник со скруглёнными углами заданного радиуса: каждую строку
-	 * подрезаем по окружности, поэтому угол получается действительно круглым,
-	 * а не просто срезанным на пиксель.
-	 */
+	/** Прямоугольник со скруглёнными углами заданного радиуса. */
 	static void rounded(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int color, int radius) {
 		if (w <= 0 || h <= 0) {
 			return;
@@ -213,25 +287,31 @@ final class Theme {
 	}
 
 	/**
-	 * Картинка со скруглёнными углами: блит и закраска углов цветом того, что
-	 * лежит под ней. Без этого квадратные углы текстуры вылезают на скруглённую
-	 * рамку и обложка выглядит наклеенной сверху.
+	 * Картинка с рамкой пака: подложка цвета тени, картинка на 1 px внутри.
+	 * Без подложки обложка лежала бы квадратом прямо на панели.
 	 */
 	static void image(GuiGraphicsExtractor graphics, Identifier id, int x, int y, int w, int h,
 			int radius, int corner) {
+		if (w <= 0 || h <= 0) {
+			return;
+		}
+		graphics.fill(x - 1, y - 1, x + w + 1, y + h + 1, corner);
 		graphics.blit(id, x, y, x + w, y + h, 0f, 1f, 0f, 1f);
 		int r = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
-		for (int row = 0; row < h && r > 0; row++) {
-			int inset = inset(row, h, r);
-			if (inset == 0) {
+		if (r == 0) {
+			return;
+		}
+		for (int row = 0; row < h; row++) {
+			int edge = inset(row, h, r);
+			if (edge == 0) {
 				continue;
 			}
-			graphics.fill(x, y + row, x + inset, y + row + 1, corner);
-			graphics.fill(x + w - inset, y + row, x + w, y + row + 1, corner);
+			graphics.fill(x, y + row, x + edge, y + row + 1, corner);
+			graphics.fill(x + w - edge, y + row, x + w, y + row + 1, corner);
 		}
 	}
 
-	/** Полоса прогресса/громкости с закруглением и «бегунком». */
+	/** Полоса прогресса/громкости: тёмная дорожка, заливка и квадратная ручка. */
 	static void bar(GuiGraphicsExtractor graphics, int x, int y, int w, int h, float fraction,
 			int fill, int track, boolean knob) {
 		float clamped = Math.max(0f, Math.min(1f, fraction));
@@ -239,16 +319,15 @@ final class Theme {
 
 		int filled = Math.round(w * clamped);
 		if (filled > 0) {
-			if (filled <= 2) {
-				graphics.fill(x, y, x + filled, y + h, fill);
-			} else {
-				rounded(graphics, x, y, filled, h, fill);
-			}
+			graphics.fill(x, y, x + filled, y + h, fill);
 		}
 
 		if (knob) {
-			int kx = x + filled;
-			rounded(graphics, kx - 3, y - 3, 7, h + 6, 0xFFFFFFFF, 3);
+			// ручка как у слайдера пака: светлая плашка в тёмном контуре, выше полосы
+			int kx = Math.max(x + 2, Math.min(x + w - 2, x + filled));
+			graphics.fill(kx - 4, y - 4, kx + 3, y + h + 4, 0xFF000000);
+			graphics.fill(kx - 3, y - 3, kx + 2, y + h + 3, 0xFFE9ECF2);
+			graphics.fill(kx - 3, y + h, kx + 2, y + h + 3, 0xFFA9B1BD);
 		}
 	}
 

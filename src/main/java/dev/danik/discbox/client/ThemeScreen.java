@@ -96,6 +96,7 @@ final class ThemeScreen extends Screen {
 
 	private void paint(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		Theme.panel(graphics, panelX, panelY, panelW, panelH, Theme.BG, Theme.BORDER);
+		graphics.fill(panelX + 2, panelY + 24, panelX + panelW - 2, panelY + 25, Theme.DIVIDER);
 
 		graphics.text(font, Text.tr("discbox.theme.title"), panelX + PAD, panelY + 9, Theme.ACCENT, true);
 		graphics.text(font, Text.tr("discbox.theme.hint"), panelX + PAD + 52, panelY + 11, Theme.TEXT_FAINT);
@@ -112,10 +113,10 @@ final class ThemeScreen extends Screen {
 			boolean active = i == selected;
 			if (active || hovered) {
 				Theme.rounded(graphics, listX - 2, rowY, listW + 4, ROW_H - 1,
-						active ? Theme.alpha(Theme.ACCENT, 0.16f) : Theme.ROW_HOVER, 4);
+						active ? Theme.alpha(Theme.ACCENT, 0.16f) : Theme.ROW_HOVER);
 			}
 			int rgb = Theme.get(names.get(i));
-			Theme.rounded(graphics, listX + 1, rowY + 3, 9, 9, 0x40000000 | rgb, 2);
+			Theme.rounded(graphics, listX + 1, rowY + 3, 9, 9, 0x40000000 | rgb);
 			graphics.text(font, Text.tr("discbox.theme." + names.get(i)), listX + 16, rowY + 3,
 					active ? Theme.ACCENT : Theme.TEXT_DIM);
 		}
@@ -126,8 +127,7 @@ final class ThemeScreen extends Screen {
 		int rgb = Theme.get(name);
 
 		// крупный образец цвета и его HEX: видно, что именно настраивается
-		Theme.rounded(graphics, sliderX, panelY + 28, 34, 34, Theme.BORDER, 5);
-		Theme.rounded(graphics, sliderX + 1, panelY + 29, 32, 32, 0xFF000000 | rgb, 4);
+		Theme.panel(graphics, sliderX, panelY + 28, 34, 34, 0xFF000000 | rgb, Theme.BORDER);
 		graphics.text(font, Text.tr("discbox.theme." + name),
 				sliderX + 42, panelY + 51, Theme.TEXT_FAINT);
 
@@ -151,8 +151,8 @@ final class ThemeScreen extends Screen {
 	private void drawPreview(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
 		Theme.panel(graphics, x, y, w, h, Theme.BG, Theme.BORDER);
 		graphics.text(font, "discbox", x + 6, y + 6, Theme.ACCENT, true);
-		Theme.rounded(graphics, x + 6, y + 17, 18, 18, Theme.BORDER, 4);
-		Theme.rounded(graphics, x + 7, y + 18, 16, 16, Theme.BTN, 3);
+		// обложка-заглушка в такой же рамке, как настоящие обложки
+		Theme.panel(graphics, x + 6, y + 17, 18, 18, Theme.TRACK, Theme.alpha(Theme.BORDER, 0.6f));
 		graphics.text(font, Text.fit(font, Text.tr("discbox.theme.preview.track"), w - 32),
 				x + 28, y + 18, Theme.TEXT);
 		graphics.text(font, Text.tr("discbox.theme.preview.artist"), x + 28, y + 28, Theme.TEXT_DIM);

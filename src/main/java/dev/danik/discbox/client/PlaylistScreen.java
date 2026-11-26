@@ -54,7 +54,8 @@ public final class PlaylistScreen extends Screen {
 		listX = panelX + PAD;
 		listY = panelY + 32;
 		listW = panelW - PAD * 2;
-		listH = Math.max(ROW_H * 3, panelY + panelH - PAD - listY);
+		// снизу оставляем строку под статус: раньше текст ложился поверх списка
+		listH = Math.max(ROW_H * 3, panelY + panelH - 16 - listY);
 		visibleRows = Math.max(1, listH / ROW_H);
 
 		addRenderableOnly(this::paint);
@@ -84,15 +85,14 @@ public final class PlaylistScreen extends Screen {
 		int panelW = listW + PAD * 2;
 
 		Theme.panel(graphics, x, y, panelW, panelH, Theme.BG, Theme.BORDER);
-		graphics.fill(x + 1, y + 2, x + panelW - 1, y + 27, Theme.HEADER);
-		Theme.rounded(graphics, x + 5, y + 2, panelW - 10, 3, Theme.ACCENT, 2);
-		graphics.fill(x + 1, y + 26, x + panelW - 1, y + 27, Theme.BORDER);
-		graphics.text(font, Text.tr("discbox.library.title"), x + 10, y + 9, Theme.ACCENT, true);
+		// линия под шапкой — как отделка контейнеров пака
+		graphics.fill(x + 2, y + 26, x + panelW - 2, y + 27, Theme.DIVIDER);
+		graphics.text(font, Text.tr("discbox.library.title"), x + PAD, y + 10, Theme.ACCENT, true);
 
 		List<Playlist> entries = playlists;
 		scroll = Math.max(0, Math.min(scroll, Math.max(0, entries.size() - visibleRows)));
 
-		Theme.rounded(graphics, listX, listY, listW, listH, 0x66000000);
+		Theme.panel(graphics, listX, listY, listW, listH, Theme.TRACK, Theme.SHADOW);
 		graphics.enableScissor(listX, listY, listX + listW, listY + listH);
 		for (int row = 0; row < visibleRows; row++) {
 			int index = scroll + row;
@@ -103,7 +103,7 @@ public final class PlaylistScreen extends Screen {
 			int rowY = listY + row * ROW_H;
 			boolean hovered = inside(mouseX, mouseY, listX, rowY, listW, ROW_H - 2);
 			if (hovered) {
-				graphics.fill(listX + 1, rowY, listX + listW - 1, rowY + ROW_H - 2, Theme.ROW_HOVER);
+				Theme.rounded(graphics, listX + 2, rowY + 1, listW - 4, ROW_H - 3, Theme.ROW_HOVER);
 			}
 
 			String title = LIKED.equals(entry.id()) ? Text.tr(provider.likedKey()) : entry.title();
@@ -122,7 +122,7 @@ public final class PlaylistScreen extends Screen {
 		graphics.disableScissor();
 
 		if (!status.isEmpty()) {
-			graphics.text(font, Text.fit(font, status, listW), listX, panelY + panelH - 12, Theme.TEXT_FAINT);
+			graphics.text(font, Text.fit(font, status, listW), listX + PAD, panelY + panelH - 12, Theme.TEXT_FAINT);
 		}
 	}
 

@@ -100,23 +100,44 @@ final class IconButton extends Button {
 		boolean hovered = enabled && isHovered();
 		boolean ready = enabled && PlayerController.get().current() != null;
 
-		int background = !enabled ? Theme.BTN : switch (tone) {
-			case PRIMARY -> ready ? (hovered ? Theme.ACCENT_HI : Theme.ACCENT) : 0xFF4A3D0A;
-			case SECONDARY -> hovered ? Theme.BTN_HOVER : Theme.BTN;
-		};
-		int contentColor = !enabled ? Theme.TEXT_FAINT : switch (tone) {
-			case PRIMARY -> ready ? 0xFF1A1A1A : 0xFF8A7638;
-			case SECONDARY -> Theme.TEXT;
-		};
+		int body;
+		int band;
+		int shadow;
+		int side;
+		int outline;
+		int contentColor;
+		if (!enabled) {
+			// выключенная кнопка у пака — только рамка, тело прозрачное
+			body = Theme.BG;
+			band = Theme.BG;
+			shadow = Theme.BG;
+			side = Theme.BG;
+			outline = Theme.EDGE_OFF;
+			contentColor = Theme.TEXT_FAINT;
+		} else if (tone == Tone.PRIMARY) {
+			// главная кнопка — светлая плашка пака с тёмным значком
+			body = ready ? (hovered ? 0xFFDDE4EC : 0xFFC6CFDC) : 0xFF333A45;
+			band = ready ? (hovered ? 0xFFF2F5F9 : 0xFFE1E7EE) : 0xFF414A57;
+			shadow = ready ? 0xFF8E98A6 : 0xFF232A34;
+			side = ready ? 0xFFA8B2C0 : 0xFF2B323C;
+			outline = hovered ? Theme.OUTLINE_HOVER : Theme.OUTLINE;
+			contentColor = ready ? Theme.ON_ACCENT : 0xFF7E8794;
+		} else {
+			body = hovered ? Theme.BTN_HOVER : Theme.BTN;
+			band = hovered ? 0xFF7D8691 : Theme.BAND;
+			shadow = Theme.SHADOW;
+			side = Theme.SIDE;
+			outline = hovered ? Theme.OUTLINE_HOVER : Theme.OUTLINE;
+			contentColor = Theme.TEXT;
+		}
 		// акцентные значки гаснут вместе с кнопкой: иначе выключенный транспорт
 		// у гостя всё равно выглядит активным
 		int accent = enabled ? Theme.ACCENT : Theme.TEXT_FAINT;
 
 		// Непрозрачная заливка перекрывает ванильный спрайт кнопки, поверх неё —
-		// своя кнопка со скруглёнными углами. Цвет маски — фон, на котором кнопка
-		// лежит: иначе по углам скругления оставался бы чёрный квадрат.
+		// своя кнопка с фаской пака. Цвет маски — фон, на котором кнопка лежит.
 		graphics.fill(x, y, x + width, y + height, Theme.BG);
-		Theme.rounded(graphics, x, y, width, height, background);
+		Theme.bevel(graphics, x, y, width, height, body, band, shadow, side, outline);
 
 		int centerY = y + height / 2;
 		Font font = Minecraft.getInstance().font;

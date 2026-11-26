@@ -346,7 +346,9 @@ public final class DiscboxScreen extends Screen {
 		int y = panelY;
 
 		Theme.panel(graphics, x, y, panelW, panelH, Theme.BG, Theme.BORDER);
-		// шапка без фона и без полосы: заголовок и вкладки сервисов читаются как текст
+		// линия под шапкой, как индиго-отделка контейнеров пака: заголовок и
+		// кнопки сервиса отделены от контента
+		graphics.fill(x + 2, y + 24, x + panelW - 2, y + 25, Theme.DIVIDER);
 		graphics.text(font, "discbox", x + PAD, y + 9, Theme.ACCENT, true);
 
 		trackList.draw(graphics, font, currentTracks(), player.current(), mouseX, mouseY,
@@ -373,13 +375,11 @@ public final class DiscboxScreen extends Screen {
 		int coverY = nowTitleY - 4;
 		int textX = coverX;
 		if (current != null) {
-			// рамка со скруглением, а картинка внутри неё тоже со скруглёнными
-			// углами — иначе её квадратные углы лежат поверх рамки
-			Theme.rounded(graphics, coverX, coverY, NOW_COVER, NOW_COVER, Theme.BORDER, 5);
-			Theme.rounded(graphics, coverX + 1, coverY + 1, NOW_COVER - 2, NOW_COVER - 2, 0xFF1E1E27, 4);
+			// обложка в рамке пака: светлый контур и тёмная грань, картинка внутри
+			Theme.panel(graphics, coverX, coverY, NOW_COVER, NOW_COVER, Theme.TRACK, Theme.BORDER);
 			Identifier art = CoverArt.cover(current);
 			if (art != null) {
-				Theme.image(graphics, art, coverX + 1, coverY + 1, NOW_COVER - 2, NOW_COVER - 2, 4, Theme.BORDER);
+				Theme.image(graphics, art, coverX + 2, coverY + 2, NOW_COVER - 4, NOW_COVER - 4, 0, Theme.TRACK);
 			} else {
 				Icons.equalizer(graphics, coverX + NOW_COVER / 2, coverY + NOW_COVER / 2, Theme.TEXT_FAINT);
 			}
@@ -876,7 +876,7 @@ public final class DiscboxScreen extends Screen {
 			int rowY = y + 2 + i * MENU_ROW_H;
 			boolean hovered = inside(mouseX, mouseY, x + 2, rowY, width - 4, MENU_ROW_H);
 			if (hovered) {
-				Theme.rounded(graphics, x + 2, rowY, width - 4, MENU_ROW_H, Theme.ROW_HOVER, 4);
+				Theme.rounded(graphics, x + 2, rowY, width - 4, MENU_ROW_H, Theme.ROW_HOVER);
 			}
 			graphics.text(font, Text.fit(font, Text.provider(candidate), width - 12), x + 7, rowY + 4,
 					candidate == provider ? Theme.ACCENT : Theme.TEXT_DIM);

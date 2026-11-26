@@ -130,17 +130,14 @@ final class HudCard {
 		Theme.panel(graphics, x, y, WIDTH, HEIGHT,
 				Theme.alpha(Theme.HUD_BG, alpha), Theme.alpha(Theme.BORDER, alpha));
 
-		// обложка внутри скруглённой рамки; картинка тоже со скруглёнными
-		// углами, иначе её квадратные углы лежат поверх рамки
+		// обложка в рамке пака; картинка лежит внутри тёмной грани
 		int coverX = x + PAD;
 		int coverY = y + PAD;
 		int border = Theme.alpha(Theme.BORDER, alpha);
-		Theme.rounded(graphics, coverX, coverY, COVER, COVER, border, 5);
-		Theme.rounded(graphics, coverX + 1, coverY + 1, COVER - 2, COVER - 2,
-				Theme.alpha(0xFF1E1E27, alpha), 4);
+		Theme.panel(graphics, coverX, coverY, COVER, COVER, Theme.alpha(Theme.TRACK, alpha), border);
 		Identifier cover = CoverArt.cover(track);
 		if (cover != null) {
-			Theme.image(graphics, cover, coverX + 1, coverY + 1, COVER - 2, COVER - 2, 4, border);
+			Theme.image(graphics, cover, coverX + 2, coverY + 2, COVER - 4, COVER - 4, 0, Theme.alpha(Theme.TRACK, alpha));
 		} else {
 			Icons.equalizer(graphics, coverX + COVER / 2, coverY + COVER / 2,
 					Theme.alpha(Theme.TEXT_FAINT, alpha));
