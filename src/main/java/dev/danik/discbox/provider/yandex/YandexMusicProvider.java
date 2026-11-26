@@ -78,15 +78,29 @@ public final class YandexMusicProvider implements MusicProvider {
 	@Override
 	public CompletableFuture<List<MusicTrack>> moreWave(List<MusicTrack> played) {
 		// сервису передаём всю историю: треки из неё он не повторяет
-		List<String> history = new ArrayList<>();
-		if (played != null) {
-			for (MusicTrack track : played) {
+		return api.personalWave(history(played));
+	}
+
+	/**
+	 * Старт волны тоже передаёт историю: иначе сервис каждый раз отдаёт один и
+	 * тот же начальный набор из пяти самых «в ротации» треков.
+	 */
+	@Override
+	public CompletableFuture<List<MusicTrack>> personalWave(List<MusicTrack> avoid) {
+		return api.personalWave(history(avoid));
+	}
+
+	/** id треков этого сервиса: чужие (VK) сервису передавать нельзя. */
+	private static List<String> history(List<MusicTrack> tracks) {
+		List<String> ids = new ArrayList<>();
+		if (tracks != null) {
+			for (MusicTrack track : tracks) {
 				if (track != null && ID.equals(track.providerId())) {
-					history.add(track.id());
+					ids.add(track.id());
 				}
 			}
 		}
-		return api.personalWave(history);
+		return ids;
 	}
 
 	@Override

@@ -110,6 +110,15 @@ public interface MusicProvider {
 	CompletableFuture<List<MusicTrack>> personalWave();
 
 	/**
+	 * Старт подборки с учётом того, что уже слушали: сервисы с обучаемой волной
+	 * без этого отдают один и тот же начальный набор. По умолчанию история
+	 * не передаётся.
+	 */
+	default CompletableFuture<List<MusicTrack>> personalWave(List<MusicTrack> avoid) {
+		return personalWave();
+	}
+
+	/**
 	 * Следующая порция волны, чтобы музыка шла без остановки. По умолчанию
 	 * сервис ничего не догружает и очередь просто играет по кругу.
 	 */

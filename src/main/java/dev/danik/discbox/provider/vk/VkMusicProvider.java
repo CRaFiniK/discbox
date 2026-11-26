@@ -116,6 +116,18 @@ public final class VkMusicProvider implements MusicProvider {
 	}
 
 	/**
+	 * Старт волны с учётом сыгранного: у VK исключений нет, но сид от последнего
+	 * трека и отсев знакомого дают другую подборку, чем холодный старт.
+	 */
+	@Override
+	public CompletableFuture<List<MusicTrack>> personalWave(List<MusicTrack> avoid) {
+		if (avoid == null || avoid.isEmpty()) {
+			return personalWave();
+		}
+		return moreWave(avoid);
+	}
+
+	/**
 	 * Продолжение волны: новые рекомендации от последнего сыгранного трека,
 	 * без того, что уже было в очереди. Если подборка вся сыграна — берём
 	 * следующую страницу, а в крайнем случае — перемешанную «мою музыку».

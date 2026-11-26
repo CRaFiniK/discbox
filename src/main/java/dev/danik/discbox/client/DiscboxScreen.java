@@ -701,7 +701,8 @@ public final class DiscboxScreen extends Screen {
 			return;
 		}
 		status = Text.tr(provider.waveLoadingKey());
-		provider.personalWave().whenComplete((tracks, error) -> {
+		// передаём то, что уже слушали: иначе волна начинает с одного и того же набора
+		provider.personalWave(PlayerController.get().queue()).whenComplete((tracks, error) -> {
 			if (error != null) {
 				status = Errors.message(error);
 				return;
