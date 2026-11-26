@@ -3,3 +3,6 @@ build/
 run/
 *.iml
 .idea/
+
+# собранный сервер релея: файл большой и пересобирается из relay/main.go
+relay/relay-linux
