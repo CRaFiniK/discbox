@@ -105,6 +105,8 @@ public final class DiscboxScreen extends Screen {
 
 	private boolean draggingProgress;
 	private boolean draggingVolume;
+	/** init() уже отработал: при пересборке виджетов прокрутку не сбрасываем. */
+	private boolean laidOut;
 	private static boolean open;
 
 	/**
@@ -273,7 +275,10 @@ public final class DiscboxScreen extends Screen {
 		int listY = panelY + 76;
 		int listSpace = Math.max(2 * TrackList.ROW_H, nowTitleY - 8 - listY);
 		trackList.layout(contentX, listY, contentW, listSpace);
-		trackList.scrollTo(saved.scroll(), currentTracks().size());
+		// позиция с момента открытия нужна только на первой раскладке: при
+		// пересборке виджетов (HUD, смена сервиса, ресайз) сохраняем текущую
+		trackList.scrollTo(laidOut ? trackList.scroll() : saved.scroll(), currentTracks().size());
+		laidOut = true;
 
 		LOGGER.info("discbox: экран открыт, окно {}x{}, панель {}x{} в ({},{}), строк в списке {}",
 				width, height, panelW, panelH, panelX, panelY, trackList.height() / TrackList.ROW_H);
