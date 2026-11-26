@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Random;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.IntConsumer;
 
 /**
  * Очередь воспроизведения и состояние плеера.
@@ -84,6 +85,8 @@ public final class PlayerController {
 	private volatile boolean shuffle;
 	private volatile Repeat repeat = Repeat.ALL;
 	private boolean appending;
+	/** Просьба догрузить волну, пришедшая, пока порция уже качается. */
+	private IntConsumer pendingAppend;
 	private float lastAudible = 0.7f;
 	/** Скачанный заранее следующий трек и тот, что качается прямо сейчас. */
 	private MusicTrack prefetched;
@@ -708,10 +711,21 @@ public final class PlayerController {
 			return;
 		}
 
-		int known = queueSize();
-		appendWave(() -> {
+		appendWave(added -> {
+			if (added <= 0) {
+				// новых треков сервис не дал: честно останавливаемся, а не начинаем
+				// волну заново с уже сыгранного
+				audio.stop();
+				pausedAt = 0;
+				state = State.IDLE;
+				status = "Волна закончилась: новых треков сервис не дал";
+				saveState();
+				return;
+			}
 			synchronized (PlayerController.this) {
-				index = queue.size() > known ? known : 0;
+				// первый из добавленных: окно подрезает начало очереди, поэтому
+				// сравнивать размеры до и после нельзя — будет скачок в начало
+				index = queue.size() - added;
 			}
 			playCurrent();
 		});
@@ -820,10 +834,6 @@ public final class PlayerController {
 
 	// ---------------------------------------------------------------- волна
 
-	private synchronized int queueSize() {
-		return queue.size();
-	}
-
 	private boolean hasTrack(MusicTrack track) {
 		for (MusicTrack queued : queue) {
 			if (queued.providerId().equals(track.providerId()) && queued.id().equals(track.id())) {
@@ -837,11 +847,11 @@ public final class PlayerController {
 	 * Догружает следующую порцию волны и вызывает {@code after} в потоке ввода-вывода.
 	 * Без {@code after} работает как предзагрузка.
 	 */
-	private void appendWave(Runnable after) {
+	private void appendWave(IntConsumer after) {
 		MusicTrack last = current();
 		if (last == null) {
 			if (after != null) {
-				after.run();
+				after.accept(0);
 			}
 			return;
 		}
@@ -849,7 +859,7 @@ public final class PlayerController {
 		MusicProvider provider = MusicProviders.byId(last.providerId());
 		if (provider == null) {
 			if (after != null) {
-				after.run();
+				after.accept(0);
 			}
 			return;
 		}
@@ -857,13 +867,14 @@ public final class PlayerController {
 		List<MusicTrack> snapshot;
 		synchronized (this) {
 			if (appending) {
-				if (after != null) {
-					after.run();
-				}
+				// порция уже качается: выполним просьбу на ней, а не на пустом ответе
+				pendingAppend = after;
 				return;
 			}
 			appending = true;
-			snapshot = List.copyOf(queue);
+			// продолжение берём от играющего трека, а не от конца очереди: пара
+			// треков впереди ещё не звучала, и сервис продолжал бы с них
+			snapshot = List.copyOf(queue.subList(0, Math.min(queue.size(), index + 1)));
 		}
 
 		if (status.isEmpty()) {
@@ -881,20 +892,29 @@ public final class PlayerController {
 				// сеть отвалилась — просто останемся на текущей очереди
 			}
 
+			IntConsumer deferred;
+			int added;
 			synchronized (this) {
 				appending = false;
+				int before = queue.size();
 				for (MusicTrack track : more) {
 					if (track != null && !hasTrack(track)) {
 						queue.add(track);
 					}
 				}
+				added = queue.size() - before;
 				trimWindow();
+				deferred = pendingAppend;
+				pendingAppend = null;
 			}
 			if (status.startsWith("Догружаю")) {
 				status = "";
 			}
 			if (after != null) {
-				after.run();
+				after.accept(added);
+			}
+			if (deferred != null) {
+				deferred.accept(added);
 			}
 		});
 	}
