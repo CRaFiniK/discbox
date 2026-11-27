@@ -104,8 +104,7 @@ final class EqualizerScreen extends Screen {
 			graphics.fill(Math.min(center, valueX), y, Math.max(center, valueX), y + BAR_H, Theme.ACCENT);
 			graphics.fill(center, y - 2, center + 1, y + BAR_H + 2,
 					Theme.alpha(Theme.TEXT_FAINT, 0.8f));
-			graphics.fill(valueX - 1, y - 3, valueX + 2, y + BAR_H + 3,
-					hovered ? Theme.ACCENT : Theme.TEXT);
+			Theme.marker(graphics, valueX, y - 3, y + BAR_H + 3, hovered ? Theme.ACCENT : Theme.KNOB);
 
 			String value = String.format("%+.1f dB", bands[band]);
 			graphics.text(font, value, sliderX + sliderW + 8, y - 3, Theme.TEXT_FAINT);
@@ -120,7 +119,7 @@ final class EqualizerScreen extends Screen {
 		graphics.fill(sliderX, y, sliderX + sliderW, y + BAR_H, Theme.TRACK);
 		int valueX = sliderX + Math.round(crossfade / CROSSFADE_MAX * sliderW);
 		graphics.fill(sliderX, y, valueX, y + BAR_H, Theme.ACCENT);
-		graphics.fill(valueX - 1, y - 3, valueX + 2, y + BAR_H + 3, hovered ? Theme.ACCENT : Theme.TEXT);
+		Theme.marker(graphics, valueX, y - 3, y + BAR_H + 3, hovered ? Theme.ACCENT : Theme.KNOB);
 		String time = crossfade <= 0.05f ? Text.tr("discbox.eq.off") : String.format("%.1f s", crossfade);
 		graphics.text(font, time, sliderX + sliderW + 8, y - 3, Theme.TEXT_FAINT);
 	}

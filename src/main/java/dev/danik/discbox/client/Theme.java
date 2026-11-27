@@ -80,6 +80,12 @@ final class Theme {
 	/** Подпись выключенной главной кнопки: только у неё остаётся плашка. */
 	static int DISABLED_TEXT;
 
+	/** Ручка слайдера: в светлой теме — плашка кнопки в чёрной рамке, как у ванильной. */
+	static int KNOB;
+	static int KNOB_BAND;
+	static int KNOB_SHADOW;
+	static int KNOB_EDGE;
+
 	static int ROW_HOVER;
 	/** Подсветка играющего трека выводится из акцента, поэтому следует теме. */
 	static int ROW_PLAYING;
@@ -232,6 +238,12 @@ final class Theme {
 		OUTLINE = LIGHT ? 0xFF000000 : shade(BG, 0.55f);
 		OUTLINE_HOVER = LIGHT ? 0xFFFFFFFF : lighten(BG, 0.93f);
 		EDGE_OFF = mix(BG, BORDER, 0.55f);
+		// ручка слайдера повторяет ванильный slider_handle: тело #6D, светлая грань
+		// сверху, чёрная рамка — это ровно цвета кнопки; в тёмной теме прежняя плашка
+		KNOB = LIGHT ? BTN : TEXT;
+		KNOB_BAND = LIGHT ? BAND : TEXT;
+		KNOB_SHADOW = LIGHT ? SHADOW : shade(TEXT, 0.73f);
+		KNOB_EDGE = OUTLINE;
 
 		// в светлой теме линия под шапкой — нейтральная канавка, как у ванильных окон:
 		// индиговая полоса рядом с чёрными рамками выглядела чужой
@@ -466,12 +478,24 @@ final class Theme {
 		}
 
 		if (knob) {
-			// ручка как у слайдера пака: светлая плашка в контуре, выше полосы
+			// ручка как у ванильного слайдера: плашка в чёрной рамке, выше полосы
 			int kx = Math.max(x + 2, Math.min(x + w - 2, x + filled));
-			graphics.fill(kx - 4, y - 4, kx + 3, y + h + 4, OUTLINE);
-			graphics.fill(kx - 3, y - 3, kx + 2, y + h + 3, TEXT);
-			graphics.fill(kx - 3, y + h, kx + 2, y + h + 3, shade(TEXT, 0.73f));
+			graphics.fill(kx - 4, y - 4, kx + 3, y + h + 4, KNOB_EDGE);
+			graphics.fill(kx - 3, y - 3, kx + 2, y + h + 3, KNOB);
+			graphics.fill(kx - 3, y - 3, kx + 2, y - 2, KNOB_BAND);
+			graphics.fill(kx - 3, y + h, kx + 2, y + h + 3, KNOB_SHADOW);
 		}
+	}
+
+	/** Вертикальный бегунок слайдера: в светлой теме тоже плашка в чёрной рамке. */
+	static void marker(GuiGraphicsExtractor graphics, int centerX, int top, int bottom, int face) {
+		if (!LIGHT) {
+			graphics.fill(centerX - 1, top, centerX + 2, bottom, face);
+			return;
+		}
+		graphics.fill(centerX - 2, top, centerX + 3, bottom, KNOB_EDGE);
+		graphics.fill(centerX - 1, top + 1, centerX + 2, bottom - 1, face);
+		graphics.fill(centerX - 1, top + 1, centerX + 2, top + 2, KNOB_BAND);
 	}
 
 	/** Цвет с заданной прозрачностью (0..1). */
