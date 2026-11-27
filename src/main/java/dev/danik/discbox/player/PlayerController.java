@@ -2,19 +2,20 @@ package dev.danik.discbox.player;
 
 import dev.danik.discbox.audio.AudioCache;
 import dev.danik.discbox.audio.AudioEngine;
+import dev.danik.discbox.audio.Loudness;
 import dev.danik.discbox.config.DiscboxConfig;
 import dev.danik.discbox.provider.MusicProvider;
 import dev.danik.discbox.provider.MusicProviders;
 import dev.danik.discbox.provider.MusicTrack;
 import dev.danik.discbox.util.Errors;
 import dev.danik.discbox.util.WaveWindow;
+import net.minecraft.client.resources.language.I18n;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Random;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.IntConsumer;
@@ -41,18 +42,8 @@ public final class PlayerController {
 		PAUSED
 	}
 
-	/** Что делать, когда треки в обычной очереди закончились. */
-	public enum Repeat {
-		/** Остановиться на последнем. */
-		OFF,
-		/** Играть очередь по кругу (как было всегда). */
-		ALL,
-		/** Повторять текущий трек. */
-		ONE
-	}
 
 	private static final PlayerController INSTANCE = new PlayerController();
-	private static final Random RANDOM = new Random();
 
 	public static PlayerController get() {
 		return INSTANCE;
@@ -70,6 +61,12 @@ public final class PlayerController {
 		thread.setDaemon(true);
 		return thread;
 	});
+	/** Измерение громкости трека: не должно задерживать ни загрузку, ни предзагрузку. */
+	private final ExecutorService analysisIo = Executors.newSingleThreadExecutor(task -> {
+		Thread thread = new Thread(task, "discbox-loudness");
+		thread.setDaemon(true);
+		return thread;
+	});
 
 	private final List<MusicTrack> queue = new ArrayList<>();
 	private int index = -1;
@@ -78,6 +75,8 @@ public final class PlayerController {
 	private volatile State state = State.IDLE;
 	private volatile String status = "";
 	private volatile double pausedAt;
+	/** С какой секунды начинать трек при следующей загрузке (восстановление позиции). */
+	private volatile double pendingStart;
 	private volatile int request;
 	/** Волна: очередь пополняется сама. */
 	private boolean endless;
@@ -138,14 +137,7 @@ public final class PlayerController {
 
 	/** Разбор значения из конфига; неизвестное значение — повтор всех. */
 	public static Repeat parseRepeat(String value) {
-		if (value == null) {
-			return Repeat.ALL;
-		}
-		try {
-			return Repeat.valueOf(value.trim().toUpperCase(Locale.ROOT));
-		} catch (IllegalArgumentException error) {
-			return Repeat.ALL;
-		}
+		return Repeat.parse(value);
 	}
 
 	public void setShuffle(boolean value) {
@@ -400,10 +392,11 @@ public final class PlayerController {
 	 * Возвращает очередь из конфига: трек виден и готов играть, но сам не
 	 * запускается — звук должен начинаться только по действию игрока.
 	 */
-	public void restore(List<MusicTrack> tracks, int at, boolean wave) {
+	public void restore(List<MusicTrack> tracks, int at, boolean wave, double position) {
 		if (tracks == null || tracks.isEmpty()) {
 			return;
 		}
+		double from = Math.max(0, position);
 		synchronized (this) {
 			queue.clear();
 			queue.addAll(tracks);
@@ -411,9 +404,11 @@ public final class PlayerController {
 			current = queue.get(index);
 			endless = wave;
 			currentAudio = null;
-			pausedAt = 0;
+			pausedAt = from;
+			pendingStart = from;
 		}
-		state = State.IDLE;
+		// звук всё равно не начинается без действия игрока: кнопка продолжит с места
+		state = from > 0 ? State.PAUSED : State.IDLE;
 	}
 
 	/** Сохраняет очередь и режимы в конфиг, чтобы они пережили перезапуск. */
@@ -423,6 +418,7 @@ public final class PlayerController {
 		}
 		DiscboxConfig config = DiscboxConfig.get();
 		List<DiscboxConfig.SavedTrack> saved = new ArrayList<>();
+		double position = positionSeconds();
 		int at;
 		boolean wave;
 		synchronized (this) {
@@ -437,6 +433,7 @@ public final class PlayerController {
 		config.queue = saved;
 		config.queueIndex = at;
 		config.queueWave = wave;
+		config.queuePosition = position;
 		config.save();
 	}
 
@@ -455,8 +452,12 @@ public final class PlayerController {
 			appendWave(null);
 		}
 
+		double from;
 		byte[] ready;
 		synchronized (this) {
+			// после перезапуска игры трек продолжается с того же места
+			from = pendingStart;
+			pendingStart = 0;
 			// заранее скачанный трек запускаем сразу — без паузы на загрузку
 			if (sameTrack(prefetched, track)) {
 				ready = prefetchedAudio;
@@ -473,24 +474,24 @@ public final class PlayerController {
 		MusicProvider provider = MusicProviders.byId(track.providerId());
 		if (provider == null) {
 			state = State.IDLE;
-			status = "Сервис «" + track.providerId() + "» не подключён";
+			status = I18n.get("discbox.status.noProvider", track.providerId());
 			return;
 		}
 
 		if (ready != null) {
-			startPlayback(track, ready, token);
+			startPlayback(track, ready, token, from);
 			return;
 		}
 
 		state = State.LOADING;
-		status = "Загружаю: " + track.displayLine();
+		status = I18n.get("discbox.status.loading", track.displayLine());
 		io.submit(() -> {
 			try {
 				byte[] audioBytes = loadBytes(track);
 				if (token != request) {
 					return;
 				}
-				startPlayback(track, audioBytes, token);
+				startPlayback(track, audioBytes, token, from);
 			} catch (Exception error) {
 				if (token == request) {
 					skipBroken(track, error);
@@ -523,22 +524,24 @@ public final class PlayerController {
 	}
 
 	/** Запускает уже полученные байты и сразу готовит следующий трек. */
-	private void startPlayback(MusicTrack track, byte[] bytes, int token) {
+	private void startPlayback(MusicTrack track, byte[] bytes, int token, double from) {
 		synchronized (this) {
 			if (token != request) {
 				return;
 			}
 			currentAudio = bytes;
-			pausedAt = 0;
+			pausedAt = from;
 			state = State.PLAYING;
 			status = "";
 			failures = 0;
 		}
-		audio.play(bytes, 0, () -> finishTrack(track), this::onAudioFailure);
+		audio.play(bytes, from, () -> finishTrack(track), this::onAudioFailure);
 		if (endless()) {
-			sendFeedback("trackStarted", track, 0);
+			sendFeedback("trackStarted", track, from);
 		}
+		normalizeVolume();
 		prefetchNext();
+		saveState();
 	}
 
 	/**
@@ -559,7 +562,7 @@ public final class PlayerController {
 			status = Errors.message(error);
 			return;
 		}
-		status = "Пропускаю: " + track.displayLine();
+		status = I18n.get("discbox.status.skipping", track.displayLine());
 		next();
 	}
 
@@ -675,42 +678,36 @@ public final class PlayerController {
 	 *                  здесь, иначе кнопка «следующий» не работала бы
 	 */
 	private void advance(boolean automatic) {
-		boolean restart;
-		boolean grow;
-		boolean stop;
+		QueueRules.Step step;
 		synchronized (this) {
 			if (queue.isEmpty()) {
 				return;
 			}
 			boolean last = index + 1 >= queue.size();
-			restart = automatic && repeat == Repeat.ONE;
-			grow = !restart && endless && last;
-			// при перемешивании порядок случайный: «конец списка» ничего не значит,
-			// поэтому останавливаемся только в обычном порядке или на одном треке
-			stop = !restart && !grow && repeat == Repeat.OFF && last && (queue.size() == 1 || !shuffle);
-			if (!restart && !grow && !stop) {
-				index = shuffle && queue.size() > 1
-						? randomOtherIndex()
-						: Math.floorMod(index + 1, queue.size());
+			// правила перехода живут в QueueRules: их покрывают тесты
+			step = QueueRules.advance(automatic, last, queue.size(), endless, repeat, shuffle);
+			if (step == QueueRules.Step.PLAY) {
+				index = QueueRules.nextIndex(index, queue.size(), shuffle);
 			}
 		}
-		if (restart) {
-			replayCurrent();
-			return;
+		switch (step) {
+			case NONE -> {
+			}
+			case RESTART -> replayCurrent();
+			case STOP -> {
+				audio.stop();
+				pausedAt = 0;
+				state = State.IDLE;
+				status = "";
+				saveState();
+			}
+			case PLAY -> playCurrent();
+			case GROW -> growWave();
 		}
-		if (stop) {
-			audio.stop();
-			pausedAt = 0;
-			state = State.IDLE;
-			status = "";
-			saveState();
-			return;
-		}
-		if (!grow) {
-			playCurrent();
-			return;
-		}
+	}
 
+	/** Волна: догружаем порцию и продолжаем с первого нового трека. */
+	private void growWave() {
 		appendWave(added -> {
 			if (added <= 0) {
 				// новых треков сервис не дал: честно останавливаемся, а не начинаем
@@ -718,7 +715,9 @@ public final class PlayerController {
 				audio.stop();
 				pausedAt = 0;
 				state = State.IDLE;
-				status = "Волна закончилась: новых треков сервис не дал";
+				if (status.isEmpty()) {
+					status = I18n.get("discbox.status.waveEnd");
+				}
 				saveState();
 				return;
 			}
@@ -748,15 +747,6 @@ public final class PlayerController {
 		audio.play(bytes, 0, () -> finishTrack(track), this::onAudioFailure);
 	}
 
-	/** Случайный индекс, отличный от текущего (вызывать под synchronized). */
-	private int randomOtherIndex() {
-		int size = queue.size();
-		if (size <= 1) {
-			return 0;
-		}
-		// сдвиг на 1..size-1 от текущего: индекс гарантированно другой
-		return (index + 1 + RANDOM.nextInt(size - 1)) % size;
-	}
 
 	public void previous() {
 		if (guest) {
@@ -766,9 +756,7 @@ public final class PlayerController {
 			if (queue.isEmpty()) {
 				return;
 			}
-			index = shuffle && queue.size() > 1
-					? randomOtherIndex()
-					: Math.floorMod(index - 1, queue.size());
+			index = QueueRules.previousIndex(index, queue.size(), shuffle);
 		}
 		playCurrent();
 	}
@@ -878,18 +866,28 @@ public final class PlayerController {
 		}
 
 		if (status.isEmpty()) {
-			status = "Догружаю волну…";
+			status = I18n.get("discbox.status.appending");
 		}
 
 		io.submit(() -> {
 			List<MusicTrack> more = List.of();
-			try {
-				List<MusicTrack> fetched = provider.moreWave(snapshot).join();
-				if (fetched != null) {
-					more = fetched;
+			String problem = "";
+			// одна повторная попытка: короткий обрыв сети не должен обрывать волну
+			for (int attempt = 1; attempt <= 2; attempt++) {
+				try {
+					List<MusicTrack> fetched = provider.moreWave(snapshot).join();
+					if (fetched != null) {
+						more = fetched;
+					}
+					problem = "";
+					break;
+				} catch (Exception error) {
+					problem = Errors.text(error);
+					LOGGER.warn("discbox: догрузка волны не удалась (попытка {}): {}", attempt, problem);
+					if (attempt == 1) {
+						sleepQuietly(400);
+					}
 				}
-			} catch (Exception ignored) {
-				// сеть отвалилась — просто останемся на текущей очереди
 			}
 
 			IntConsumer deferred;
@@ -907,7 +905,10 @@ public final class PlayerController {
 				deferred = pendingAppend;
 				pendingAppend = null;
 			}
-			if (status.startsWith("Догружаю")) {
+			if (!problem.isEmpty()) {
+				// причина видна в статусе, а не только в логе
+				status = I18n.get("discbox.status.waveError", problem);
+			} else if (status.equals(I18n.get("discbox.status.appending"))) {
 				status = "";
 			}
 			if (after != null) {
@@ -917,6 +918,42 @@ public final class PlayerController {
 				deferred.accept(added);
 			}
 		});
+	}
+
+	/**
+	 * Выравнивание громкости: пик трека измеряется в фоне, поэтому музыка
+	 * начинает играть сразу, а громкость подтягивается коротким фейдом.
+	 */
+	private void normalizeVolume() {
+		if (!DiscboxConfig.get().normalizeVolume) {
+			return;
+		}
+		MusicTrack track;
+		byte[] bytes;
+		int token = request;
+		synchronized (this) {
+			track = current;
+			bytes = currentAudio;
+		}
+		if (track == null || bytes == null) {
+			return;
+		}
+		analysisIo.submit(() -> {
+			float gain = Loudness.gainForPeak(Loudness.peak(bytes));
+			// трек уже сменился — чужая громкость не нужна
+			if (token == request) {
+				audio.setNormalization(gain);
+			}
+		});
+	}
+
+	/** Ожидание между попытками: прерывание не должно теряться. */
+	private static void sleepQuietly(long millis) {
+		try {
+			Thread.sleep(millis);
+		} catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 	private void onAudioFailure(Throwable error) {

@@ -43,7 +43,15 @@ final class ScreenHud {
 			// Плеер открывается и из меню: в мире клавиша работает через KeyMapping,
 			// а на экранах его не опрашивают, поэтому ловим нажатие здесь.
 			ScreenKeyboardEvents.allowKeyPress(screen).register((s, event) -> {
-				if (isModScreen(s) || isTyping(s) || !DiscboxClient.isOpenKey(event)) {
+				if (isModScreen(s) || isTyping(s)) {
+					return true;
+				}
+				// те же привязки, что и в мире: на экранах KeyMapping не опрашивается
+				if (DiscboxClient.isHudKey(event)) {
+					DiscboxClient.toggleHud();
+					return false;
+				}
+				if (!DiscboxClient.isOpenKey(event)) {
 					return true;
 				}
 				DiscboxClient.openPlayer();

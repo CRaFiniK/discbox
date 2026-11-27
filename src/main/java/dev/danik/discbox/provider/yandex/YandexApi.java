@@ -491,7 +491,7 @@ public final class YandexApi {
 		};
 	}
 
-	private static MusicTrack mapTrack(JsonObject track) {
+	static MusicTrack mapTrack(JsonObject track) {
 		if (track == null) {
 			return null;
 		}

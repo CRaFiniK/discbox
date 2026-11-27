@@ -34,6 +34,8 @@ public final class AudioEngine {
 	private static final float FADE_SECONDS = FADE_MS / 1000f;
 
 	private volatile float volume = 0.7f;
+	/** Усиление выравнивания громкости текущего трека (1 — без правки). */
+	private volatile float normalization = 1f;
 	private LineDevice device;
 	private AdvancedPlayer player;
 	private int generation;
@@ -49,6 +51,23 @@ public final class AudioEngine {
 
 	public float getVolume() {
 		return volume;
+	}
+
+	/**
+	 * Выравнивание громкости: усиление подтягивается тем же коротким фейдом,
+	 * что и обычная громкость, поэтому трек не «прыгает».
+	 */
+	public void setNormalization(float gain) {
+		float clamped = Math.max(0.05f, Math.min(2f, gain));
+		normalization = clamped;
+		LineDevice current = device;
+		if (current != null) {
+			current.setNormalization(clamped);
+		}
+	}
+
+	public float getNormalization() {
+		return normalization;
 	}
 
 	/** Позиция воспроизведения в секундах. */
@@ -70,6 +89,8 @@ public final class AudioEngine {
 		// очистить поля нового трека, ни вызвать лишний переход к следующему.
 		int currentGeneration = ++generation;
 		double from = Math.max(0, startSeconds);
+		// новый трек — новое выравнивание: старое к нему не относится
+		normalization = 1f;
 		LineDevice newDevice = new LineDevice(this, from);
 		device = newDevice;
 
@@ -84,7 +105,7 @@ public final class AudioEngine {
 				}
 				// Внимание: у AdvancedPlayer это play(startFrame, endFrame):
 				// сначала пропускаются фреймы до startFrame, затем играем до endFrame.
-				int startFrame = (int) (from * Mp3.framesPerSecond(audio));
+				int startFrame = Mp3.frameForSeconds(audio, from);
 				owner.play(startFrame, Integer.MAX_VALUE);
 			} catch (Throwable error) {
 				failure = error;
@@ -179,6 +200,8 @@ public final class AudioEngine {
 		private int channels = 2;
 		/** Целевая громкость. */
 		private volatile float gain;
+		/** Множитель выравнивания громкости трека. */
+		private volatile float normalization = 1f;
 		/** Текущая громкость: подтягивается к целевой за FADE_SECONDS. */
 		private float applied;
 		private long frames;
@@ -203,6 +226,10 @@ public final class AudioEngine {
 
 		void setGain(float gain) {
 			this.gain = gain;
+		}
+
+		void setNormalization(float value) {
+			this.normalization = value;
 		}
 
 		void fadeOut() {
@@ -259,7 +286,8 @@ public final class AudioEngine {
 
 			// шаг фейда считаем в сэмплах этого блока, чтобы громкость менялась
 			// примерно за FADE_SECONDS независимо от размера блока
-			float target = gain;
+			// выравнивание умножает громкость, но не выводит её за полную шкалу
+			float target = Math.min(1f, gain * normalization);
 			float step = (float) (length / (double) Math.max(1, channels) / sampleRate() / FADE_SECONDS);
 			if (applied < target) {
 				applied = Math.min(target, applied + step);

@@ -48,6 +48,31 @@ class Mp3Test {
 	}
 
 	@Test
+	void frameForSecondsUsesSampleRate() {
+		byte[] data = stream(0xFF, 0xFB, 0x90, 0x00);
+		// 10 секунд при 38.28125 фрейма в секунду — 383-й фрейм
+		assertEquals(383, Mp3.frameForSeconds(data, 10));
+		assertEquals(0, Mp3.frameForSeconds(data, 0));
+		assertEquals(0, Mp3.frameForSeconds(data, -5));
+	}
+
+	@Test
+	void ignoresHeaderWithoutNextFrame() {
+		// заголовок на 0 обещает фрейм в 120 байт, но на его месте мусор:
+		// значит, это случайный синхро-байт, а не поток
+		byte[] data = new byte[300];
+		data[0] = (byte) 0xFF;
+		data[1] = (byte) 0xF3;
+		data[2] = (byte) 0x54;
+		data[3] = (byte) 0x00;
+		data[200] = (byte) 0xFF;
+		data[201] = (byte) 0xFB;
+		data[202] = (byte) 0x90;
+		data[203] = (byte) 0x00;
+		assertEquals(38.28125, Mp3.framesPerSecond(data), 1e-6);
+	}
+
+	@Test
 	void skipsId3TagBeforeFrame() {
 		byte[] data = stream(0xFF, 0xF3, 0x54, 0x00);
 		byte[] tagged = new byte[data.length + 16];

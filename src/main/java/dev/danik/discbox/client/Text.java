@@ -34,6 +34,18 @@ final class Text {
 		return text.substring(0, end) + "…";
 	}
 
+	/** Размер в «12.4 MB» — для строки кэша. */
+	static String size(long bytes) {
+		if (bytes < 1024) {
+			return bytes + " B";
+		}
+		double kilobytes = bytes / 1024.0;
+		if (kilobytes < 1024) {
+			return String.format("%.0f KB", kilobytes);
+		}
+		return String.format("%.1f MB", kilobytes / 1024.0);
+	}
+
 	/** Секунды в «м:сс». */
 	static String time(double seconds) {
 		long total = (long) Math.max(0, seconds);

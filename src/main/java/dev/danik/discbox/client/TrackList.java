@@ -28,14 +28,34 @@ final class TrackList {
 	private int h;
 	private int visibleRows;
 	private int scroll;
+	/** Строка «Показать ещё» под списком: её место резервируется при раскладке. */
+	private int footerY;
+	private boolean footer;
 
 	/** Раскладывает список в заданном прямоугольнике и подгоняет число строк. */
 	void layout(int x, int y, int w, int availableHeight) {
+		layout(x, y, w, availableHeight, false);
+	}
+
+	/**
+	 * То же, но с местом под строку «Показать ещё»: она занимает одну строку
+	 * списка, поэтому треки не наезжают на неё при прокрутке.
+	 */
+	void layout(int x, int y, int w, int availableHeight, boolean withFooter) {
 		this.x = x;
 		this.y = y;
 		this.w = w;
-		this.visibleRows = Math.max(2, availableHeight / ROW_H);
+		this.footer = withFooter;
+		int rows = Math.max(1, availableHeight / ROW_H);
+		this.visibleRows = Math.max(1, withFooter ? rows - 1 : rows);
 		this.h = visibleRows * ROW_H;
+		this.footerY = y + h;
+	}
+
+	/** Попал ли курсор в строку «Показать ещё». */
+	boolean footerHit(double mouseX, double mouseY) {
+		return footer && mouseX >= x && mouseX < x + w
+				&& mouseY >= footerY && mouseY < footerY + ROW_H;
 	}
 
 	int x() {
@@ -147,6 +167,19 @@ final class TrackList {
 					* scroll / (double) Math.max(1, tracks.size() - visibleRows));
 			graphics.fill(x + w - 6, barY, x + w - 3, barY + barHeight, Theme.alpha(Theme.BORDER, 0.75f));
 		}
+	}
+
+	/** Строка «Показать ещё»: подсказка, что тот же запрос можно повторить. */
+	void drawFooter(GuiGraphicsExtractor graphics, Font font, String label, double mouseX, double mouseY) {
+		if (!footer) {
+			return;
+		}
+		boolean hovered = footerHit(mouseX, mouseY);
+		if (hovered) {
+			Theme.row(graphics, x, footerY, w, ROW_H, Theme.ROW_HOVER);
+		}
+		graphics.text(font, Text.fit(font, label, w - 12), x + 6, footerY + 4,
+				hovered ? Theme.TEXT : Theme.TEXT_FAINT);
 	}
 
 	/** Правый край текста строки: с запасом под бегунок, когда список прокручивается. */

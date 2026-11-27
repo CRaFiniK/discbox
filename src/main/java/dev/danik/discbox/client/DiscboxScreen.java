@@ -324,7 +324,9 @@ public final class DiscboxScreen extends Screen {
 
 		int listY = searchFieldY + rowHeight + 6;
 		int listSpace = Math.max(2 * TrackList.ROW_H, nowTitleY - 8 - listY);
-		trackList.layout(contentX, listY, contentW, listSpace);
+		// место под «Показать ещё» резервируем всегда: иначе строка появлялась бы
+		// только после пересборки экрана, потому что раскладка считается здесь
+		trackList.layout(contentX, listY, contentW, listSpace, true);
 		// позиция с момента открытия нужна только на первой раскладке: при
 		// пересборке виджетов (HUD, смена сервиса, ресайз) сохраняем текущую
 		trackList.scrollTo(laidOut ? trackList.scroll() : saved.scroll(), currentTracks().size());
@@ -352,6 +354,9 @@ public final class DiscboxScreen extends Screen {
 
 		trackList.draw(graphics, font, currentTracks(), player.current(), mouseX, mouseY,
 				providerKey("discbox.list.empty", MusicProvider::emptyKey));
+		if (hasMoreResults()) {
+			trackList.drawFooter(graphics, font, Text.tr("discbox.list.more"), mouseX, mouseY);
+		}
 		drawNowPlaying(graphics, player);
 		drawVolume(graphics, mouseX, mouseY, player);
 
@@ -450,6 +455,15 @@ public final class DiscboxScreen extends Screen {
 		if (!Party.guest() && inside(mx, my, progressX, progressY - 6, progressW, 17)) {
 			draggingProgress = true;
 			seekTo(mx);
+			return true;
+		}
+
+		if (hasMoreResults() && trackList.footerHit(mx, my)) {
+			// повторяем тот же запрос: сервис отдаст следующую страницу
+			if (searchField != null) {
+				searchField.setValue(lastQuery);
+			}
+			doSearch();
 			return true;
 		}
 
@@ -721,6 +735,11 @@ public final class DiscboxScreen extends Screen {
 
 	private List<MusicTrack> currentTracks() {
 		return waveMode ? PlayerController.get().queue() : results;
+	}
+
+	/** Показывать ли «Показать ещё»: это поиск (не волна) и результат уже есть. */
+	private boolean hasMoreResults() {
+		return !waveMode && !results.isEmpty() && !lastQuery.isEmpty();
 	}
 
 	private void showFavorites() {

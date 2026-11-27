@@ -6,11 +6,13 @@ import dev.danik.discbox.provider.Playlist;
 import dev.danik.discbox.util.Errors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -29,6 +31,9 @@ public final class PlaylistScreen extends Screen {
 	private final MusicProvider provider;
 	private volatile List<Playlist> playlists = List.of(new Playlist(LIKED, "", -1));
 	private volatile String status = "";
+	/** Фильтр по названию: в длинной библиотеке иначе только колесо мыши. */
+	private EditBox filterField;
+	private String filter = "";
 
 	private int panelX;
 	private int panelY;
@@ -66,6 +71,15 @@ public final class PlaylistScreen extends Screen {
 				IconButton.Glyph.NONE, Component.translatable("discbox.button.back"),
 				IconButton.Tone.SECONDARY, button -> onClose()));
 
+		// фильтр по названию плейлиста — над списком, рядом с заголовком
+		filterField = new EditBox(font, listX + 76, panelY + 6, Math.max(50, listW - 76 - backW - 8), 16,
+				Component.translatable("discbox.library.filter"));
+		filterField.setMaxLength(60);
+		filterField.setHint(Component.translatable("discbox.library.filter"));
+		filterField.setValue(filter);
+		filterField.setResponder(text -> filter = text == null ? "" : text.trim().toLowerCase(Locale.ROOT));
+		addRenderableWidget(filterField);
+
 		status = Text.tr("discbox.library.loading", "");
 		provider.playlists().whenComplete((loaded, error) -> {
 			if (error != null) {
@@ -89,7 +103,7 @@ public final class PlaylistScreen extends Screen {
 		Theme.divider(graphics, x, y + 26, panelW);
 		graphics.text(font, Text.tr("discbox.library.title"), x + PAD, y + 10, Theme.ACCENT, true);
 
-		List<Playlist> entries = playlists;
+		List<Playlist> entries = filtered();
 		scroll = Math.max(0, Math.min(scroll, Math.max(0, entries.size() - visibleRows)));
 
 		Theme.well(graphics, listX, listY, listW, listH);
@@ -106,7 +120,7 @@ public final class PlaylistScreen extends Screen {
 				Theme.row(graphics, listX, rowY, listW, ROW_H, Theme.ROW_HOVER);
 			}
 
-			String title = LIKED.equals(entry.id()) ? Text.tr(provider.likedKey()) : entry.title();
+			String title = title(entry);
 			int textX = listX + 6;
 			if (LIKED.equals(entry.id())) {
 				Icons.heart(graphics, listX + 8, rowY + ROW_H / 2 - 1, Theme.ACCENT);
@@ -131,18 +145,19 @@ public final class PlaylistScreen extends Screen {
 		if (event.button() != LEFT_BUTTON) {
 			return super.mouseClicked(event, doubleClick);
 		}
-		int index = rowAt(event.x(), event.y());
+		List<Playlist> entries = filtered();
+		int index = rowAt(event.x(), event.y(), entries.size());
 		if (index < 0) {
 			return super.mouseClicked(event, doubleClick);
 		}
-		choose(playlists.get(index));
+		choose(entries.get(index));
 		return true;
 	}
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
 		if (inside(mouseX, mouseY, listX, listY, listW, listH)) {
-			int maxScroll = Math.max(0, playlists.size() - visibleRows);
+			int maxScroll = Math.max(0, filtered().size() - visibleRows);
 			scroll = Math.max(0, Math.min(maxScroll, scroll - (int) Math.signum(vertical)));
 			return true;
 		}
@@ -176,12 +191,27 @@ public final class PlaylistScreen extends Screen {
 		});
 	}
 
-	private int rowAt(double mouseX, double mouseY) {
+	/** Плейлисты с учётом строки фильтра. */
+	private List<Playlist> filtered() {
+		if (filter.isEmpty()) {
+			return playlists;
+		}
+		return playlists.stream()
+				.filter(playlist -> title(playlist).toLowerCase(Locale.ROOT).contains(filter))
+				.toList();
+	}
+
+	/** Название строки: «Мне нравится» берётся из подписей сервиса. */
+	private String title(Playlist playlist) {
+		return LIKED.equals(playlist.id()) ? Text.tr(provider.likedKey()) : playlist.title();
+	}
+
+	private int rowAt(double mouseX, double mouseY, int size) {
 		if (!inside(mouseX, mouseY, listX, listY, listW, listH)) {
 			return -1;
 		}
 		int index = scroll + (int) ((mouseY - listY) / ROW_H);
-		return index >= 0 && index < playlists.size() ? index : -1;
+		return index >= 0 && index < size ? index : -1;
 	}
 
 	private static boolean inside(double mouseX, double mouseY, int x, int y, int w, int h) {

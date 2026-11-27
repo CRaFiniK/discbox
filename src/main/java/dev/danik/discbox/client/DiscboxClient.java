@@ -21,7 +21,11 @@ public final class DiscboxClient implements ClientModInitializer {
 	public static final String MOD_ID = "discbox";
 
 	private static KeyMapping openKey;
-	private KeyMapping hudKey;
+	private static KeyMapping hudKey;
+	/** Медиа-клавиши: по умолчанию не назначены — игрок вешает их сам в управлении. */
+	private static KeyMapping playKey;
+	private static KeyMapping nextKey;
+	private static KeyMapping previousKey;
 	private NowPlayingHud nowPlayingHud;
 	/** Экран, из которого открыли плеер: туда же возвращаемся по Escape. */
 	private static Screen returnTo;
@@ -49,6 +53,21 @@ public final class DiscboxClient implements ClientModInitializer {
 		return openKey != null && openKey.matches(event);
 	}
 
+	/** Нажата ли привязка карточки «сейчас играет». */
+	static boolean isHudKey(KeyEvent event) {
+		return hudKey != null && hudKey.matches(event);
+	}
+
+	/**
+	 * Скрывает или показывает карточку. Вынесено из тика, потому что на экранах
+	 * меню привязки не опрашиваются: там эту клавишу ловит {@link ScreenHud}.
+	 */
+	static void toggleHud() {
+		DiscboxConfig settings = DiscboxConfig.get();
+		settings.hudHidden = !settings.hudHidden;
+		settings.save();
+	}
+
 	@Override
 	public void onInitializeClient() {
 		DiscboxConfig config = DiscboxConfig.get();
@@ -61,7 +80,7 @@ public final class DiscboxClient implements ClientModInitializer {
 		player.setVolume(config.volume);
 		// очередь и режимы из прошлого запуска: трек виден, но сам не играет
 		player.restore(config.queue.stream().map(DiscboxConfig.SavedTrack::toTrack).toList(),
-				config.queueIndex, config.queueWave);
+				config.queueIndex, config.queueWave, config.queuePosition);
 		player.setShuffle(config.shuffle);
 		player.setRepeat(PlayerController.parseRepeat(config.repeat));
 
@@ -70,6 +89,14 @@ public final class DiscboxClient implements ClientModInitializer {
 				new KeyMapping("key." + MOD_ID + ".open", InputConstants.KEY_M, category));
 		hudKey = KeyMappingHelper.registerKeyMapping(
 				new KeyMapping("key." + MOD_ID + ".hud", InputConstants.KEY_H, category));
+		// -1 — «не назначено»: медиа-клавиши клавиатуры игра отдаёт только через
+		// управление, поэтому по умолчанию они свободны и не мешают другим модам
+		playKey = KeyMappingHelper.registerKeyMapping(
+				new KeyMapping("key." + MOD_ID + ".playpause", -1, category));
+		nextKey = KeyMappingHelper.registerKeyMapping(
+				new KeyMapping("key." + MOD_ID + ".next", -1, category));
+		previousKey = KeyMappingHelper.registerKeyMapping(
+				new KeyMapping("key." + MOD_ID + ".previous", -1, category));
 
 		nowPlayingHud = new NowPlayingHud();
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "now_playing"), nowPlayingHud);
@@ -83,9 +110,19 @@ public final class DiscboxClient implements ClientModInitializer {
 				openPlayer();
 			}
 			while (hudKey.consumeClick()) {
-				DiscboxConfig settings = DiscboxConfig.get();
-				settings.hudHidden = !settings.hudHidden;
-				settings.save();
+				toggleHud();
+			}
+			PlayerController music = PlayerController.get();
+			while (playKey.consumeClick()) {
+				if (music.current() != null) {
+					music.togglePause();
+				}
+			}
+			while (nextKey.consumeClick()) {
+				music.next();
+			}
+			while (previousKey.consumeClick()) {
+				music.previous();
 			}
 		});
 	}

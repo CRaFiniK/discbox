@@ -142,5 +142,29 @@
 	"discbox.theme.preview": "Предпросмотр",
 	"discbox.theme.preview.track": "Название трека",
 	"discbox.theme.preview.artist": "Исполнитель",
-	"discbox.theme.hex": "Цвет в HEX"
+	"discbox.theme.hex": "Цвет в HEX",
+
+	"discbox.status.noProvider": "Сервис «%s» не подключён",
+	"discbox.status.loading": "Загружаю: %s",
+	"discbox.status.skipping": "Пропускаю: %s",
+	"discbox.status.appending": "Догружаю волну…",
+	"discbox.status.waveEnd": "Волна закончилась: новых треков сервис не дал",
+	"discbox.status.waveError": "Не удалось догрузить: %s",
+
+	"discbox.list.more": "Показать ещё",
+
+	"discbox.cache.info": "Кэш треков: %s файлов · %s",
+	"discbox.button.clearCache": "Очистить",
+
+	"discbox.party.reconnecting": "Нет связи с релеем — переподключаюсь (%s с)",
+	"discbox.party.relay.label": "Адрес релея",
+	"discbox.party.relay": "https://relay.example.com",
+	"discbox.party.relay.saved": "Релей: %s",
+	"discbox.button.saveRelay": "Сохранить",
+
+	"discbox.library.filter": "Фильтр плейлистов",
+
+	"key.discbox.playpause": "Играть / пауза",
+	"key.discbox.next": "Следующий трек",
+	"key.discbox.previous": "Предыдущий трек"
 }

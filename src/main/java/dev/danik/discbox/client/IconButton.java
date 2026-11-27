@@ -1,5 +1,6 @@
 package dev.danik.discbox.client;
 
+import dev.danik.discbox.player.Repeat;
 import dev.danik.discbox.config.DiscboxConfig;
 import dev.danik.discbox.party.Party;
 import dev.danik.discbox.player.PlayerController;
@@ -185,9 +186,9 @@ final class IconButton extends Button {
 				case SHUFFLE -> Icons.shuffle(graphics, iconX, centerY,
 						PlayerController.get().shuffle() ? Theme.ACCENT : contentColor);
 				case REPEAT -> {
-					boolean on = PlayerController.get().repeat() != PlayerController.Repeat.OFF;
+					boolean on = PlayerController.get().repeat() != Repeat.OFF;
 					Icons.repeat(graphics, iconX, centerY, enabled && on ? Theme.ACCENT : contentColor);
-					if (enabled && PlayerController.get().repeat() == PlayerController.Repeat.ONE) {
+					if (enabled && PlayerController.get().repeat() == Repeat.ONE) {
 						Icons.dot(graphics, iconX, centerY, Theme.ACCENT);
 					}
 				}

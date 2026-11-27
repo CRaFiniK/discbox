@@ -19,7 +19,7 @@ import net.minecraft.network.chat.Component;
  */
 public final class PartyScreen extends Screen {
 	private static final int PANEL_W = 340;
-	private static final int PANEL_H = 176;
+	private static final int PANEL_H = 208;
 	private static final int PAD = 10;
 	private static final int ROW_H = 20;
 	private static final int FIELD_H = 18;
@@ -32,6 +32,8 @@ public final class PartyScreen extends Screen {
 	private int contentW;
 
 	private EditBox codeField;
+	/** Адрес релея: публичный по умолчанию, но его видно и можно сменить. */
+	private EditBox relayField;
 	/** «Скопировано» живёт до пересборки экрана, а не в статическом Party. */
 	private String note = "";
 
@@ -62,19 +64,19 @@ public final class PartyScreen extends Screen {
 			int copyW = Math.max(70, font.width(Text.tr("discbox.button.copy")) + 20);
 			int stopW = Math.min(contentW - 6 - copyW,
 					Math.max(90, font.width(Text.tr("discbox.button.stopHost")) + 20));
-			addRenderableWidget(IconButton.of(contentX, bottom - 62, stopW, ROW_H,
+			addRenderableWidget(IconButton.of(contentX, bottom - 74, stopW, ROW_H,
 					IconButton.Glyph.NONE, Component.translatable("discbox.button.stopHost"),
 					IconButton.Tone.SECONDARY, button -> {
 						Party.stop();
 						refresh();
 					}));
-			addRenderableWidget(IconButton.of(contentX + stopW + 6, bottom - 62, copyW, ROW_H,
+			addRenderableWidget(IconButton.of(contentX + stopW + 6, bottom - 74, copyW, ROW_H,
 					IconButton.Glyph.NONE, Component.translatable("discbox.button.copy"),
 					IconButton.Tone.SECONDARY, button -> copyInvite()));
 			return;
 		}
 		if (Party.guest()) {
-			addRenderableWidget(IconButton.of(contentX, bottom - 62, 108, ROW_H,
+			addRenderableWidget(IconButton.of(contentX, bottom - 74, 108, ROW_H,
 					IconButton.Glyph.NONE, Component.translatable("discbox.button.leave"),
 					IconButton.Tone.SECONDARY, button -> {
 						Party.stop();
@@ -91,7 +93,6 @@ public final class PartyScreen extends Screen {
 					refresh();
 				}));
 
-		// адрес релея у всех один, поэтому гость вписывает только код
 		int fieldY = panelY + 82;
 		int joinW = 96;
 		int codeW = contentW - 6 - joinW;
@@ -107,6 +108,18 @@ public final class PartyScreen extends Screen {
 		addRenderableWidget(IconButton.of(contentX + codeW + 6, fieldY, joinW, FIELD_H,
 				IconButton.Glyph.NONE, Component.translatable("discbox.button.join"),
 				IconButton.Tone.SECONDARY, button -> join()));
+
+		// адрес релея виден и меняется здесь: правка конфига руками не нужна
+		int relayY = panelY + 114;
+		relayField = new EditBox(font, contentX, relayY, codeW, FIELD_H,
+				Component.translatable("discbox.party.relay"));
+		relayField.setMaxLength(200);
+		relayField.setHint(Component.literal(DiscboxConfig.DEFAULT_RELAY));
+		relayField.setValue(config.relayUrl == null ? "" : config.relayUrl);
+		addRenderableWidget(relayField);
+		addRenderableWidget(IconButton.of(contentX + codeW + 6, relayY, joinW, FIELD_H,
+				IconButton.Glyph.NONE, Component.translatable("discbox.button.saveRelay"),
+				IconButton.Tone.SECONDARY, button -> saveRelay()));
 	}
 
 	/** Роль поменялась — пересобираем виджеты под новое состояние. */
@@ -120,6 +133,15 @@ public final class PartyScreen extends Screen {
 		String invite = Party.code();
 		Minecraft.getInstance().keyboardHandler.setClipboard(invite);
 		note = Text.tr("discbox.party.copied", invite);
+	}
+
+	/** Сохраняет адрес релея: пусто — возвращаемся к публичному. */
+	private void saveRelay() {
+		DiscboxConfig config = DiscboxConfig.get();
+		String value = relayField == null ? "" : relayField.getValue().trim();
+		config.relayUrl = value.isEmpty() ? DiscboxConfig.DEFAULT_RELAY : value;
+		config.save();
+		note = Text.tr("discbox.party.relay.saved", Party.relayHost());
 	}
 
 	private void join() {
@@ -167,11 +189,13 @@ public final class PartyScreen extends Screen {
 			graphics.text(font, Text.fit(font, line, contentW), contentX, panelY + 58, Theme.TEXT_DIM);
 		} else {
 			graphics.text(font, Text.tr("discbox.party.join.title"), contentX, panelY + 68, Theme.TEXT_DIM);
+			graphics.text(font, Text.tr("discbox.party.relay.label"), contentX, panelY + 104,
+					Theme.TEXT_FAINT);
 		}
 
 		String status = note.isEmpty() ? Party.status() : note;
 		if (!status.isEmpty()) {
-			graphics.text(font, Text.fit(font, status, contentW - 80), contentX, panelY + panelH - 32,
+			graphics.text(font, Text.fit(font, status, contentW - 80), contentX, panelY + panelH - 44,
 					Theme.TEXT_FAINT);
 		}
 	}

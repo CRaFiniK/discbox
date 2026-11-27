@@ -2,6 +2,7 @@ package dev.danik.discbox.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.annotations.SerializedName;
 import dev.danik.discbox.provider.MusicTrack;
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -55,15 +56,32 @@ public final class DiscboxConfig {
 	public List<SavedTrack> queue = new ArrayList<>();
 	public int queueIndex = -1;
 	public boolean queueWave = false;
+	/** С какой секунды продолжать сохранённый трек (0 — с начала). */
+	public double queuePosition = 0;
+	/** Выравнивать громкость между треками: пик измеряется в фоне. */
+	public boolean normalizeVolume = true;
 
-	/** Трек в конфиге: записываем поля явно, чтобы файл читался после обновлений. */
+	/**
+	 * Трек в конфиге: записываем поля явно, чтобы файл читался после обновлений.
+	 *
+	 * <p>В файле ключи короткие ({@code p}, {@code i}, {@code t}): очередь из
+	 * сотни треков иначе раздувала конфиг в разы. Старые длинные имена читаются
+	 * через {@code alternate}, поэтому сохранённые очереди не теряются.</p>
+	 */
 	public static final class SavedTrack {
+		@SerializedName(value = "p", alternate = "providerId")
 		public String providerId = "";
+		@SerializedName(value = "i", alternate = "id")
 		public String id = "";
+		@SerializedName(value = "a", alternate = "albumId")
 		public String albumId = "";
+		@SerializedName(value = "t", alternate = "title")
 		public String title = "";
+		@SerializedName(value = "ar", alternate = "artists")
 		public String artists = "";
+		@SerializedName(value = "d", alternate = "durationMs")
 		public long durationMs;
+		@SerializedName(value = "u", alternate = "artworkUrl")
 		public String artworkUrl = "";
 
 		public static SavedTrack of(MusicTrack track) {

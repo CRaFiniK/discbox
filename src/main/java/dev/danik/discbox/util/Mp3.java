@@ -36,9 +36,44 @@ public final class Mp3 {
 				continue;
 			}
 			int samplesPerFrame = version == 3 ? 1152 : 576;
+			// проверяем, что это настоящий поток, а не случайный «синхро-байт»:
+			// следующий фрейм должен начинаться там, где кончается этот
+			int length = frameLength(header, version, bitrate, rate);
+			int next = i + length;
+			if (length > 0 && next + 1 < audio.length && !isSync(audio, next)) {
+				continue;
+			}
 			return rate / (double) samplesPerFrame;
 		}
 		return FALLBACK_FRAMES_PER_SECOND;
+	}
+
+	/** Номер фрейма, с которого начинается указанная секунда (для перемотки). */
+	public static int frameForSeconds(byte[] audio, double seconds) {
+		double from = Math.max(0, seconds);
+		long frame = Math.round(from * framesPerSecond(audio));
+		return (int) Math.min(Integer.MAX_VALUE, Math.max(0, frame));
+	}
+
+	/** Начинается ли на этой позиции заголовок фрейма. */
+	private static boolean isSync(byte[] audio, int offset) {
+		return offset + 1 < audio.length
+				&& (audio[offset] & 0xFF) == 0xFF
+				&& (audio[offset + 1] & 0xE0) == 0xE0;
+	}
+
+	/** Длина фрейма в байтах: по ней проверяется, что заголовок не случайный. */
+	private static int frameLength(int header, int version, int bitrateIndex, int sampleRate) {
+		int[] mpeg1 = {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320};
+		int[] mpeg2 = {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160};
+		int[] table = version == 3 ? mpeg1 : mpeg2;
+		if (bitrateIndex <= 0 || bitrateIndex >= table.length) {
+			return 0;
+		}
+		int padding = (header >>> 9) & 0x1;
+		// MPEG-1: 144 * битрейт / частота, MPEG-2 и 2.5: вдвое короче
+		int coefficient = version == 3 ? 144 : 72;
+		return coefficient * table[bitrateIndex] * 1000 / sampleRate + padding;
 	}
 
 	/** Частота дискретизации из заголовка фрейма (0 — версия/индекс не распознаны). */

@@ -222,7 +222,7 @@ public final class VkApi {
 				});
 	}
 
-	private static IOException apiError(JsonObject error) {
+	static IOException apiError(JsonObject error) {
 		int code = error.has("error_code") ? error.get("error_code").getAsInt() : 0;
 		String text = switch (code) {
 			case 5 -> "Токен VK не принят — скопируй его целиком";
@@ -250,7 +250,7 @@ public final class VkApi {
 		return tracks;
 	}
 
-	private static MusicTrack map(JsonObject audio) {
+	static MusicTrack map(JsonObject audio) {
 		if (audio == null) {
 			return null;
 		}

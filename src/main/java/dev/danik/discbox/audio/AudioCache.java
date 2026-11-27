@@ -72,6 +72,42 @@ public final class AudioCache {
 		}
 	}
 
+	/** Сколько файлов сейчас в кэше. */
+	public int count() {
+		return listFiles().size();
+	}
+
+	/** Сколько байт занимает кэш. */
+	public long bytes() {
+		return listFiles().stream().mapToLong(AudioCache::size).sum();
+	}
+
+	/** Удаляет весь кэш: следующий запуск трека снова пойдёт в сеть. */
+	public void clear() {
+		for (Path file : listFiles()) {
+			try {
+				Files.deleteIfExists(file);
+			} catch (IOException error) {
+				LOGGER.debug("discbox: файл кэша не удалился: {}", error.toString());
+			}
+		}
+	}
+
+	/** Файлы кэша без недописанных «.part». */
+	private List<Path> listFiles() {
+		if (!Files.isDirectory(dir)) {
+			return List.of();
+		}
+		try (Stream<Path> stream = Files.list(dir)) {
+			return stream.filter(Files::isRegularFile)
+					.filter(path -> !path.getFileName().toString().endsWith(".part"))
+					.toList();
+		} catch (IOException error) {
+			LOGGER.warn("discbox: не удалось посмотреть кэш: {}", error.toString());
+			return List.of();
+		}
+	}
+
 	private Path file(String key) {
 		return dir.resolve(key.replaceAll("[^a-zA-Z0-9._-]", "_") + ".mp3");
 	}

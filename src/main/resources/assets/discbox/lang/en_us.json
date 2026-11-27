@@ -142,5 +142,29 @@
 	"discbox.theme.preview": "Preview",
 	"discbox.theme.preview.track": "Track title",
 	"discbox.theme.preview.artist": "Artist",
-	"discbox.theme.hex": "HEX color"
+	"discbox.theme.hex": "HEX color",
+
+	"discbox.status.noProvider": "The service “%s” is not connected",
+	"discbox.status.loading": "Loading: %s",
+	"discbox.status.skipping": "Skipping: %s",
+	"discbox.status.appending": "Loading more of the wave…",
+	"discbox.status.waveEnd": "The wave is over: the service has no new tracks",
+	"discbox.status.waveError": "Could not load more: %s",
+
+	"discbox.list.more": "Show more results",
+
+	"discbox.cache.info": "Track cache: %s files · %s",
+	"discbox.button.clearCache": "Clear cache",
+
+	"discbox.party.reconnecting": "No connection to the relay — reconnecting (%s s)",
+	"discbox.party.relay.label": "Relay server address",
+	"discbox.party.relay": "https://relay.example.com",
+	"discbox.party.relay.saved": "Relay: %s",
+	"discbox.button.saveRelay": "Save",
+
+	"discbox.library.filter": "Filter playlists",
+
+	"key.discbox.playpause": "Play / pause",
+	"key.discbox.next": "Next track",
+	"key.discbox.previous": "Previous track"
 }

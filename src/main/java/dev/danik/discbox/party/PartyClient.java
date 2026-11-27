@@ -29,8 +29,10 @@ final class PartyClient {
 	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
 	/** Как часто спрашиваем состояние: чаще — точнее синхронизация. */
 	private static final int POLL_MS = 500;
-	/** Сколько неудачных запросов подряд терпим, прежде чем отключиться. */
-	private static final int MAX_FAILURES = 12;
+	/** На паузе синхронизация не нужна так часто: экономим запросы к релею. */
+	private static final int POLL_PAUSED_MS = 2000;
+	/** Предел паузы при обрыве связи. */
+	private static final int MAX_BACKOFF_MS = 30000;
 
 	private final String base;
 	private final String code;
@@ -61,42 +63,27 @@ final class PartyClient {
 	private void loop() {
 		int failures = 0;
 		while (running) {
+			int wait = POLL_MS;
 			try {
 				JsonObject sync = fetchSync();
 				if (!running) {
 					return;
 				}
+				// 403/404 уже закрыли сеанс: повторять нечего
+				if (!Party.guest()) {
+					return;
+				}
 				if (sync == null) {
-					if (++failures >= MAX_FAILURES) {
-						Party.failGuest("discbox.party.offline");
-						return;
+					failures++;
+					wait = backoff(failures);
+					// обрыв не рвёт вечеринку: ждём и возвращаемся, когда связь есть
+					Party.setStatus("discbox.party.reconnecting", retrySeconds(wait));
+				} else {
+					if (failures > 0) {
+						LOGGER.info("discbox: связь с хостом восстановлена");
 					}
-					sleep(POLL_MS);
-					continue;
-				}
-				failures = 0;
-
-				String host = text(sync, "host");
-				if (!host.isEmpty()) {
-					Party.setHostName(host);
-				}
-				// одинаковые ли сборки: от версии зависит формат /sync и /audio
-				String version = text(sync, "version");
-				if (!version.isEmpty() && !version.equals(Party.modVersion())) {
-					Party.setCompatWarning(version);
-				} else {
-					Party.clearCompatWarning();
-				}
-
-				JsonObject trackJson = sync.has("track") && sync.get("track").isJsonObject()
-						? sync.getAsJsonObject("track")
-						: null;
-				if (trackJson == null) {
-					PlayerController.get().clearRemote();
-					currentKey = "";
-					Party.setStatus("discbox.party.waiting", host);
-				} else {
-					playTrack(trackJson, sync, host);
+					failures = 0;
+					wait = handleSync(sync);
 				}
 			} catch (InterruptedException interrupted) {
 				Thread.currentThread().interrupt();
@@ -107,16 +94,56 @@ final class PartyClient {
 				}
 				failures++;
 				LOGGER.debug("discbox: опрос хоста не удался ({}): {}", failures, error.toString());
-				if (failures >= MAX_FAILURES) {
-					Party.failGuest("discbox.party.offline");
-					return;
-				}
+				wait = backoff(failures);
+				Party.setStatus("discbox.party.reconnecting", retrySeconds(wait));
 			}
 
-			if (!sleep(POLL_MS)) {
+			if (!sleep(wait)) {
 				return;
 			}
 		}
+	}
+
+	/**
+	 * Разбор состояния хоста.
+	 *
+	 * @return пауза до следующего опроса: на паузе спрашиваем реже
+	 */
+	private int handleSync(JsonObject sync) throws IOException, InterruptedException {
+		String host = text(sync, "host");
+		if (!host.isEmpty()) {
+			Party.setHostName(host);
+		}
+		// одинаковые ли сборки: от версии зависит формат /sync и /audio
+		String version = text(sync, "version");
+		if (!version.isEmpty() && !version.equals(Party.modVersion())) {
+			Party.setCompatWarning(version);
+		} else {
+			Party.clearCompatWarning();
+		}
+
+		JsonObject trackJson = sync.has("track") && sync.get("track").isJsonObject()
+				? sync.getAsJsonObject("track")
+				: null;
+		if (trackJson == null) {
+			PlayerController.get().clearRemote();
+			currentKey = "";
+			Party.setStatus("discbox.party.waiting", host);
+			return POLL_PAUSED_MS;
+		}
+		boolean playing = sync.has("playing") && sync.get("playing").getAsBoolean();
+		playTrack(trackJson, sync, host);
+		return playing ? POLL_MS : POLL_PAUSED_MS;
+	}
+
+	/** Пауза при обрыве: 1, 2, 4, 8, 16 с, дальше — не дольше 30 с. */
+	private static int backoff(int failures) {
+		int shift = Math.min(Math.max(0, failures - 1), 5);
+		return Math.min(MAX_BACKOFF_MS, 1000 << shift);
+	}
+
+	private static int retrySeconds(int millis) {
+		return Math.max(1, Math.round(millis / 1000f));
 	}
 
 	/** Смена трека — скачиваем байты и стартуем; тот же трек — только сверяем позицию. */

@@ -1,6 +1,7 @@
 package dev.danik.discbox.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.danik.discbox.audio.AudioCache;
 import dev.danik.discbox.config.DiscboxConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -87,6 +88,9 @@ final class ThemeScreen extends Screen {
 		int buttonY = panelY + panelH - PAD - 18;
 		addRenderableWidget(IconButton.of(panelX + PAD, buttonY, buttonW, 18, IconButton.Glyph.NONE,
 				Component.translatable("discbox.button.reset"), IconButton.Tone.SECONDARY, button -> reset()));
+		addRenderableWidget(IconButton.of(panelX + PAD + buttonW + 6, buttonY, buttonW, 18,
+				IconButton.Glyph.NONE, Component.translatable("discbox.button.clearCache"),
+				IconButton.Tone.SECONDARY, button -> clearCache()));
 		addRenderableWidget(IconButton.of(panelX + panelW - PAD - buttonW, buttonY, buttonW, 18,
 				IconButton.Glyph.NONE, Component.translatable("discbox.button.done"),
 				IconButton.Tone.SECONDARY, button -> onClose()));
@@ -103,6 +107,21 @@ final class ThemeScreen extends Screen {
 
 		drawList(graphics, mouseX, mouseY);
 		drawEditor(graphics);
+
+		// кэш треков: видно, сколько он занимает, и можно очистить
+		graphics.text(font, Text.fit(font, cacheText(), panelW - PAD * 2), panelX + PAD,
+				panelY + panelH - 30, Theme.TEXT_FAINT);
+	}
+
+	/** «Кэш треков: 12 файлов · 84.3 MB». */
+	private String cacheText() {
+		AudioCache cache = AudioCache.get();
+		return Text.tr("discbox.cache.info", cache.count(), Text.size(cache.bytes()));
+	}
+
+	/** Очистка кэша: следующий запуск трека снова пойдёт в сеть. */
+	private void clearCache() {
+		AudioCache.get().clear();
 	}
 
 	private void drawList(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
