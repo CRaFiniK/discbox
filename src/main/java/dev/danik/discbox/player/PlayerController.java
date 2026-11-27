@@ -591,14 +591,18 @@ public final class PlayerController {
 			if (queue.isEmpty() || index < 0) {
 				return;
 			}
-			int nextIndex = index + 1;
-			if (nextIndex >= queue.size()) {
-				if (endless) {
-					return; // волна ещё не догрузилась — предзагрузим со следующего трека
-				}
-				nextIndex = 0;
+			boolean last = index + 1 >= queue.size();
+			QueueRules.Step step = QueueRules.advance(true, last, queue.size(), endless, repeat, shuffle);
+			if (step != QueueRules.Step.PLAY) {
+				return;
 			}
-			if (nextIndex == index) {
+			// shuffle выбирает случайный трек в advance(): заранее не угадаешь,
+			// поэтому кроссфейд в перемешивании пропускаем
+			if (shuffle) {
+				return;
+			}
+			int nextIndex = QueueRules.nextIndex(index, queue.size(), shuffle);
+			if (nextIndex < 0 || nextIndex >= queue.size() || nextIndex == index) {
 				return;
 			}
 			next = queue.get(nextIndex);
@@ -850,13 +854,25 @@ public final class PlayerController {
 			if (queue.isEmpty() || index < 0) {
 				return;
 			}
-			int nextIndex = index + 1;
-			// конец очереди (и волна, которой ещё нет) — обычный переход
-			if (nextIndex >= queue.size()) {
+			boolean last = index + 1 >= queue.size();
+			QueueRules.Step step = QueueRules.advance(true, last, queue.size(), endless, repeat, shuffle);
+			if (step != QueueRules.Step.PLAY) {
+				return;
+			}
+			// shuffle выбирает случайный трек в advance(): заранее не угадаешь,
+			// поэтому кроссфейд в перемешивании пропускаем
+			if (shuffle) {
+				return;
+			}
+			int nextIndex = QueueRules.nextIndex(index, queue.size(), shuffle);
+			if (nextIndex < 0 || nextIndex >= queue.size() || nextIndex == index) {
 				return;
 			}
 			next = queue.get(nextIndex);
 			if (!sameTrack(prefetched, next) || prefetchedAudio == null) {
+				// кроссфейд не успел подготовиться: подталкиваем предзагрузку,
+				// чтобы следующий переход мог пройти без разрыва
+				prefetchNext();
 				return;
 			}
 			bytes = prefetchedAudio;
@@ -865,6 +881,7 @@ public final class PlayerController {
 			index = nextIndex;
 			current = next;
 			currentAudio = bytes;
+			pausedAt = 0;
 			trackGain = 1f;
 		}
 		audio.play(bytes, 0, () -> finishTrack(next), this::onAudioFailure, crossfade);

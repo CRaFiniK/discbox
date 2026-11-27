@@ -36,7 +36,13 @@ public final class DiscboxClient implements ClientModInitializer {
 	 */
 	static void openPlayer() {
 		Minecraft minecraft = Minecraft.getInstance();
-		returnTo = minecraft.gui.screen();
+		Screen current = minecraft.gui.screen();
+		if (current instanceof DiscboxScreen) {
+			return;
+		}
+		// не запоминаем экраны мода — иначе Escape ходил бы по кругу
+		returnTo = (current instanceof PlaylistScreen || current instanceof ThemeScreen
+				|| current instanceof PartyScreen || current instanceof EqualizerScreen) ? null : current;
 		minecraft.setScreenAndShow(new DiscboxScreen());
 	}
 
