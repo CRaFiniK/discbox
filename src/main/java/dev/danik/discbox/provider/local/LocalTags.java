@@ -3,7 +3,11 @@ package dev.danik.discbox.provider.local;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 
@@ -20,6 +24,8 @@ final class LocalTags {
 	private static final int MAX_TAG_BYTES = 8 * 1024 * 1024;
 	/** Сколько байт читаем при поиске первого фрейма. */
 	private static final int MAX_PROBE_BYTES = 256 * 1024;
+	/** Теги на русском почти всегда в этой кодировке, хотя ID3 объявляет latin-1. */
+	private static final Charset WINDOWS_1251 = Charset.forName("windows-1251");
 
 	record Tags(String title, String artist, long durationMs, byte[] cover) {
 	}
@@ -112,11 +118,54 @@ final class LocalTags {
 			return "";
 		}
 		int encoding = body[offset] & 0xFF;
-		int start = offset + 1;
-		int size = length - 1;
-		String value = new String(body, start, size, charset(encoding)).trim();
+		return decode(body, offset + 1, length - 1, encoding);
+	}
+
+	/**
+	 * Строка кадра: UTF-16 и UTF-8 читаются по объявленной кодировке, а
+	 * «ISO-8859-1» — это почти всегда Windows-1251: в latin-1 русское название
+	 * выглядело бы как «Ð¢ÐµÐºÑÑ».
+	 */
+	private static String decode(byte[] body, int offset, int length, int encoding) {
+		if (length <= 0) {
+			return "";
+		}
+		String value;
+		if (encoding == 1 || encoding == 2) {
+			value = new String(body, offset, length, StandardCharsets.UTF_16);
+		} else if (encoding == 3) {
+			value = new String(body, offset, length, StandardCharsets.UTF_8);
+		} else {
+			value = legacy(body, offset, length);
+		}
 		// в UTF-16 после строки остаётся выравнивающий нулевой байт
 		return value.replace("\u0000", "").trim();
+	}
+
+	/**
+	 * Латинская строка ID3: чистый ASCII берём как есть, корректный UTF-8 — как
+	 * UTF-8, всё остальное считаем Windows-1251. Так читаются и латинские теги,
+	 * и русские, которые писали старые редакторы.
+	 */
+	private static String legacy(byte[] body, int offset, int length) {
+		boolean ascii = true;
+		for (int i = offset; i < offset + length; i++) {
+			if (body[i] < 0) {
+				ascii = false;
+				break;
+			}
+		}
+		if (ascii) {
+			return new String(body, offset, length, StandardCharsets.US_ASCII);
+		}
+		CharsetDecoder utf8 = StandardCharsets.UTF_8.newDecoder()
+				.onMalformedInput(CodingErrorAction.REPORT)
+				.onUnmappableCharacter(CodingErrorAction.REPORT);
+		try {
+			return utf8.decode(ByteBuffer.wrap(body, offset, length)).toString();
+		} catch (CharacterCodingException error) {
+			return new String(body, offset, length, WINDOWS_1251);
+		}
 	}
 
 	/** Картинка кадра APIC: mime, тип, описание, затем байты изображения. */
@@ -160,13 +209,6 @@ final class LocalTags {
 		return image.length == 0 ? null : image;
 	}
 
-	private static Charset charset(int encoding) {
-		return switch (encoding) {
-			case 1, 2 -> StandardCharsets.UTF_16;
-			default -> StandardCharsets.ISO_8859_1;
-		};
-	}
-
 	// ---------------------------------------------------------------- ID3v1
 
 	private static void readId3v1(RandomAccessFile raf, Fields fields) {
@@ -181,8 +223,8 @@ final class LocalTags {
 			if (tail[0] != 'T' || tail[1] != 'A' || tail[2] != 'G') {
 				return;
 			}
-			String title = new String(tail, 3, 30, StandardCharsets.ISO_8859_1).trim();
-			String artist = new String(tail, 33, 30, StandardCharsets.ISO_8859_1).trim();
+			String title = legacy(tail, 3, 30);
+			String artist = legacy(tail, 33, 30);
 			if (fields.title.isEmpty()) {
 				fields.title = title;
 			}

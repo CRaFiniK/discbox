@@ -13,6 +13,9 @@
 	"entrypoints": {
 		"client": [
 			"dev.danik.discbox.client.DiscboxClient"
+		],
+		"modmenu": [
+			"dev.danik.discbox.client.DiscboxModMenu"
 		]
 	},
 	"depends": {

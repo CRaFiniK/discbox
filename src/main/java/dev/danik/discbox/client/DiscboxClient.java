@@ -2,8 +2,10 @@ package dev.danik.discbox.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.danik.discbox.config.DiscboxConfig;
+import dev.danik.discbox.discord.DiscordRpc;
 import dev.danik.discbox.player.PlayerController;
 import dev.danik.discbox.provider.MusicProviders;
+import dev.danik.discbox.provider.audius.AudiusMusicProvider;
 import dev.danik.discbox.provider.local.LocalFilesProvider;
 import dev.danik.discbox.provider.vk.VkMusicProvider;
 import dev.danik.discbox.provider.yandex.YandexMusicProvider;
@@ -26,6 +28,10 @@ public final class DiscboxClient implements ClientModInitializer {
 	private static KeyMapping playKey;
 	private static KeyMapping nextKey;
 	private static KeyMapping previousKey;
+	/** Коды медиа-клавиш GLFW: предыдущий трек, следующий трек, пауза. */
+	private static final int MEDIA_PREVIOUS = 176;
+	private static final int MEDIA_NEXT = 177;
+	private static final int MEDIA_PLAY_PAUSE = 179;
 	private NowPlayingHud nowPlayingHud;
 
 	/**
@@ -106,6 +112,7 @@ public final class DiscboxClient implements ClientModInitializer {
 
 		MusicProviders.register(new YandexMusicProvider());
 		MusicProviders.register(new VkMusicProvider());
+		MusicProviders.register(new AudiusMusicProvider());
 		MusicProviders.register(new LocalFilesProvider());
 		Theme.load(config.theme);
 		PlayerController player = PlayerController.get();
@@ -122,14 +129,14 @@ public final class DiscboxClient implements ClientModInitializer {
 				new KeyMapping("key." + MOD_ID + ".open", InputConstants.KEY_M, category));
 		hudKey = KeyMappingHelper.registerKeyMapping(
 				new KeyMapping("key." + MOD_ID + ".hud", InputConstants.KEY_H, category));
-		// UNKNOWN (scancode 0 в SDL3) — «не назначено»: медиа-клавиши клавиатуры игра
-		// отдаёт только через управление, поэтому по умолчанию они свободны
+		// По умолчанию — настоящие медиа-клавиши клавиатуры (GLFW: 176/177/179),
+		// поэтому транспорт работает без настройки; переназначить можно в управлении
 		playKey = KeyMappingHelper.registerKeyMapping(
-				new KeyMapping("key." + MOD_ID + ".playpause", InputConstants.UNKNOWN.getValue(), category));
+				new KeyMapping("key." + MOD_ID + ".playpause", MEDIA_PLAY_PAUSE, category));
 		nextKey = KeyMappingHelper.registerKeyMapping(
-				new KeyMapping("key." + MOD_ID + ".next", InputConstants.UNKNOWN.getValue(), category));
+				new KeyMapping("key." + MOD_ID + ".next", MEDIA_NEXT, category));
 		previousKey = KeyMappingHelper.registerKeyMapping(
-				new KeyMapping("key." + MOD_ID + ".previous", InputConstants.UNKNOWN.getValue(), category));
+				new KeyMapping("key." + MOD_ID + ".previous", MEDIA_PREVIOUS, category));
 		sanitizeUnbound(playKey, nextKey, previousKey);
 
 		nowPlayingHud = new NowPlayingHud();
@@ -137,6 +144,9 @@ public final class DiscboxClient implements ClientModInitializer {
 
 		// Карточка в меню: там её можно таскать по экрану и управлять музыкой даже без мира.
 		ScreenHud.register();
+
+		// Rich Presence в Discord: включается сам, если в конфиге есть client_id
+		DiscordRpc.get().start();
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			nowPlayingHud.tick();

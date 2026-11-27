@@ -103,6 +103,13 @@ public final class PlayerController {
 	 * {@code *Remote}.
 	 */
 	private volatile boolean guest;
+	/** Индекс трека, с которого кроссфейд уже ушёл: второй раз с него не уходим. */
+	private volatile int crossfadedFrom = -1;
+	/** Уходящий трек и момент, когда его хвост догорел: витрина держит его до этого. */
+	private volatile MusicTrack shownTrack;
+	private volatile long shownUntil;
+	/** Индекс, про который уже предупредили, что следующий трек не предзагружен. */
+	private int crossfadeWarned = -1;
 
 	private PlayerController() {
 	}
@@ -178,6 +185,35 @@ public final class PlayerController {
 
 	public double positionSeconds() {
 		return state == State.PLAYING ? audio.positionSeconds() : pausedAt;
+	}
+
+	/**
+	 * Трек для витрины: пока догорает хвост предыдущего, показываем именно его.
+	 * Иначе карточка переключалась бы на следующий за crossfade секунд до конца трека.
+	 */
+	public MusicTrack displayTrack() {
+		MusicTrack tail = shownTrack;
+		return tail != null && System.currentTimeMillis() < shownUntil ? tail : current();
+	}
+
+	/** Длительность того трека, который сейчас показан. */
+	public double displayDurationSeconds() {
+		MusicTrack tail = shownTrack;
+		if (tail != null && System.currentTimeMillis() < shownUntil) {
+			return Math.max(0, tail.durationMs()) / 1000.0;
+		}
+		return durationSeconds();
+	}
+
+	/** Позиция показанного трека: хвост догорает ровно до своего конца. */
+	public double displayPositionSeconds() {
+		MusicTrack tail = shownTrack;
+		long now = System.currentTimeMillis();
+		if (tail != null && now < shownUntil) {
+			double duration = Math.max(0, tail.durationMs()) / 1000.0;
+			return Math.max(0, duration - (shownUntil - now) / 1000.0);
+		}
+		return positionSeconds();
 	}
 
 	public void setVolume(float volume) {
@@ -389,6 +425,30 @@ public final class PlayerController {
 		playCurrent();
 	}
 
+	/**
+	 * Добавляет трек в конец очереди, ничего не прерывая: так работает пункт
+	 * «В очередь» в контекстном меню. Пустая очередь начинает играть сразу.
+	 */
+	public void addToQueue(MusicTrack track) {
+		if (guest || track == null) {
+			return;
+		}
+		boolean start;
+		boolean endlessQueue;
+		synchronized (this) {
+			start = queue.isEmpty() || index < 0;
+			endlessQueue = endless;
+			if (!start) {
+				queue.add(track);
+			}
+		}
+		if (start) {
+			playQueue(List.of(track), 0, endlessQueue);
+		} else {
+			saveState();
+		}
+	}
+
 	public void playNow(MusicTrack track) {
 		playQueue(List.of(track), 0);
 	}
@@ -541,7 +601,10 @@ public final class PlayerController {
 			state = State.PLAYING;
 			status = "";
 			failures = 0;
+			crossfadedFrom = -1;
+			shownTrack = null;
 		}
+		LOGGER.info("discbox: старт «{}» с {} с", track.title(), from);
 		audio.play(bytes, from, () -> finishTrack(track), this::onAudioFailure);
 		audio.setNormalization(trackGain);
 		if (endless()) {
@@ -664,6 +727,7 @@ public final class PlayerController {
 
 	/** Трек доиграл сам: без отзыва о пропуске, только переход дальше. */
 	private void finishTrack(MusicTrack track) {
+		LOGGER.info("discbox: трек «{}» доиграл", track == null ? "?" : track.title());
 		// трек уже сменили кроссфейдом: чужой финиш не должен перескакивать дальше
 		if (!sameTrack(track, current())) {
 			return;
@@ -788,6 +852,7 @@ public final class PlayerController {
 		switch (state) {
 			case PLAYING -> {
 				pausedAt = audio.positionSeconds();
+				shownTrack = null;
 				audio.stop();
 				state = State.PAUSED;
 				saveState();
@@ -811,6 +876,9 @@ public final class PlayerController {
 		}
 		MusicTrack track = current;
 		state = State.PLAYING;
+		crossfadedFrom = -1;
+		shownTrack = null;
+		LOGGER.info("discbox: продолжение с {} с", pausedAt);
 		// конец трека идёт тем же путём, что и обычно: повтор одного трека тоже работает
 		audio.play(audioBytes, pausedAt, () -> finishTrack(track), this::onAudioFailure);
 		audio.setNormalization(trackGain);
@@ -821,8 +889,17 @@ public final class PlayerController {
 		if (guest) {
 			return;
 		}
+		// полоса в эти секунды показывает уходящий трек — берём ту же долю от настоящего
+		MusicTrack tail = shownTrack;
+		if (tail != null && System.currentTimeMillis() < shownUntil) {
+			double tailDuration = Math.max(0.001, Math.max(0, tail.durationMs()) / 1000.0);
+			seconds = seconds / tailDuration * durationSeconds();
+		}
+		shownTrack = null;
 		double target = Math.max(0, Math.min(seconds, durationSeconds()));
 		pausedAt = target;
+		crossfadedFrom = -1;
+		LOGGER.info("discbox: перемотка на {} с", target);
 		byte[] audioBytes = currentAudio;
 		if (state == State.PLAYING && audioBytes != null) {
 			MusicTrack track = current;
@@ -845,11 +922,16 @@ public final class PlayerController {
 		if (!CrossfadeTiming.enabled(crossfade) || repeat == Repeat.ONE) {
 			return;
 		}
+		if (crossfadedFrom == index) {
+			return;
+		}
 		// переход начинается за crossfade секунд до конца: новый трек звучит
 		// вместе с затухающим хвостом текущего, а не сменяет его рывком
 		if (!CrossfadeTiming.wantsNext(positionSeconds(), durationSeconds(), crossfade)) {
 			return;
 		}
+		LOGGER.info("discbox: кроссфейд сработал: {} из {} с, индекс {}, очередь {}",
+				positionSeconds(), durationSeconds(), index, queue.size());
 		MusicTrack next;
 		byte[] bytes;
 		synchronized (this) {
@@ -872,12 +954,22 @@ public final class PlayerController {
 			}
 			next = queue.get(nextIndex);
 			if (!sameTrack(prefetched, next) || prefetchedAudio == null) {
+				if (crossfadeWarned != index) {
+					crossfadeWarned = index;
+					LOGGER.info("discbox: кроссфейд не сработал — следующий трек не предзагружен (индекс {})", index);
+				}
 				// кроссфейд не успел подготовиться: подталкиваем предзагрузку,
 				// чтобы следующий переход мог пройти без разрыва
 				prefetchNext();
 				return;
 			}
 			bytes = prefetchedAudio;
+			// с этого трека кроссфейд уже ушёл: повторно с него не уходим
+			crossfadedFrom = index;
+			// уходящий трек ещё звучит: витрина держит его, пока не догорит хвост
+			shownTrack = current;
+			shownUntil = System.currentTimeMillis()
+					+ (long) (Math.max(0, durationSeconds() - positionSeconds()) * 1000);
 			prefetched = null;
 			prefetchedAudio = null;
 			index = nextIndex;

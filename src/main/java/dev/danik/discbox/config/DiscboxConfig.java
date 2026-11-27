@@ -66,6 +66,10 @@ public final class DiscboxConfig {
 	public float eqHighDb = 0;
 	/** Кроссфейд между треками в секундах (0 — выключен). */
 	public float crossfadeSeconds = 0;
+	/** Карточка «сейчас играет» в Discord. */
+	public boolean discordRichPresence = true;
+	/** client_id приложения Discord; пусто — карточка выключена. */
+	public String discordClientId = "";
 
 	/**
 	 * Трек в конфиге: записываем поля явно, чтобы файл читался после обновлений.

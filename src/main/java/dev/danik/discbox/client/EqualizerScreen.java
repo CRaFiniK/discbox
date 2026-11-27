@@ -9,16 +9,19 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
+import java.util.List;
+
 /**
- * Эквалайзер: три полосы, ±12 дБ. Значение ползунка сразу применяется к
- * текущему звуку (слышно, не отпуская мышь), а в конфиг пишется при отпускании —
- * иначе перетаскивание сохраняло бы файл на каждый пиксель.
+ * Эквалайзер: три полосы, ±12 дБ, готовые пресеты и кроссфейд. Значение
+ * ползунка сразу применяется к звуку (слышно, не отпуская мышь), а в конфиг
+ * пишется при отпускании — иначе перетаскивание сохраняло бы файл на каждый
+ * пиксель.
  *
  * <p>Центр полосы — 0 дБ: при нуле фильтры не включаются вовсе.</p>
  */
 final class EqualizerScreen extends Screen {
 	private static final int PANEL_W = 344;
-	private static final int PANEL_H = 184;
+	private static final int PANEL_H = 212;
 	private static final int PAD = 10;
 	private static final int ROW_H = 26;
 	private static final int BAR_H = 4;
@@ -27,6 +30,22 @@ final class EqualizerScreen extends Screen {
 	private static final float STEP = 0.5f;
 	/** Предел кроссфейда: больше пяти секунд перекрытия уже мешает. */
 	private static final float CROSSFADE_MAX = 5f;
+	/** Кнопка пресета: низкая, но по ней всё равно нужно попадать. */
+	private static final int PRESET_H = 16;
+	private static final int PRESET_GAP = 4;
+
+	/**
+	 * Готовый набор полос: три ползунка вручную выставлять долго, а типовых
+	 * сценариев всего четыре.
+	 */
+	private record Preset(String labelKey, float low, float mid, float high) {
+	}
+
+	private static final List<Preset> PRESETS = List.of(
+			new Preset("discbox.eq.preset.flat", 0f, 0f, 0f),
+			new Preset("discbox.eq.preset.bass", 6f, 1f, -2f),
+			new Preset("discbox.eq.preset.vocal", -2f, 5f, 2f),
+			new Preset("discbox.eq.preset.treble", -2f, 0f, 6f));
 
 	private int panelX;
 	private int panelY;
@@ -53,17 +72,28 @@ final class EqualizerScreen extends Screen {
 
 	@Override
 	protected void init() {
-		panelW = Math.min(PANEL_W, width - 8);
-		panelH = Math.min(PANEL_H, height - 8);
-		panelX = Math.max(4, (width - panelW) / 2);
-		panelY = Math.max(4, (height - panelH) / 2);
+		panelW = Layout.panelW(PANEL_W, width);
+		panelH = Layout.panelH(PANEL_H, height);
+		panelX = Layout.panelX(panelW, width);
+		panelY = Layout.panelY(panelH, height);
 
 		sliderX = panelX + 122;
 		// справа остаётся место под значение «+12.0 dB»
 		sliderW = Math.max(60, panelW - (sliderX - panelX) - PAD - 54);
-		sliderTop = panelY + 42;
+		sliderTop = panelY + 58;
 
 		addRenderableOnly(this::paint);
+
+		// пресеты — над полосами: сначала выбирают характер звука, потом доводят
+		int contentW = panelW - PAD * 2;
+		int presetW = Math.max(36, (contentW - PRESET_GAP * (PRESETS.size() - 1)) / PRESETS.size());
+		int presetY = panelY + 28;
+		for (int i = 0; i < PRESETS.size(); i++) {
+			Preset preset = PRESETS.get(i);
+			addRenderableWidget(IconButton.of(panelX + PAD + i * (presetW + PRESET_GAP), presetY,
+					presetW, PRESET_H, IconButton.Glyph.NONE, Component.translatable(preset.labelKey()),
+					IconButton.Tone.SECONDARY, button -> applyPreset(preset)));
+		}
 
 		int buttonW = 80;
 		int buttonY = panelY + panelH - PAD - 18;
@@ -83,7 +113,7 @@ final class EqualizerScreen extends Screen {
 		Theme.panel(graphics, panelX, panelY, panelW, panelH, Theme.BG, Theme.BORDER);
 		Theme.divider(graphics, panelX, panelY + 24, panelW);
 		graphics.text(font, Text.tr("discbox.eq.title"), panelX + PAD, panelY + 9, Theme.TITLE, Theme.shadow());
-		graphics.text(font, Text.tr("discbox.eq.hint"), panelX + PAD + 84, panelY + 11, Theme.TEXT_FAINT);
+		graphics.text(font, Text.tr("discbox.eq.presets"), panelX + PAD + 84, panelY + 11, Theme.TEXT_FAINT);
 
 		String[] labels = {
 				Text.tr("discbox.eq.low"),
@@ -200,6 +230,15 @@ final class EqualizerScreen extends Screen {
 		// saveEqualizer пишет весь конфиг, поэтому кроссфейд выставляем до него
 		DiscboxConfig.get().crossfadeSeconds = crossfade;
 		PlayerController.get().saveEqualizer();
+	}
+
+	/** Пресет — это выбор целиком, поэтому сразу и звук, и конфиг. */
+	private void applyPreset(Preset preset) {
+		bands[0] = preset.low();
+		bands[1] = preset.mid();
+		bands[2] = preset.high();
+		apply();
+		save();
 	}
 
 	private void reset() {

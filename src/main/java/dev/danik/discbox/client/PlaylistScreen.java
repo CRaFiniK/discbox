@@ -47,6 +47,8 @@ public final class PlaylistScreen extends Screen {
 	/** Фильтр по названию: в длинной библиотеке иначе только колесо мыши. */
 	private EditBox filterField;
 	private String filter = "";
+	/** Плейлисты запрашиваем один раз на экран: init() зовут и при ресайзе. */
+	private boolean loaded;
 
 	private int panelX;
 	private int panelY;
@@ -93,16 +95,19 @@ public final class PlaylistScreen extends Screen {
 		filterField.setResponder(text -> filter = text == null ? "" : text.trim().toLowerCase(Locale.ROOT));
 		addRenderableWidget(filterField);
 
-		status = Text.tr("discbox.library.loading", "");
-		provider.playlists().whenComplete((loaded, error) -> {
-			if (error != null) {
-				status = Errors.message(error);
-				return;
-			}
-			playlists = java.util.stream.Stream.concat(FIXED_ROWS.stream(), loaded.stream()).toList();
-			status = loaded.isEmpty() ? Text.tr("discbox.library.empty") : "";
-			scroll = 0;
-		});
+		if (!loaded) {
+			loaded = true;
+			status = Text.tr("discbox.library.loading", "");
+			provider.playlists().whenComplete((list, error) -> Minecraft.getInstance().execute(() -> {
+				if (error != null) {
+					status = Errors.message(error);
+					return;
+				}
+				playlists = java.util.stream.Stream.concat(FIXED_ROWS.stream(), list.stream()).toList();
+				status = list.isEmpty() ? Text.tr("discbox.library.empty") : "";
+				scroll = 0;
+			}));
+		}
 	}
 
 	private void paint(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {

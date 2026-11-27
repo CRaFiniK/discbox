@@ -43,9 +43,11 @@ public final class DiscboxScreen extends Screen {
 	private static final int NOW_COVER = 30;
 	/** В 26.3 кнопки мыши нумеруются с единицы: левая — 1 (так же проверяет AbstractWidget). */
 	private static final int LEFT_BUTTON = 1;
+	/** Правая кнопка: по ней открывается меню действий с треком. */
+	private static final int RIGHT_BUTTON = 3;
 	private static final int HISTORY_LIMIT = 5;
-	/** Высота строки в выпадающем списке сервисов. */
-	private static final int MENU_ROW_H = 15;
+	/** Пауза в наборе, после которой поле поиска запрашивает сервис. */
+	private static final long TYPING_DELAY_MS = 600;
 	/** Зазор между соседними кнопками в строке: 3 px читается ровнее, чем 4. */
 	private static final int ROW_GAP = 3;
 
@@ -77,16 +79,17 @@ public final class DiscboxScreen extends Screen {
 	private int settingsButtonX;
 	private int partyButtonX;
 
-	/** Пункт меню настроек: подпись и действие. */
-	private record MenuItem(String label, Runnable action) {
-	}
-
-	/** Настройки за одной кнопкой: эквалайзер, цвета мода, токен или папка. */
-	private List<MenuItem> settingsItems = List.of();
-	private boolean settingsMenuOpen;
+	/**
+	 * Меню экрана: список сервисов, настройки и действия с треком. Один класс на
+	 * всех — геометрия и попадания мыши больше не дублируются в экране.
+	 */
+	private final ContextMenu providerMenu = new ContextMenu();
+	private final ContextMenu settingsMenu = new ContextMenu();
+	private final ContextMenu trackMenu = new ContextMenu();
+	/** Настройки за одной кнопкой: эквалайзер, очередь, цвета мода, токен или папка. */
+	private List<ContextMenu.Item> settingsItems = List.of();
 	/** Строка токена спрятана, пока сервис уже настроен; открывается кнопкой с ключом. */
 	private boolean tokenRowOpen;
-	private boolean providerMenuOpen;
 	private List<MusicProvider> providerChoices = List.of();
 
 	/** Список треков живёт в своём классе: строки, прокрутка, попадания мыши. */
@@ -118,6 +121,12 @@ public final class DiscboxScreen extends Screen {
 	private volatile List<MusicTrack> results = List.of();
 	/** Показываем живую очередь волны, а не результаты поиска. */
 	private boolean waveMode;
+	/** В списке — вся очередь плеера. */
+	private boolean queueMode;
+	/** Поиск по мере ввода: что набрано и когда нажата последняя клавиша. */
+	private String typedQuery = "";
+	private long typedAt;
+	private boolean typing;
 	/** История поиска: -1 — поле не листали. */
 	private int historyIndex = -1;
 	private String lastQuery = "";
@@ -133,12 +142,19 @@ public final class DiscboxScreen extends Screen {
 
 	/**
 	 * Что переживает закрытие экрана: список, режим, прокрутка, статус и запрос.
-	 * Хранится одним снимком, чтобы не расписывать по полям, что именно сохраняем.
+	 * Поля меняются по месту: снимок-запись приходилось пересоздавать целиком, и
+	 * любое забытое поле терялось при первом же закрытии.
 	 */
-	private record State(List<MusicTrack> results, boolean waveMode, int scroll, String status, String query) {
+	private static final class Session {
+		List<MusicTrack> results = List.of();
+		boolean waveMode;
+		boolean queueMode;
+		int scroll;
+		String status = "";
+		String query = "";
 	}
 
-	private static State saved = new State(List.of(), false, 0, "", "");
+	private static final Session SESSION = new Session();
 
 	public DiscboxScreen() {
 		super(Component.translatable("discbox.screen.title"));
@@ -147,10 +163,10 @@ public final class DiscboxScreen extends Screen {
 		if (this.provider == null) {
 			this.provider = MusicProviders.primary();
 		}
-		State state = saved;
-		this.results = state.results();
-		this.waveMode = state.waveMode();
-		this.status = state.status();
+		this.results = SESSION.results;
+		this.waveMode = SESSION.waveMode;
+		this.queueMode = SESSION.queueMode;
+		this.status = SESSION.status;
 	}
 
 	/** Открыт ли экран плеера — HUD-виджет в этот момент не рисуется. */
@@ -160,7 +176,12 @@ public final class DiscboxScreen extends Screen {
 
 	/** Открывает плеер с готовым списком (например, из библиотеки плейлистов). */
 	static void showLoaded(List<MusicTrack> tracks, String message) {
-		saved = new State(tracks, false, 0, message, "");
+		SESSION.results = tracks;
+		SESSION.waveMode = false;
+		SESSION.queueMode = false;
+		SESSION.scroll = 0;
+		SESSION.status = message;
+		SESSION.query = "";
 		Minecraft.getInstance().setScreenAndShow(new DiscboxScreen());
 	}
 
@@ -173,10 +194,10 @@ public final class DiscboxScreen extends Screen {
 		// фон перекроет поля ввода.
 		addRenderableOnly(this::paint);
 
-		panelW = Math.min(PANEL_W, width - 8);
-		panelH = Math.min(PANEL_H, height - 8);
-		panelX = Math.max(4, (width - panelW) / 2);
-		panelY = Math.max(4, (height - panelH) / 2);
+		panelW = Layout.panelW(PANEL_W, width);
+		panelH = Layout.panelH(PANEL_H, height);
+		panelX = Layout.panelX(panelW, width);
+		panelY = Layout.panelY(panelH, height);
 
 		int bottom = panelY + panelH;
 		int contentX = panelX + PAD;
@@ -186,9 +207,10 @@ public final class DiscboxScreen extends Screen {
 		// настроек и название сервиса, открывающее список
 		providerChoices = List.copyOf(MusicProviders.all());
 		settingsItems = List.of(
-				new MenuItem(Text.tr("discbox.button.equalizer"), this::openEqualizer),
-				new MenuItem(Text.tr("discbox.button.theme"), this::openTheme),
-				new MenuItem(Text.tr(providerKey("discbox.button.credentials", MusicProvider::credentialKey)),
+				new ContextMenu.Item(Text.tr("discbox.button.equalizer"), this::openEqualizer),
+				new ContextMenu.Item(Text.tr("discbox.button.queue"), this::showQueue),
+				new ContextMenu.Item(Text.tr("discbox.button.theme"), this::openTheme),
+				new ContextMenu.Item(Text.tr(providerKey("discbox.button.credentials", MusicProvider::credentialKey)),
 						this::toggleTokenRow));
 		String providerName = Text.provider(provider);
 		providerButtonY = panelY + 5;
@@ -203,16 +225,10 @@ public final class DiscboxScreen extends Screen {
 				Component.translatable("discbox.button.party"), button -> openParty()));
 		addRenderableWidget(IconButton.icon(settingsButtonX, providerButtonY, 18, 16,
 				IconButton.Glyph.SLIDERS, IconButton.Tone.SECONDARY,
-				Component.translatable("discbox.button.settings"), button -> {
-					settingsMenuOpen = !settingsMenuOpen;
-					providerMenuOpen = false;
-				}));
+				Component.translatable("discbox.button.settings"), button -> toggleSettingsMenu()));
 		addRenderableWidget(IconButton.of(providerButtonX, providerButtonY, providerButtonW, 16,
 				IconButton.Glyph.NONE, Component.literal(providerName), IconButton.Tone.SECONDARY,
-				button -> {
-					providerMenuOpen = !providerMenuOpen;
-					settingsMenuOpen = false;
-				}).labelLeft());
+				button -> toggleProviderMenu()).labelLeft());
 
 		// --- строка токена: только пока сервис не настроен (или её открыли ключом)
 		String providerId = provider == null ? "" : provider.id();
@@ -256,12 +272,15 @@ public final class DiscboxScreen extends Screen {
 		searchFieldW = Math.max(40, (compact ? searchX : clearX) - 2 - contentX);
 
 		// при пересоздании виджетов (например, при смене размера окна) сохраняем ввод
-		String query = searchField == null ? saved.query() : searchField.getValue();
+		String query = searchField == null ? SESSION.query : searchField.getValue();
 		searchField = new EditBox(font, searchFieldX, searchFieldY, searchFieldW, rowHeight,
 				Component.translatable("discbox.field.search"));
 		searchField.setMaxLength(120);
 		searchField.setHint(Component.translatable("discbox.field.search.hint"));
 		searchField.setValue(query);
+		// поиск по мере ввода: responder только запоминает текст, запрос уходит из tick()
+		searchField.setResponder(this::onQueryTyped);
+		typedQuery = query;
 		addRenderableWidget(searchField);
 
 		// кнопки строк ввода — тоже ванильные Button
@@ -347,7 +366,7 @@ public final class DiscboxScreen extends Screen {
 		trackList.layout(contentX, listY, contentW, listSpace, true);
 		// позиция с момента открытия нужна только на первой раскладке: при
 		// пересборке виджетов (HUD, смена сервиса, ресайз) сохраняем текущую
-		trackList.scrollTo(laidOut ? trackList.scroll() : saved.scroll(), currentTracks().size());
+		trackList.scrollTo(laidOut ? trackList.scroll() : SESSION.scroll, currentTracks().size());
 		laidOut = true;
 
 		// список сервисов рисуется последним, поэтому поля ввода его не перекрывают
@@ -440,6 +459,9 @@ public final class DiscboxScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		if (event.button() == RIGHT_BUTTON) {
+			return openTrackMenu(event.x(), event.y());
+		}
 		if (event.button() != LEFT_BUTTON) {
 			return super.mouseClicked(event, doubleClick);
 		}
@@ -448,12 +470,10 @@ public final class DiscboxScreen extends Screen {
 		double my = event.y();
 		PlayerController player = PlayerController.get();
 
-		// открытый список сервисов забирает клик себе, чтобы он не попал в поля
-		if (providerMenuOpen) {
-			return handleProviderMenuClick(mx, my);
-		}
-		if (settingsMenuOpen) {
-			return handleSettingsMenuClick(mx, my);
+		// открытое меню забирает клик себе, чтобы он не попал в поля ниже
+		if (trackMenu.handleClick(mx, my) || providerMenu.handleClick(mx, my)
+				|| settingsMenu.handleClick(mx, my)) {
+			return true;
 		}
 
 		if (overVolume(mx, my)) {
@@ -478,6 +498,7 @@ public final class DiscboxScreen extends Screen {
 			if (searchField != null) {
 				searchField.setValue(lastQuery);
 			}
+			typing = false;
 			doSearch();
 			return true;
 		}
@@ -503,7 +524,8 @@ public final class DiscboxScreen extends Screen {
 				return true;
 			}
 			LOGGER.info("discbox: выбран трек {} (индекс {})", track.displayLine(), row);
-			player.playQueue(tracks, row, waveMode);
+			// в очереди сохраняем её режим: волна остаётся волной, список — списком
+			player.playQueue(tracks, row, waveMode || (queueMode && player.endless()));
 			return true;
 		}
 
@@ -548,10 +570,15 @@ public final class DiscboxScreen extends Screen {
 		boolean fieldFocused = (searchField != null && searchField.isFocused())
 				|| (tokenField != null && tokenField.isFocused());
 
-		if ((providerMenuOpen || settingsMenuOpen) && event.key() == InputConstants.KEY_ESCAPE) {
-			providerMenuOpen = false;
-			settingsMenuOpen = false;
-			return true;
+		if (providerMenu.isOpen() || settingsMenu.isOpen() || trackMenu.isOpen()) {
+			if (event.key() == InputConstants.KEY_ESCAPE) {
+				closeMenus();
+				return true;
+			}
+		}
+
+		if (event.key() == InputConstants.KEY_TAB) {
+			return focusOtherField();
 		}
 
 		if (searchField != null && searchField.isFocused()) {
@@ -615,8 +642,12 @@ public final class DiscboxScreen extends Screen {
 		}
 		config.save();
 		// запоминаем список, чтобы следующее открытие экрана его не сбросило
-		saved = new State(results, waveMode, trackList.scroll(), status,
-				searchField == null ? saved.query() : searchField.getValue());
+		SESSION.results = results;
+		SESSION.waveMode = waveMode;
+		SESSION.queueMode = queueMode;
+		SESSION.scroll = trackList.scroll();
+		SESSION.status = status;
+		SESSION.query = searchField == null ? SESSION.query : searchField.getValue();
 		open = false;
 		super.removed();
 	}
@@ -634,7 +665,7 @@ public final class DiscboxScreen extends Screen {
 			return;
 		}
 		status = Text.tr("discbox.login.checking");
-		active.authorize(token).whenComplete((name, error) -> {
+		active.authorize(token).whenComplete((name, error) -> runOnClient(() -> {
 			if (error != null) {
 				status = Errors.message(error);
 			} else if ("local".equals(active.id())) {
@@ -643,7 +674,7 @@ public final class DiscboxScreen extends Screen {
 				// токен лежит в конфиге открытым текстом — предупреждаем сразу
 				status = Text.tr("discbox.login.ok", name);
 			}
-		});
+		}));
 	}
 
 	private void doSearch() {
@@ -655,23 +686,36 @@ public final class DiscboxScreen extends Screen {
 			status = Text.tr("discbox.search.empty");
 			return;
 		}
+		// повторный поиск того же запроса листает следующую страницу
+		boolean sameQuery = !waveMode && !queueMode && !typing && query.equalsIgnoreCase(lastQuery);
+		search(query, sameQuery ? lastPage + 1 : 0, true);
+	}
+
+	/**
+	 * Запрос к сервису: страница, пометка «Показать ещё» и текст статуса.
+	 * Колбэк приходит из сети, поэтому экран меняем в потоке клиента.
+	 */
+	private void search(String query, int page, boolean remember) {
+		if (provider == null || query == null || query.isEmpty()) {
+			return;
+		}
 		if (!provider.isAuthorized()) {
 			status = Text.tr(provider.setupKey());
 			return;
 		}
-		// повторный поиск того же запроса листает следующую страницу
-		boolean sameQuery = !waveMode && query.equalsIgnoreCase(lastQuery);
-		int page = sameQuery ? lastPage + 1 : 0;
 		status = Text.tr("discbox.search.searching", query);
-		provider.search(query, page).whenComplete((tracks, error) -> {
+		provider.search(query, page).whenComplete((tracks, error) -> runOnClient(() -> {
 			if (error != null) {
 				status = Errors.message(error);
 				return;
 			}
-			rememberQuery(query);
+			if (remember) {
+				rememberQuery(query);
+			}
 			lastQuery = query;
 			lastPage = page;
 			waveMode = false;
+			queueMode = false;
 			if (page > 0 && tracks.isEmpty()) {
 				status = Text.tr("discbox.search.no.more");
 				return;
@@ -690,7 +734,7 @@ public final class DiscboxScreen extends Screen {
 			status = tracks.isEmpty()
 					? Text.tr("discbox.search.nothing")
 					: Text.tr("discbox.search.found", results.size());
-		});
+		}));
 	}
 
 	private void rememberQuery(String query) {
@@ -715,12 +759,53 @@ public final class DiscboxScreen extends Screen {
 		}
 		historyIndex = Math.max(-1, Math.min(history.size() - 1, historyIndex + step));
 		searchField.setValue(historyIndex < 0 ? "" : history.get(historyIndex));
+		typing = false;
+	}
+
+	// ---------------------------------------------------------------- поиск по мере ввода
+
+	/** Поле поиска поменяли: запрос уйдёт, когда игрок перестанет печатать. */
+	private void onQueryTyped(String value) {
+		typedQuery = value == null ? "" : value.trim();
+		typedAt = System.currentTimeMillis();
+		typing = true;
+	}
+
+	/** Тик экрана: поиск по вводу, но только после паузы — иначе запрос на букву. */
+	@Override
+	public void tick() {
+		if (!typing || System.currentTimeMillis() - typedAt < TYPING_DELAY_MS) {
+			return;
+		}
+		typing = false;
+		if (typedQuery.isEmpty() || typedQuery.equalsIgnoreCase(lastQuery)) {
+			return;
+		}
+		search(typedQuery, 0, false);
+	}
+
+	/** Tab переключает фокус между полем поиска и строкой доступа. */
+	private boolean focusOtherField() {
+		if (tokenField == null || searchField == null) {
+			return false;
+		}
+		boolean toSearch = tokenField.isFocused() || !searchField.isFocused();
+		tokenField.setFocused(!toSearch);
+		searchField.setFocused(toSearch);
+		setFocused(toSearch ? searchField : tokenField);
+		return true;
+	}
+
+	/** Колбэк сети приходит не в клиентском потоке: экран меняем только в игре. */
+	private static void runOnClient(Runnable task) {
+		Minecraft.getInstance().execute(task);
 	}
 
 	private void clearSearch() {
 		if (searchField != null) {
 			searchField.setValue("");
 		}
+		typing = false;
 		historyIndex = -1;
 		status = "";
 	}
@@ -735,7 +820,7 @@ public final class DiscboxScreen extends Screen {
 		}
 		status = Text.tr(provider.waveLoadingKey());
 		// передаём то, что уже слушали: иначе волна начинает с одного и того же набора
-		provider.personalWave(PlayerController.get().queue()).whenComplete((tracks, error) -> {
+		provider.personalWave(PlayerController.get().queue()).whenComplete((tracks, error) -> runOnClient(() -> {
 			if (error != null) {
 				status = Errors.message(error);
 				return;
@@ -746,30 +831,20 @@ public final class DiscboxScreen extends Screen {
 			}
 			results = tracks;
 			waveMode = true;
+			queueMode = false;
 			trackList.scrollTo(0, 0);
 			status = Text.tr(provider.waveLoadedKey(), tracks.size());
 			PlayerController.get().playQueue(tracks, 0, true);
-		});
+		}));
 	}
 
 	private List<MusicTrack> currentTracks() {
-		return waveMode ? PlayerController.get().queue() : results;
+		return waveMode || queueMode ? PlayerController.get().queue() : results;
 	}
 
 	/** Показывать ли «Показать ещё»: это поиск (не волна) и результат уже есть. */
 	private boolean hasMoreResults() {
 		return paged && !waveMode && !results.isEmpty() && !lastQuery.isEmpty();
-	}
-
-	private void showFavorites() {
-		waveMode = false;
-		paged = false;
-		results = Favorites.all();
-		trackList.scrollTo(0, 0);
-		historyIndex = -1;
-		status = results.isEmpty()
-				? Text.tr("discbox.favorites.empty")
-				: Text.tr("discbox.favorites.loaded", results.size());
 	}
 
 	private void openLibrary() {
@@ -790,7 +865,7 @@ public final class DiscboxScreen extends Screen {
 		}
 		provider.setLiked(track, liked).whenComplete((ignored, error) -> {
 			if (error != null) {
-				status = Errors.message(error);
+				runOnClient(() -> status = Errors.message(error));
 			}
 		});
 	}
@@ -815,7 +890,7 @@ public final class DiscboxScreen extends Screen {
 	}
 
 	private void switchProvider(MusicProvider candidate) {
-		providerMenuOpen = false;
+		closeMenus();
 		if (candidate == null || candidate == provider) {
 			return;
 		}
@@ -824,6 +899,7 @@ public final class DiscboxScreen extends Screen {
 		// у другого сервиса свой токен/папка — строку доступа показываем заново
 		tokenRowOpen = false;
 		waveMode = false;
+		queueMode = false;
 		paged = false;
 		results = List.of();
 		trackList.scrollTo(0, 0);
@@ -883,23 +959,109 @@ public final class DiscboxScreen extends Screen {
 		return button;
 	}
 
-	// ---------------------------------------------------------------- список сервисов
+	// ---------------------------------------------------------------- меню и очередь
 
-	/** Ширина выпадающего списка: по самой длинной подписи, не уже кнопки. */
-	private int providerMenuWidth() {
-		int width = providerButtonW;
-		for (MusicProvider candidate : providerChoices) {
-			width = Math.max(width, font.width(Text.provider(candidate)) + 14);
+	private void closeMenus() {
+		providerMenu.close();
+		settingsMenu.close();
+		trackMenu.close();
+	}
+
+	private void toggleProviderMenu() {
+		if (providerMenu.isOpen()) {
+			providerMenu.close();
+			return;
 		}
-		return width;
+		closeMenus();
+		List<ContextMenu.Item> items = new ArrayList<>();
+		int highlight = -1;
+		for (MusicProvider candidate : providerChoices) {
+			if (candidate == provider) {
+				highlight = items.size();
+			}
+			items.add(new ContextMenu.Item(Text.provider(candidate), () -> switchProvider(candidate)));
+		}
+		int y = providerButtonY + 16 + 2;
+		providerMenu.open(font, 0, y, items, highlight, providerButtonW, panelW - PAD * 2);
+		providerMenu.placeAt(panelX + panelW - PAD - providerMenu.width(), y);
 	}
 
-	private int providerMenuX() {
-		return panelX + panelW - PAD - providerMenuWidth();
+	private void toggleSettingsMenu() {
+		if (settingsMenu.isOpen()) {
+			settingsMenu.close();
+			return;
+		}
+		closeMenus();
+		int y = providerButtonY + 16 + 2;
+		settingsMenu.open(font, 0, y, settingsItems, -1, 0, panelW - PAD * 2);
+		settingsMenu.placeAt(Math.max(panelX + PAD, settingsButtonX + 18 - settingsMenu.width()), y);
 	}
 
-	private int providerMenuY() {
-		return providerButtonY + 16 + 2;
+	/** Правый клик по строке: меню действий, а не мгновенное действие. */
+	private boolean openTrackMenu(double mouseX, double mouseY) {
+		closeMenus();
+		List<MusicTrack> tracks = currentTracks();
+		int row = trackList.rowAt(mouseX, mouseY, tracks.size());
+		if (row < 0) {
+			return false;
+		}
+		MusicTrack track = tracks.get(row);
+		boolean liked = Favorites.contains(track);
+		List<ContextMenu.Item> items = List.of(
+				new ContextMenu.Item(Text.tr("discbox.menu.play"), () -> playFromList(track)),
+				new ContextMenu.Item(Text.tr("discbox.menu.queue"), () -> enqueue(track)),
+				new ContextMenu.Item(Text.tr(liked ? "discbox.menu.unlike" : "discbox.menu.like"),
+						() -> toggleLike(track)),
+				new ContextMenu.Item(Text.tr("discbox.menu.copy"), () -> copyTitle(track)));
+		trackMenu.open(font, 0, 0, items, -1, 0, panelW - PAD * 2);
+		// меню не должно уезжать за панель: прижимаем к её краям
+		int x = (int) Math.max(panelX + PAD,
+				Math.min(mouseX, panelX + panelW - PAD - trackMenu.width()));
+		int y = (int) Math.max(panelY + PAD,
+				Math.min(mouseY, panelY + panelH - PAD - trackMenu.height()));
+		trackMenu.placeAt(x, y);
+		return true;
+	}
+
+	private void playFromList(MusicTrack track) {
+		if (Party.guest()) {
+			status = Text.tr("discbox.party.controlled", Party.hostName());
+			return;
+		}
+		List<MusicTrack> tracks = currentTracks();
+		int index = tracks.indexOf(track);
+		if (index >= 0) {
+			PlayerController.get().playQueue(tracks, index, waveMode);
+		}
+	}
+
+	private void enqueue(MusicTrack track) {
+		if (Party.guest()) {
+			status = Text.tr("discbox.party.controlled", Party.hostName());
+			return;
+		}
+		PlayerController.get().addToQueue(track);
+		status = Text.tr("discbox.menu.queued", track.displayLine());
+	}
+
+	private void copyTitle(MusicTrack track) {
+		Minecraft.getInstance().keyboardHandler.setClipboard(track.displayLine());
+		status = Text.tr("discbox.menu.copied", track.displayLine());
+	}
+
+	/** Очередь плеера в списке: видно, что будет играть дальше. */
+	private void showQueue() {
+		List<MusicTrack> tracks = PlayerController.get().queue();
+		if (tracks.isEmpty()) {
+			status = Text.tr("discbox.queue.empty");
+			return;
+		}
+		queueMode = true;
+		waveMode = false;
+		paged = false;
+		lastQuery = "";
+		trackList.scrollTo(0, tracks.size());
+		status = Text.tr("discbox.queue.loaded", tracks.size());
 	}
 
 	/** Слой поверх виджетов: шеврон на кнопке и сам список сервисов. */
@@ -909,28 +1071,11 @@ public final class DiscboxScreen extends Screen {
 		paintFieldFrame(graphics, searchField);
 		// шеврон лежит на тёмном теле кнопки, поэтому цвет берётся накнопочный
 		Icons.chevron(graphics, providerButtonX + providerButtonW - 8, providerButtonY + 8,
-				providerMenuOpen, Theme.ON_BUTTON_DIM);
-		paintSettingsMenu(graphics, mouseX, mouseY);
-		if (!providerMenuOpen || providerChoices.isEmpty()) {
-			return;
-		}
-
-		int x = providerMenuX();
-		int y = providerMenuY();
-		int width = providerMenuWidth();
-		int height = providerChoices.size() * MENU_ROW_H + 4;
-		Theme.panel(graphics, x, y, width, height, Theme.HEADER, Theme.BORDER);
-
-		for (int i = 0; i < providerChoices.size(); i++) {
-			MusicProvider candidate = providerChoices.get(i);
-			int rowY = y + 2 + i * MENU_ROW_H;
-			boolean hovered = inside(mouseX, mouseY, x + 2, rowY, width - 4, MENU_ROW_H);
-			if (hovered) {
-				Theme.row(graphics, x, rowY, width, MENU_ROW_H, Theme.ROW_HOVER);
-			}
-			graphics.text(font, Text.fit(font, Text.provider(candidate), width - 12), x + 7, rowY + 4,
-					candidate == provider ? Theme.ACCENT : Theme.TEXT_DIM);
-		}
+				providerMenu.isOpen(), Theme.ON_BUTTON_DIM);
+		settingsMenu.paint(graphics, font, mouseX, mouseY);
+		providerMenu.paint(graphics, font, mouseX, mouseY);
+		// меню трека последним: оно открывается поверх остальных
+		trackMenu.paint(graphics, font, mouseX, mouseY);
 	}
 
 	/** В светлой теме поле обводится снаружи, как панель; в фокусе — не надо: ваниль красит рамку сама. */
@@ -940,95 +1085,6 @@ public final class DiscboxScreen extends Screen {
 		}
 		Theme.fieldFrame(graphics, field.getX(), field.getY(), field.getWidth(), field.getHeight(),
 				field.isFocused());
-	}
-
-	/** Ширина меню настроек: по самой длинной подписи, но не шире панели. */
-	private int settingsMenuWidth() {
-		int width = 96;
-		for (MenuItem item : settingsItems) {
-			width = Math.max(width, font.width(item.label()) + 16);
-		}
-		return Math.min(width, panelW - PAD * 2);
-	}
-
-	/** Меню прижато к правому краю кнопки настроек и не выходит за панель. */
-	private int settingsMenuX() {
-		return Math.max(panelX + PAD, settingsButtonX + 18 - settingsMenuWidth());
-	}
-
-	private int settingsMenuY() {
-		return providerButtonY + 16 + 2;
-	}
-
-	/** Слой поверх виджетов: пункты настроек под кнопкой-шестерёнкой. */
-	private void paintSettingsMenu(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-		if (!settingsMenuOpen || settingsItems.isEmpty()) {
-			return;
-		}
-		int x = settingsMenuX();
-		int y = settingsMenuY();
-		int width = settingsMenuWidth();
-		int height = settingsItems.size() * MENU_ROW_H + 4;
-		Theme.panel(graphics, x, y, width, height, Theme.HEADER, Theme.BORDER);
-
-		for (int i = 0; i < settingsItems.size(); i++) {
-			int rowY = y + 2 + i * MENU_ROW_H;
-			boolean hovered = inside(mouseX, mouseY, x + 2, rowY, width - 4, MENU_ROW_H);
-			if (hovered) {
-				Theme.row(graphics, x, rowY, width, MENU_ROW_H, Theme.ROW_HOVER);
-			}
-			graphics.text(font, Text.fit(font, settingsItems.get(i).label(), width - 12), x + 7, rowY + 4,
-					hovered ? Theme.TEXT : Theme.TEXT_DIM);
-		}
-	}
-
-	private int settingsMenuRowAt(double mouseX, double mouseY) {
-		if (settingsItems.isEmpty()) {
-			return -1;
-		}
-		int x = settingsMenuX();
-		int y = settingsMenuY();
-		int width = settingsMenuWidth();
-		int height = settingsItems.size() * MENU_ROW_H + 4;
-		if (!inside(mouseX, mouseY, x, y, width, height)) {
-			return -1;
-		}
-		int index = (int) ((mouseY - y - 2) / MENU_ROW_H);
-		return index >= 0 && index < settingsItems.size() ? index : -1;
-	}
-
-	/** Клик по меню настроек: пункт выполняется, клик мимо — просто закрывает. */
-	private boolean handleSettingsMenuClick(double mouseX, double mouseY) {
-		int row = settingsMenuRowAt(mouseX, mouseY);
-		settingsMenuOpen = false;
-		if (row >= 0) {
-			settingsItems.get(row).action().run();
-		}
-		return true;
-	}
-
-	private int providerMenuRowAt(double mouseX, double mouseY) {
-		if (providerChoices.isEmpty()) {
-			return -1;
-		}
-		int x = providerMenuX();
-		int y = providerMenuY();
-		int width = providerMenuWidth();
-		int height = providerChoices.size() * MENU_ROW_H + 4;
-		if (!inside(mouseX, mouseY, x, y, width, height)) {
-			return -1;
-		}
-		int index = (int) ((mouseY - y - 2) / MENU_ROW_H);
-		return index >= 0 && index < providerChoices.size() ? index : -1;
-	}
-
-	private boolean handleProviderMenuClick(double mouseX, double mouseY) {
-		int row = providerMenuRowAt(mouseX, mouseY);
-		providerMenuOpen = false;
-		if (row >= 0) {
-			switchProvider(providerChoices.get(row));
-		}
-		return true;
 	}
 
 	private void seekTo(double mouseX) {
