@@ -167,5 +167,8 @@
 	"discbox.eq.preset.bass": "Бас",
 	"discbox.eq.preset.vocal": "Вокал",
 	"discbox.eq.preset.treble": "Высокие",
-	"discbox.menu.queued": "В очереди: %s"
+	"discbox.menu.queued": "В очереди: %s",
+	"discbox.button.lyrics": "Текст песни",
+	"discbox.lyrics.loading": "Загружаю текст…",
+	"discbox.lyrics.empty": "Текста нет в базе LRCLIB"
 }

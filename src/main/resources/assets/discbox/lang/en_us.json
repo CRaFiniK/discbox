@@ -167,5 +167,8 @@
 	"discbox.eq.preset.bass": "Bass",
 	"discbox.eq.preset.vocal": "Vocal",
 	"discbox.eq.preset.treble": "Treble",
-	"discbox.menu.queued": "Queued: %s"
+	"discbox.menu.queued": "Queued: %s",
+	"discbox.button.lyrics": "Lyrics",
+	"discbox.lyrics.loading": "Loading lyrics…",
+	"discbox.lyrics.empty": "No lyrics in the LRCLIB database"
 }

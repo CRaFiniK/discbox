@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -43,6 +44,8 @@ public final class LocalFilesProvider implements MusicProvider {
 	private static final int WAVE_SIZE = 40;
 	/** Глубина обхода папок: библиотека, разложенная по папкам, но не бесконечно. */
 	private static final int MAX_DEPTH = 8;
+	/** Префикс плейлиста из m3u-файла: по нему id отличается от папки. */
+	private static final String M3U_PREFIX = "m3u:";
 
 	private final ExecutorService io = Executors.newSingleThreadExecutor(task -> {
 		Thread thread = new Thread(task, "discbox-local");
@@ -232,11 +235,12 @@ public final class LocalFilesProvider implements MusicProvider {
 	public CompletableFuture<List<Playlist>> playlists() {
 		return CompletableFuture.supplyAsync(() -> {
 			ensureScanned();
+			List<Playlist> list = new ArrayList<>(m3uPlaylists());
+			// папки идут после плейлистов: у m3u порядок треков задан автором
 			Map<String, Integer> counts = new LinkedHashMap<>();
 			for (Entry entry : library) {
 				counts.merge(entry.track().albumId(), 1, Integer::sum);
 			}
-			List<Playlist> list = new ArrayList<>();
 			counts.forEach((album, count) -> list.add(new Playlist(album, albumName(album), count)));
 			return List.copyOf(list);
 		}, io);
@@ -246,6 +250,9 @@ public final class LocalFilesProvider implements MusicProvider {
 	public CompletableFuture<List<MusicTrack>> playlistTracks(String playlistId) {
 		return CompletableFuture.supplyAsync(() -> {
 			ensureScanned();
+			if (playlistId != null && playlistId.startsWith(M3U_PREFIX)) {
+				return m3uTracks(playlistId.substring(M3U_PREFIX.length()));
+			}
 			List<MusicTrack> tracks = new ArrayList<>();
 			for (Entry entry : library) {
 				if (entry.track().albumId().equals(playlistId)) {
@@ -369,6 +376,94 @@ public final class LocalFilesProvider implements MusicProvider {
 			LOGGER.debug("discbox: обложка локального файла не сохранилась: {}", error.toString());
 			return "";
 		}
+	}
+
+	/** m3u-файлы папки как плейлисты: путь хранится в id с префиксом. */
+	private List<Playlist> m3uPlaylists() {
+		Path root = folder;
+		if (!Files.isDirectory(root)) {
+			return List.of();
+		}
+		List<Playlist> list = new ArrayList<>();
+		try (Stream<Path> walk = Files.walk(root, MAX_DEPTH)) {
+			walk.filter(Files::isRegularFile)
+					.filter(LocalFilesProvider::isPlaylist)
+					.sorted()
+					.forEach(path -> list.add(new Playlist(M3U_PREFIX + relative(root, path),
+							stripExtension(path.getFileName().toString()), m3uEntries(root, path).size())));
+		} catch (Exception error) {
+			LOGGER.warn("discbox: m3u-плейлисты не прочитались ({}): {}", root, error.toString());
+		}
+		return list;
+	}
+
+	/** Треки из m3u по относительному пути файла плейлиста. */
+	private List<MusicTrack> m3uTracks(String relative) {
+		Path root = folder;
+		Path file = root.resolve(relative).normalize();
+		if (!Files.isRegularFile(file)) {
+			return List.of();
+		}
+		List<MusicTrack> tracks = new ArrayList<>();
+		for (Path wanted : m3uEntries(root, file)) {
+			for (Entry entry : library) {
+				if (entry.file().equals(wanted)) {
+					tracks.add(entry.track());
+					break;
+				}
+			}
+		}
+		return List.copyOf(tracks);
+	}
+
+	/**
+	 * Строки m3u: пути относительны папки плейлиста, абсолютные тоже понимаются.
+	 * Комментарии (#EXTINF и прочее) и пустые строки пропускаются, несуществующие
+	 * файлы — тоже: плейлист мог переехать вместе с частью музыки.
+	 */
+	private static List<Path> m3uEntries(Path root, Path file) {
+		List<Path> found = new ArrayList<>();
+		Path base = file.getParent() == null ? root : file.getParent();
+		List<String> lines;
+		try {
+			lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+		} catch (IOException error) {
+			LOGGER.warn("discbox: плейлист не прочитался ({}): {}", file.getFileName(), error.toString());
+			return found;
+		}
+		for (String raw : lines) {
+			String line = raw.trim();
+			if (line.isEmpty() || line.startsWith("#")) {
+				continue;
+			}
+			try {
+				Path path = Path.of(line);
+				if (!path.isAbsolute()) {
+					path = base.resolve(path);
+				}
+				Path absolute = path.toAbsolutePath().normalize();
+				if (Files.isRegularFile(absolute)) {
+					found.add(absolute);
+				}
+			} catch (InvalidPathException ignored) {
+				// битая строка плейлиста — пропускаем
+			}
+		}
+		return found;
+	}
+
+	private static boolean isPlaylist(Path path) {
+		String name = path.getFileName().toString().toLowerCase();
+		return name.endsWith(".m3u") || name.endsWith(".m3u8");
+	}
+
+	private static String stripExtension(String name) {
+		int dot = name.lastIndexOf('.');
+		return dot > 0 ? name.substring(0, dot) : name;
+	}
+
+	private static String relative(Path root, Path file) {
+		return root.relativize(file).toString().replace('\\', '/');
 	}
 
 	/** Название «плейлиста»: путь папки внутри библиотеки. */
