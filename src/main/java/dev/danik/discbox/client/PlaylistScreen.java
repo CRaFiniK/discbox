@@ -25,6 +25,8 @@ public final class PlaylistScreen extends Screen {
 	private static final int PANEL_H = 250;
 	private static final int PAD = 8;
 	private static final int ROW_H = 16;
+	/** Отступ содержимого от рамки списка — как в TrackList: строки не лежат на краю. */
+	private static final int INSET = 3;
 	private static final int LEFT_BUTTON = 1;
 	/** Псевдо-id строки «Мне нравится»: плейлиста с таким kind не бывает. */
 	private static final String LIKED = "liked";
@@ -72,7 +74,7 @@ public final class PlaylistScreen extends Screen {
 		listW = panelW - PAD * 2;
 		// снизу оставляем строку под статус: раньше текст ложился поверх списка
 		listH = Math.max(ROW_H * 3, panelY + panelH - 16 - listY);
-		visibleRows = Math.max(1, listH / ROW_H);
+		visibleRows = Math.max(1, (listH - INSET * 2) / ROW_H);
 
 		addRenderableOnly(this::paint);
 
@@ -117,14 +119,14 @@ public final class PlaylistScreen extends Screen {
 		scroll = Math.max(0, Math.min(scroll, Math.max(0, entries.size() - visibleRows)));
 
 		Theme.well(graphics, listX, listY, listW, listH);
-		graphics.enableScissor(listX, listY, listX + listW, listY + listH);
+		graphics.enableScissor(listX + 2, listY + 2, listX + listW - 2, listY + listH - 2);
 		for (int row = 0; row < visibleRows; row++) {
 			int index = scroll + row;
 			if (index >= entries.size()) {
 				break;
 			}
 			Playlist entry = entries.get(index);
-			int rowY = listY + row * ROW_H;
+			int rowY = contentTop() + row * ROW_H;
 			boolean hovered = inside(mouseX, mouseY, listX, rowY, listW, ROW_H - 2);
 			if (hovered) {
 				Theme.row(graphics, listX, rowY, listW, ROW_H, Theme.ROW_HOVER);
@@ -236,11 +238,16 @@ public final class PlaylistScreen extends Screen {
 		return playlist.title();
 	}
 
+	/** Верх первой строки: рамка списка не должна налезать на текст. */
+	private int contentTop() {
+		return listY + INSET;
+	}
+
 	private int rowAt(double mouseX, double mouseY, int size) {
 		if (!inside(mouseX, mouseY, listX, listY, listW, listH)) {
 			return -1;
 		}
-		int index = scroll + (int) ((mouseY - listY) / ROW_H);
+		int index = scroll + (int) ((mouseY - contentTop()) / ROW_H);
 		return index >= 0 && index < size ? index : -1;
 	}
 

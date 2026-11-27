@@ -11,7 +11,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
  * там карточку заменяет сам экран (а в меню её рисует {@link ScreenHud}).
  */
 public final class NowPlayingHud implements HudElement {
-	private static final float FADE_STEP = 0.12f;
+	/** Шаг затухания за тик: 0.08 — около 12 тиков (0.6 с) на появление и уход. */
+	private static final float FADE_STEP = 0.08f;
 
 	private float visibility;
 	private boolean wanted;

@@ -212,8 +212,9 @@ final class ThemeScreen extends Screen {
 		Theme.panel(graphics, x, y, w, h, Theme.BG, Theme.BORDER);
 		graphics.text(font, "discbox", x + 5, y + 4, Theme.ACCENT, true);
 
-		int cover = 18;
-		int coverY = y + 13;
+		// под заголовком «discbox» нужен воздух: обложка начиналась вплотную к буквам
+		int cover = Math.min(18, Math.max(10, h - 30));
+		int coverY = y + 16;
 		Theme.panel(graphics, x + 5, coverY, cover, cover, Theme.TRACK, Theme.alpha(Theme.BORDER, 0.6f));
 		int textX = x + 5 + cover + 6;
 		int textW = Math.max(20, x + w - 5 - textX);

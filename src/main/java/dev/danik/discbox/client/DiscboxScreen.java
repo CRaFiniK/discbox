@@ -46,6 +46,8 @@ public final class DiscboxScreen extends Screen {
 	private static final int HISTORY_LIMIT = 5;
 	/** Высота строки в выпадающем списке сервисов. */
 	private static final int MENU_ROW_H = 15;
+	/** Зазор между соседними кнопками в строке: 3 px читается ровнее, чем 4. */
+	private static final int ROW_GAP = 3;
 
 	private MusicProvider provider;
 
@@ -190,11 +192,12 @@ public final class DiscboxScreen extends Screen {
 						this::toggleTokenRow));
 		String providerName = Text.provider(provider);
 		providerButtonY = panelY + 5;
-		// запас под шеврон: подпись не должна упираться в стрелку списка
-		providerButtonW = font.width(providerName) + 34;
+		// подпись прижата влево, справа остаётся место только под шеврон:
+		// с центрированием кнопка выходила на 10 px шире и перевешивала шапку
+		providerButtonW = font.width(providerName) + 24;
 		providerButtonX = panelX + panelW - PAD - providerButtonW;
-		settingsButtonX = providerButtonX - 4 - 18;
-		partyButtonX = settingsButtonX - 4 - 18;
+		settingsButtonX = providerButtonX - ROW_GAP - 18;
+		partyButtonX = settingsButtonX - ROW_GAP - 18;
 		addRenderableWidget(IconButton.icon(partyButtonX, providerButtonY, 18, 16,
 				IconButton.Glyph.PARTY, IconButton.Tone.SECONDARY,
 				Component.translatable("discbox.button.party"), button -> openParty()));
@@ -209,7 +212,7 @@ public final class DiscboxScreen extends Screen {
 				button -> {
 					providerMenuOpen = !providerMenuOpen;
 					settingsMenuOpen = false;
-				}));
+				}).labelLeft());
 
 		// --- строка токена: только пока сервис не настроен (или её открыли ключом)
 		String providerId = provider == null ? "" : provider.id();
@@ -219,7 +222,7 @@ public final class DiscboxScreen extends Screen {
 		int rowY = panelY + 30;
 		tokenField = null;
 		if (showToken) {
-			tokenField = new EditBox(font, contentX, rowY, loginX - 4 - contentX, rowHeight,
+			tokenField = new EditBox(font, contentX, rowY, loginX - ROW_GAP - contentX, rowHeight,
 					Component.translatable(providerKey("discbox.field.token", MusicProvider::credentialFieldKey)));
 			tokenField.setMaxLength(4096);
 			tokenField.setHint(Component.translatable(localFiles
@@ -246,9 +249,9 @@ public final class DiscboxScreen extends Screen {
 		// подписям ("Перемешать папку", "Shuffle the folder"), а поле поиска остаётся
 		// шире 150 px
 		waveW = compact ? 26 : Math.min(120, font.width(waveLabel) + 26);
-		waveX = libX - 4 - waveW;
-		searchX = waveX - 4 - 26;
-		clearX = searchX - 4 - 16;
+		waveX = libX - ROW_GAP - waveW;
+		searchX = waveX - ROW_GAP - 26;
+		clearX = searchX - ROW_GAP - 16;
 		searchFieldX = contentX;
 		searchFieldW = Math.max(40, (compact ? searchX : clearX) - 2 - contentX);
 
@@ -900,7 +903,7 @@ public final class DiscboxScreen extends Screen {
 
 	/** Слой поверх виджетов: шеврон на кнопке и сам список сервисов. */
 	private void paintOverlay(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		Icons.chevron(graphics, providerButtonX + providerButtonW - 10, providerButtonY + 8,
+		Icons.chevron(graphics, providerButtonX + providerButtonW - 8, providerButtonY + 8,
 				providerMenuOpen, Theme.TEXT_DIM);
 		paintSettingsMenu(graphics, mouseX, mouseY);
 		if (!providerMenuOpen || providerChoices.isEmpty()) {

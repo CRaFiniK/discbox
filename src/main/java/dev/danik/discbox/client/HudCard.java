@@ -139,7 +139,7 @@ final class HudCard {
 		int coverY = y + PAD;
 		Theme.cover(graphics, CoverArt.cover(track), coverX, coverY, COVER,
 				Theme.alpha(Theme.BORDER, alpha), Theme.alpha(Theme.TRACK, alpha),
-				Theme.alpha(Theme.TEXT_FAINT, alpha));
+				Theme.alpha(Theme.TEXT_FAINT, alpha), Theme.alpha(0xFFFFFFFF, alpha));
 
 		// название короче: справа в той же строке стоит иконка звука
 		int titleWidth = speakerX(x) - 6 - (x + TEXT_X);

@@ -1,6 +1,7 @@
 package dev.danik.discbox.client;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 import java.util.LinkedHashMap;
@@ -34,8 +35,12 @@ final class Theme {
 
 	/** Тёмная палитра: индиго пака, почти чёрные контейнеры и сине-серая кнопка. */
 	private static final int[] DARK_VALUES = {0xACADD4, 0x0E1117, 0x424751, 0xE9ECF2, 0x0E1117};
-	/** Светлая: тот же индиго, но панель — бумага, кнопка — светло-серая. */
-	private static final int[] LIGHT_VALUES = {0x4E5FB4, 0xF3F5F9, 0xDCE1EA, 0x1D2230, 0xF3F5F9};
+	/**
+	 * Светлая: та же индиговая отделка, но фон — серый как у кнопок Minecraft
+	 * (#C6C6C6), а не белая бумага: на светло-сером фоне текст — тёмный,
+	 * а объём и рамки выводятся как у ванильных кнопок.
+	 */
+	private static final int[] LIGHT_VALUES = {0x44519B, 0xC6C6C6, 0xC9C9C9, 0x2E2E2E, 0xD2D2D2};
 	/**
 	 * Палитра прошлой версии: цвет, который остался равен своему старому
 	 * значению, пользователь не выбирал — его заменяем на новый, а подобранный
@@ -175,12 +180,12 @@ final class Theme {
 		TEXT_DIM = mix(TEXT, BG, 0.32f);
 		TEXT_FAINT = mix(TEXT, BG, 0.55f);
 
-		BTN_HOVER = LIGHT ? shade(BTN, 0.95f) : lighten(BTN, 0.07f);
+		BTN_HOVER = lighten(BTN, LIGHT ? 0.06f : 0.07f);
 		BAND = lighten(BTN, LIGHT ? 0.35f : 0.20f);
 		SIDE = shade(BTN, 0.80f);
 		SHADOW = LIGHT ? mix(BTN, BORDER, 0.75f) : shade(BTN, 0.57f);
 		OUTLINE = shade(BG, LIGHT ? 0.70f : 0.55f);
-		OUTLINE_HOVER = LIGHT ? shade(TEXT, 0.55f) : lighten(BG, 0.93f);
+		OUTLINE_HOVER = LIGHT ? lighten(BTN, 0.85f) : lighten(BG, 0.93f);
 		EDGE_OFF = mix(BG, BORDER, 0.55f);
 
 		DIVIDER = mix(BG, ACCENT, 0.35f);
@@ -341,10 +346,23 @@ final class Theme {
 	 */
 	static void cover(GuiGraphicsExtractor graphics, Identifier art, int x, int y, int size,
 			int border, int field, int icon) {
+		cover(graphics, art, x, y, size, border, field, icon, 0xFFFFFFFF);
+	}
+
+	/**
+	 * То же, но картинку можно притушить вместе с карточкой: у обычного blit нет
+	 * цвета, поэтому обложка в HUD висела непрозрачной, а потом пропадала рывком.
+	 * Параметр tint — цвет с альфой, он умножается на текстуру.
+	 */
+	static void cover(GuiGraphicsExtractor graphics, Identifier art, int x, int y, int size,
+			int border, int field, int icon, int tint) {
 		panel(graphics, x, y, size, size, field, border);
 		int inset = size >= 20 ? 2 : 1;
 		if (art != null) {
-			graphics.blit(art, x + inset, y + inset, x + size - inset, y + size - inset, 0f, 1f, 0f, 1f);
+			// ширина текстуры равна стороне картинки, поэтому u/v остаются ровно 0..1
+			int side = size - inset * 2;
+			graphics.blit(RenderPipelines.GUI_TEXTURED, art, x + inset, y + inset, 0f, 0f,
+					side, side, side, side, tint);
 		} else if (icon != 0) {
 			Icons.equalizer(graphics, x + size / 2, y + size / 2, icon);
 		}

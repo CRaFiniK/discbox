@@ -58,6 +58,8 @@ final class IconButton extends Button {
 	private final Tone tone;
 	/** Подпись рисуем только у кнопок с текстом; у иконочных она нужна для навигации. */
 	private final boolean showLabel;
+	/** Подпись прижата влево: так кнопка сервиса остаётся узкой при шевроне справа. */
+	private boolean labelLeft;
 
 	private IconButton(int x, int y, int width, int height, Glyph glyph, Component label, Tone tone,
 			boolean showLabel, OnPress onPress) {
@@ -90,6 +92,12 @@ final class IconButton extends Button {
 	static IconButton icon(int x, int y, int width, int height, Glyph glyph, Tone tone, Component narration,
 			OnPress onPress) {
 		return new IconButton(x, y, width, height, glyph, narration, tone, false, onPress);
+	}
+
+	/** Вызов сразу после создания: подпись к левому краю, а не по центру. */
+	IconButton labelLeft() {
+		this.labelLeft = true;
+		return this;
 	}
 
 	@Override
@@ -150,7 +158,7 @@ final class IconButton extends Button {
 		String label = showLabel ? Text.fit(font, getMessage().getString(), labelSpace) : "";
 		int labelWidth = label.isEmpty() ? 0 : font.width(label);
 		int glyphX = x + width / 2;
-		int textX = x + (width - labelWidth) / 2;
+		int textX = labelLeft ? x + LABEL_PAD + 4 : x + (width - labelWidth) / 2;
 
 		if (!label.isEmpty() && withGlyph) {
 			// иконка и подпись центрируются вместе: при фиксированном отступе

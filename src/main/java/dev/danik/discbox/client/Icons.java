@@ -164,11 +164,17 @@ final class Icons {
 		}
 	}
 
-	/** Крестик — очистить поле ввода. */
+	/**
+	 * Крестик «очистить поле»: чётные 6 px и рисуется ровно по центру кнопки.
+	 * Нечётный крестик в чётной кнопке (16 px) садился на полпикселя вправо и
+	 * снизу выглядел сдвинутым.
+	 */
 	static void close(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
-		for (int i = -3; i <= 3; i++) {
-			graphics.fill(centerX + i, centerY + i, centerX + i + 1, centerY + i + 1, color);
-			graphics.fill(centerX + i, centerY - i, centerX + i + 1, centerY - i + 1, color);
+		int left = centerX - 3;
+		int top = centerY - 3;
+		for (int i = 0; i < 6; i++) {
+			graphics.fill(left + i, top + i, left + i + 1, top + i + 1, color);
+			graphics.fill(left + 5 - i, top + i, left + 6 - i, top + i + 1, color);
 		}
 	}
 
@@ -259,27 +265,50 @@ final class Icons {
 		graphics.fill(left, top + 2, left + 12, top + 7, color);
 	}
 
-	/** Пересекающиеся стрелки — перемешивание. */
+	/**
+	 * Перемешать: две стрелки, которые меняются местами по диагонали.
+	 * Диагонали идут ступеньками по 1 px, поэтому значок не «косит».
+	 */
 	static void shuffle(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
-		int left = centerX - 6;
-		int top = centerY - 4;
-		graphics.fill(left, top, left + 6, top + 1, color);
-		graphics.fill(left + 3, top + 1, left + 10, top + 2, color);
-		graphics.fill(left + 3, top + 7, left + 10, top + 8, color);
-		graphics.fill(left, top + 8, left + 6, top + 9, color);
-		play(graphics, left + 10, top + 1, 4, color);
-		play(graphics, left + 10, top + 8, 4, color);
+		// верхняя стрелка: хвост слева, диагональ вниз и остриё справа
+		graphics.fill(centerX - 5, centerY - 2, centerX - 2, centerY - 1, color);
+		graphics.fill(centerX - 2, centerY - 1, centerX - 1, centerY, color);
+		graphics.fill(centerX - 1, centerY, centerX, centerY + 1, color);
+		graphics.fill(centerX, centerY + 1, centerX + 1, centerY + 2, color);
+		graphics.fill(centerX + 1, centerY + 2, centerX + 3, centerY + 3, color);
+		arrowRight(graphics, centerX + 5, centerY + 2, color);
+		// нижняя — зеркально: стрелки меняются местами, а не идут рядом
+		graphics.fill(centerX - 5, centerY + 2, centerX - 2, centerY + 3, color);
+		graphics.fill(centerX - 2, centerY + 1, centerX - 1, centerY + 2, color);
+		graphics.fill(centerX, centerY - 1, centerX + 1, centerY, color);
+		graphics.fill(centerX + 1, centerY - 2, centerX + 3, centerY - 1, color);
+		arrowRight(graphics, centerX + 5, centerY - 2, color);
 	}
 
-	/** Петля — повтор треков. */
+	/** Петля из двух стрелок — повтор треков. */
 	static void repeat(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
-		int left = centerX - 6;
-		int top = centerY - 4;
-		graphics.fill(left, top, left + 10, top + 1, color);
-		graphics.fill(left + 9, top, left + 10, top + 6, color);
-		graphics.fill(left + 2, top + 6, left + 10, top + 7, color);
-		graphics.fill(left, top + 2, left + 1, top + 7, color);
-		playLeft(graphics, left + 2, top + 6, 4, color);
+		// рамка петли: верх, низ и две боковины по 1 px
+		graphics.fill(centerX - 2, centerY - 3, centerX + 3, centerY - 2, color);
+		graphics.fill(centerX - 2, centerY + 3, centerX + 3, centerY + 4, color);
+		graphics.fill(centerX + 2, centerY - 2, centerX + 3, centerY + 3, color);
+		graphics.fill(centerX - 2, centerY - 2, centerX - 1, centerY + 3, color);
+		// стрелки на углах: сверху вправо, снизу влево
+		arrowRight(graphics, centerX + 5, centerY - 3, color);
+		arrowLeft(graphics, centerX - 5, centerY + 3, color);
+	}
+
+	/** Остриё стрелки вправо: треугольник 3 px, без «рваных» краёв. */
+	private static void arrowRight(GuiGraphicsExtractor graphics, int tipX, int centerY, int color) {
+		graphics.fill(tipX - 2, centerY - 1, tipX, centerY, color);
+		graphics.fill(tipX - 2, centerY, tipX + 1, centerY + 1, color);
+		graphics.fill(tipX - 2, centerY + 1, tipX, centerY + 2, color);
+	}
+
+	/** Остриё стрелки влево — зеркало правой. */
+	private static void arrowLeft(GuiGraphicsExtractor graphics, int tipX, int centerY, int color) {
+		graphics.fill(tipX + 1, centerY - 1, tipX + 3, centerY, color);
+		graphics.fill(tipX, centerY, tipX + 3, centerY + 1, color);
+		graphics.fill(tipX + 1, centerY + 1, tipX + 3, centerY + 2, color);
 	}
 
 	/** Точка «один трек» внутри значка повтора. */
