@@ -368,7 +368,7 @@ public final class DiscboxScreen extends Screen {
 		// линия под шапкой, как индиго-отделка контейнеров пака: заголовок и
 		// кнопки сервиса отделены от контента
 		Theme.divider(graphics, x, y + 24, panelW);
-		graphics.text(font, "discbox", x + PAD, y + 9, Theme.ACCENT, Theme.shadow());
+		graphics.text(font, "discbox", x + PAD, y + 9, Theme.TITLE, Theme.shadow());
 
 		trackList.draw(graphics, font, currentTracks(), player.displayTrack(), mouseX, mouseY,
 				providerKey("discbox.list.empty", MusicProvider::emptyKey));

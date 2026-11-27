@@ -69,6 +69,12 @@ final class Theme {
 	static int BORDER;
 	/** Шапка панели: цвет выпадающего списка сервисов. */
 	static int HEADER;
+	/**
+	 * Заголовок экрана: в тёмной теме акцент, в светлой — мягкий серый, выведенный
+	 * из фона: насыщенный индиго на сером камне читается как наклейка, а почти
+	 * чёрный слишком тяжёл.
+	 */
+	static int TITLE;
 
 	static int BTN;
 	static int BTN_HOVER;
@@ -230,6 +236,7 @@ final class Theme {
 		// только серая рамка, им хватает TEXT_FAINT
 		DISABLED_TEXT = LIGHT ? 0xFFA0A0A0 : TEXT_FAINT;
 		TEXT_WELL = LIGHT ? TEXT_DIM : TEXT_FAINT;
+		TITLE = LIGHT ? mix(TEXT, BG, 0.22f) : ACCENT;
 
 		// светлая кнопка повторяет спрайт widget/button: тело #6F6F6F, грань
 		// сверху #AAAAAA, тень снизу #565656 и чёрная рамка; на наведении рамка
