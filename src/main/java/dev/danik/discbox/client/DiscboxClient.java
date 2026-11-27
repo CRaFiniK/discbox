@@ -27,6 +27,32 @@ public final class DiscboxClient implements ClientModInitializer {
 	private static KeyMapping nextKey;
 	private static KeyMapping previousKey;
 	private NowPlayingHud nowPlayingHud;
+
+	/**
+	 * Старые версии сохраняли «не назначено» как key.keyboard.-1, а MC 26.3/SDL3
+	 * падает в {@code KeyMapping.setAll -> InputConstants.isKeyDown(-1)} при
+	 * заходе в мир. Чистим такие привязки сразу после регистрации (options.txt
+	 * уже успел их применить).
+	 */
+	private static void sanitizeUnbound(KeyMapping... mappings) {
+		for (KeyMapping mapping : mappings) {
+			if (mapping == null || mapping.isUnbound()) {
+				continue;
+			}
+			String saved = mapping.saveString();
+			if (saved.startsWith("key.keyboard.")) {
+				try {
+					int value = Integer.parseInt(saved.substring("key.keyboard.".length()));
+					if (value < 0) {
+						mapping.setKey(InputConstants.UNKNOWN);
+					}
+				} catch (NumberFormatException ignored) {
+					// не числовой код — ничего не трогаем
+				}
+			}
+		}
+	}
+
 	/** Экран, из которого открыли плеер: туда же возвращаемся по Escape. */
 	private static Screen returnTo;
 
@@ -104,6 +130,7 @@ public final class DiscboxClient implements ClientModInitializer {
 				new KeyMapping("key." + MOD_ID + ".next", InputConstants.UNKNOWN.getValue(), category));
 		previousKey = KeyMappingHelper.registerKeyMapping(
 				new KeyMapping("key." + MOD_ID + ".previous", InputConstants.UNKNOWN.getValue(), category));
+		sanitizeUnbound(playKey, nextKey, previousKey);
 
 		nowPlayingHud = new NowPlayingHud();
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "now_playing"), nowPlayingHud);
