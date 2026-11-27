@@ -108,10 +108,15 @@ public final class AudioEngine {
 			Consumer<Throwable> onError, float crossfadeSeconds) {
 		LineDevice fading = device;
 		if (crossfadeSeconds > 0.05f && fading != null) {
-			// у прежней дорожки своя линия: она доигрывает хвост и плавно уходит
-			// в тишину, а новая начинает на своей — переход без обрыва
+			// у прежней дорожки своя линия: она дозвучивает остаток трека и
+			// уходит в тишину за весь кроссфейд, а новая поднимается на своей —
+			// переход без обрыва. Хвост прошлого перехода уже не нужен.
+			LineDevice tail = previousDevice;
 			fading.fadeOut(crossfadeSeconds);
 			previousDevice = fading;
+			if (tail != null && tail != fading) {
+				tail.close();
+			}
 		} else {
 			shutdown();
 		}
@@ -120,9 +125,12 @@ public final class AudioEngine {
 		// очистить поля нового трека, ни вызвать лишний переход к следующему.
 		int currentGeneration = ++generation;
 		double from = Math.max(0, startSeconds);
+		float fadeInSeconds = Math.max(FADE_SECONDS, crossfadeSeconds);
 		// новый трек — новое выравнивание: старое к нему не относится
 		normalization = 1f;
-		LineDevice newDevice = new LineDevice(this, from);
+		// новый трек поднимается всю длительность кроссфейда — так оба трека
+		// звучат одновременно, а не «новый сразу поверх затухающего»
+		LineDevice newDevice = new LineDevice(this, from, fadeInSeconds);
 		device = newDevice;
 
 		Thread thread = new Thread(() -> {
@@ -243,21 +251,24 @@ public final class AudioEngine {
 		private volatile float gain;
 		/** Множитель выравнивания громкости трека. */
 		private volatile float normalization = 1f;
-		/** Текущая громкость: подтягивается к целевой за FADE_SECONDS. */
-		private float applied;
+		/** Текущая громкость: меняется по времени, а не по шагам в долях шкалы. */
+		private final Fade fade = new Fade(0f);
+		/** Сколько длится подъём в начале трека: на кроссфейде — весь кроссфейд. */
+		private final float fadeInSeconds;
+		/** Первый блок обработан: стартовый подъём уже запущен. */
+		private boolean started;
 		private long frames;
-		/** Длительность текущего фейда: у кроссфейда она больше обычных 120 мс. */
-		private float fadeSeconds = FADE_SECONDS;
 		/** Линия закрыта (стоп или конец хвоста): писать больше некуда. */
 		private volatile boolean closed;
 		/** Идёт намеренный уход в тишину: только тогда закрываем линию по нулю. */
 		private volatile boolean fadingOut;
 		private Equalizer.Stage equalizerStage;
 
-		LineDevice(AudioEngine engine, double startSeconds) {
+		LineDevice(AudioEngine engine, double startSeconds, float fadeInSeconds) {
 			this.engine = engine;
 			this.startSeconds = startSeconds;
 			this.gain = engine.volume;
+			this.fadeInSeconds = Math.max(FADE_SECONDS, fadeInSeconds);
 		}
 
 		double startSeconds() {
@@ -284,11 +295,12 @@ public final class AudioEngine {
 			fadeOut(FADE_SECONDS);
 		}
 
-		/** Плавный уход в тишину за указанное время. */
+		/** Плавный уход в тишину за указанное время (влезает в кроссфейд целиком). */
 		void fadeOut(float seconds) {
-			this.fadeSeconds = Math.max(0.05f, seconds);
 			this.fadingOut = true;
 			this.gain = 0f;
+			this.fade.retarget(0f, Math.max(0.05f, seconds));
+			this.started = true;
 		}
 
 		@Override
@@ -343,21 +355,23 @@ public final class AudioEngine {
 			}
 
 
-			// шаг фейда считаем в сэмплах этого блока, чтобы громкость менялась
-			// примерно за fadeSeconds независимо от размера блока
+			// громкость меняем по времени: кривая проходит путь до цели за
+			// заданные секунды независимо от того, тихий трек или громкий
 			// выравнивание умножает громкость, но не выводит её за полную шкалу
 			float target = Math.min(1f, gain * normalization);
-			float step = (float) (length / (double) Math.max(1, channels) / sampleRate() / fadeSeconds);
-			if (applied < target) {
-				applied = Math.min(target, applied + step);
-			} else if (applied > target) {
-				applied = Math.max(target, applied - step);
+			if (!started) {
+				started = true;
+				fade.retarget(target, fadeInSeconds);
+			} else if (Math.abs(target - fade.target()) > 0.0005f) {
+				// на кроссфейде новый трек ещё поднимается: смена выравнивания не
+				// должна обрывать подъём на первой же стомиллисекундной ступени
+				fade.retarget(target, Math.max(FADE_SECONDS, fade.remainingSeconds()));
 			}
-			float currentGain = applied;
+			float currentGain = fade.advance(length / (double) Math.max(1, channels), sampleRate());
 			// дорожка уже в тишине (стоп или хвост кроссфейда): закрываем линию,
 			// иначе она держала бы устройство до конца трека. Нулевую громкость
 			// (mute) сюда не пускаем: молчащий трек должен доиграть свой срок
-			if (fadingOut && target <= 0.0001f && currentGain <= 0.0001f) {
+			if (fadingOut && fade.finished()) {
 				close();
 				return;
 			}

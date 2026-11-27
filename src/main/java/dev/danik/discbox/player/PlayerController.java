@@ -2,6 +2,7 @@ package dev.danik.discbox.player;
 
 import dev.danik.discbox.audio.AudioCache;
 import dev.danik.discbox.audio.AudioEngine;
+import dev.danik.discbox.audio.CrossfadeTiming;
 import dev.danik.discbox.audio.Equalizer;
 import dev.danik.discbox.audio.Loudness;
 import dev.danik.discbox.config.DiscboxConfig;
@@ -841,11 +842,12 @@ public final class PlayerController {
 			return;
 		}
 		float crossfade = DiscboxConfig.get().crossfadeSeconds;
-		if (crossfade <= 0.05f || repeat == Repeat.ONE) {
+		if (!CrossfadeTiming.enabled(crossfade) || repeat == Repeat.ONE) {
 			return;
 		}
-		double duration = durationSeconds();
-		if (duration <= 0 || duration - positionSeconds() > crossfade) {
+		// переход начинается за crossfade секунд до конца: новый трек звучит
+		// вместе с затухающим хвостом текущего, а не сменяет его рывком
+		if (!CrossfadeTiming.wantsNext(positionSeconds(), durationSeconds(), crossfade)) {
 			return;
 		}
 		MusicTrack next;

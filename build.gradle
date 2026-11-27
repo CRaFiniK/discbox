@@ -25,6 +25,10 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// тест кроссфейда печатает таймлайн наложения треков — он должен быть виден
+	testLogging {
+		showStandardStreams = true
+	}
 }
 
 processResources {
