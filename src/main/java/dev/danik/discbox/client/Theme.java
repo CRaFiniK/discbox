@@ -47,6 +47,11 @@ final class Theme {
 	 * вручную оставляем как есть.
 	 */
 	private static final int[] LEGACY = {0xFFCC00, 0x141419, 0x242430, 0xE9E9F1, 0x131319};
+	/**
+	 * Светлая палитра прошлой версии — почти белая. Её тоже не выбирали руками:
+	 * цвета задал пресет, поэтому при загрузке они переезжают на новую серую.
+	 */
+	private static final int[] LEGACY_LIGHT = {0x4E5FB4, 0xF3F5F9, 0xDCE1EA, 0x1D2230, 0xF3F5F9};
 
 	private static final Map<String, Integer> VALUES = new LinkedHashMap<>();
 
@@ -150,6 +155,8 @@ final class Theme {
 			// стиля он должен перейти на новый, иначе у игрока останется прежняя палитра
 			if (value == LEGACY[i]) {
 				value = DARK_VALUES[i];
+			} else if (value == LEGACY_LIGHT[i]) {
+				value = LIGHT_VALUES[i];
 			}
 			VALUES.put(NAMES[i], value);
 		}

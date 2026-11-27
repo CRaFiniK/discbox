@@ -126,26 +126,29 @@ public final class PlaylistScreen extends Screen {
 				break;
 			}
 			Playlist entry = entries.get(index);
+			// строка и её подсветка живут внутри рамки списка, а не по её краю
+			int rowX = listX + INSET;
+			int rowW = listW - INSET * 2;
 			int rowY = contentTop() + row * ROW_H;
-			boolean hovered = inside(mouseX, mouseY, listX, rowY, listW, ROW_H - 2);
+			boolean hovered = inside(mouseX, mouseY, rowX, rowY, rowW, ROW_H - 2);
 			if (hovered) {
-				Theme.row(graphics, listX, rowY, listW, ROW_H, Theme.ROW_HOVER);
+				Theme.row(graphics, rowX, rowY, rowW, ROW_H, Theme.ROW_HOVER);
 			}
 
 			String title = title(entry);
-			int textX = listX + 6;
+			int textX = rowX + 6;
 			if (LIKED.equals(entry.id())) {
-				Icons.heart(graphics, listX + 8, rowY + ROW_H / 2 - 1, Theme.ACCENT);
-				textX = listX + 18;
+				Icons.heart(graphics, rowX + 11, rowY + ROW_H / 2 - 1, Theme.ACCENT);
+				textX = rowX + 21;
 			} else if (FAVORITES.equals(entry.id())) {
-				Icons.card(graphics, listX + 8, rowY + ROW_H / 2 - 1, Theme.ACCENT);
-				textX = listX + 18;
+				Icons.card(graphics, rowX + 11, rowY + ROW_H / 2 - 1, Theme.ACCENT);
+				textX = rowX + 21;
 			}
-			graphics.text(font, Text.fit(font, title, listW - 60), textX, rowY + 3,
+			graphics.text(font, Text.fit(font, title, rowW - 60), textX, rowY + 3,
 					hovered ? Theme.TEXT : Theme.TEXT_DIM);
 			if (entry.trackCount() >= 0) {
 				String count = Text.tr("discbox.library.tracks", entry.trackCount());
-				graphics.text(font, count, listX + listW - font.width(count) - 6, rowY + 3, Theme.TEXT_FAINT);
+				graphics.text(font, count, rowX + rowW - font.width(count) - 6, rowY + 3, Theme.TEXT_FAINT);
 			}
 		}
 		graphics.disableScissor();
@@ -244,7 +247,8 @@ public final class PlaylistScreen extends Screen {
 	}
 
 	private int rowAt(double mouseX, double mouseY, int size) {
-		if (!inside(mouseX, mouseY, listX, listY, listW, listH)) {
+		// попадание считаем по той же рамке, что и подсветка: по краю списка не кликаем
+		if (!inside(mouseX, mouseY, listX + INSET, contentTop(), listW - INSET * 2, listH - INSET * 2)) {
 			return -1;
 		}
 		int index = scroll + (int) ((mouseY - contentTop()) / ROW_H);
