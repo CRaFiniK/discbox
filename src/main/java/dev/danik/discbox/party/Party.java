@@ -2,6 +2,9 @@ package dev.danik.discbox.party;
 
 import dev.danik.discbox.config.DiscboxConfig;
 import dev.danik.discbox.player.PlayerController;
+import dev.danik.discbox.provider.MusicProvider;
+import dev.danik.discbox.provider.MusicProviders;
+import dev.danik.discbox.provider.MusicTrack;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
@@ -10,6 +13,9 @@ import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Совместная прослушка: один игрок раздаёт свои треки, другой их слушает.
@@ -44,6 +50,8 @@ public final class Party {
 	private static volatile String status = "";
 	private static volatile String compat = "";
 	private static volatile int listeners;
+	/** Заявки гостей: список меняется потоком релея целиком, читается экраном. */
+	private static volatile List<Request> requests = List.of();
 	private static PartyRelay relay;
 	private static PartyClient client;
 
@@ -212,6 +220,7 @@ public final class Party {
 		code = "";
 		address = "";
 		compat = "";
+		requests = List.of();
 		setListeners(0);
 		status = I18n.get(key);
 		LOGGER.info("discbox: совместная прослушка прервана ({})", key);
@@ -228,6 +237,7 @@ public final class Party {
 		hostName = "";
 		code = "";
 		address = "";
+		requests = List.of();
 		setListeners(0);
 		status = I18n.get(key);
 		LOGGER.info("discbox: сеанс закрыт ({})", key);
@@ -254,10 +264,69 @@ public final class Party {
 		code = "";
 		status = "";
 		compat = "";
+		requests = List.of();
 		setListeners(0);
 	}
 
-	// ---------------------------------------------------------------- мелочи
+	// ---------------------------------------------------------------- заявки
+
+/** Заявка гостя: кто просит и какой трек. */
+public record Request(int id, String name, MusicTrack track) {
+}
+
+/** Заявки, которые хост ещё не разобрал; порядок — как они пришли. */
+public static List<Request> requests() {
+	return requests;
+}
+
+static void setRequests(List<Request> list) {
+	requests = list == null ? List.of() : List.copyOf(list);
+}
+
+/**
+ * Гость просит поставить трек. Заявка уходит в сеть, поэтому строка для
+ * статуса возвращается не сразу.
+ */
+public static CompletableFuture<String> request(MusicTrack track) {
+	if (!guest() || track == null) {
+		return CompletableFuture.completedFuture(I18n.get("discbox.party.request.guestonly"));
+	}
+	return PartyRequests.send(code, playerName(), track)
+			.thenApply(id -> I18n.get("discbox.party.request.sent", track.title()))
+			.exceptionally(error -> {
+				LOGGER.debug("discbox: заявка не ушла: {}", error.toString());
+				return I18n.get("discbox.party.request.failed");
+			});
+}
+
+/** Хост ставит трек из заявки в очередь и убирает её со всех сторон. */
+public static String accept(Request request) {
+	if (request == null) {
+		return "";
+	}
+	dismiss(request);
+	MusicTrack track = request.track();
+	MusicProvider provider = MusicProviders.byId(track.providerId());
+	if (provider == null || !provider.isAuthorized()) {
+		// трек из сервиса, которого у хоста нет: играть его нечем
+		return I18n.get("discbox.status.noProvider", track.providerId());
+	}
+	PlayerController.get().addToQueue(track);
+	return I18n.get("discbox.party.request.queued", track.displayLine());
+}
+
+/** Убирает заявку у хоста и на релее, чтобы гость не ждал ответа зря. */
+public static void dismiss(Request request) {
+	if (request == null) {
+		return;
+	}
+	List<Request> left = new ArrayList<>(requests);
+	left.removeIf(queued -> queued.id() == request.id());
+	requests = List.copyOf(left);
+	PartyRequests.forget(code, request.id());
+}
+
+// ---------------------------------------------------------------- мелочи
 
 	/** Код приглашения без похожих символов: его диктуют, а не копируют. */
 	private static String newCode() {

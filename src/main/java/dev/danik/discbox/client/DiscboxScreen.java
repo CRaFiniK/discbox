@@ -1109,12 +1109,22 @@ public final class DiscboxScreen extends Screen {
 		}
 		MusicTrack track = tracks.get(row);
 		boolean liked = Favorites.contains(track);
-		List<ContextMenu.Item> items = List.of(
-				new ContextMenu.Item(Text.tr("discbox.menu.play"), () -> playFromList(track)),
-				new ContextMenu.Item(Text.tr("discbox.menu.queue"), () -> enqueue(track)),
-				new ContextMenu.Item(Text.tr(liked ? "discbox.menu.unlike" : "discbox.menu.like"),
-						() -> toggleLike(track)),
-				new ContextMenu.Item(Text.tr("discbox.menu.copy"), () -> copyTitle(track)));
+		List<ContextMenu.Item> items;
+		if (Party.guest()) {
+			// очередью хоста гость не управляет: он может только попросить трек
+			items = List.of(
+					new ContextMenu.Item(Text.tr("discbox.party.request.send"), () -> requestTrack(track)),
+					new ContextMenu.Item(Text.tr(liked ? "discbox.menu.unlike" : "discbox.menu.like"),
+							() -> toggleLike(track)),
+					new ContextMenu.Item(Text.tr("discbox.menu.copy"), () -> copyTitle(track)));
+		} else {
+			items = List.of(
+					new ContextMenu.Item(Text.tr("discbox.menu.play"), () -> playFromList(track)),
+					new ContextMenu.Item(Text.tr("discbox.menu.queue"), () -> enqueue(track)),
+					new ContextMenu.Item(Text.tr(liked ? "discbox.menu.unlike" : "discbox.menu.like"),
+							() -> toggleLike(track)),
+					new ContextMenu.Item(Text.tr("discbox.menu.copy"), () -> copyTitle(track)));
+		}
 		trackMenu.open(font, 0, 0, items, -1, 0, panelW - PAD * 2);
 		// меню не должно уезжать за панель: прижимаем к её краям
 		int x = (int) Math.max(panelX + PAD,
@@ -1144,6 +1154,12 @@ public final class DiscboxScreen extends Screen {
 		}
 		PlayerController.get().addToQueue(track);
 		status = Text.tr("discbox.menu.queued", track.displayLine());
+	}
+
+	/** Гость просит трек у хоста: ответ приходит из сети, поэтому через runOnClient. */
+	private void requestTrack(MusicTrack track) {
+		status = Text.tr("discbox.party.request.sending");
+		Party.request(track).whenComplete((message, error) -> runOnClient(() -> status = message));
 	}
 
 	private void copyTitle(MusicTrack track) {

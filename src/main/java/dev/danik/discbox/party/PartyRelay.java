@@ -34,6 +34,8 @@ final class PartyRelay {
 	private static final int PUSH_MS = 1000;
 	/** Сколько ошибок подряд терпим, прежде чем закрыть сеанс. */
 	private static final int MAX_FAILURES = 10;
+	/** Как часто забираем заявки гостей: они приходят по одной, чаще не нужно. */
+	private static final int REQUEST_MS = 2000;
 	/** Столько принимает релей за одну загрузку (лимит прокси хостинга). */
 	private static final long MAX_AUDIO = 12L * 1024 * 1024;
 
@@ -46,6 +48,8 @@ final class PartyRelay {
 	private volatile boolean running = true;
 	/** Сервис и id трека, который уже лежит на релее. */
 	private String sentKey = "";
+	/** Когда последний раз забирали заявки гостей. */
+	private long lastRequests;
 
 	PartyRelay(String code, String hostName) {
 		this.code = code;
@@ -82,6 +86,10 @@ final class PartyRelay {
 				} else {
 					failures++;
 				}
+				if (System.currentTimeMillis() - lastRequests >= REQUEST_MS) {
+					lastRequests = System.currentTimeMillis();
+					pullRequests();
+				}
 			} catch (InterruptedException interrupted) {
 				Thread.currentThread().interrupt();
 				return;
@@ -96,6 +104,20 @@ final class PartyRelay {
 			if (!sleep(PUSH_MS)) {
 				return;
 			}
+		}
+	}
+
+	/**
+	 * Заявки гостей. Старый релей на /request отвечает 404 — это не ошибка
+	 * сеанса: мод просто остаётся без заявок, и приглашение работает как раньше.
+	 */
+	private void pullRequests() {
+		try {
+			Party.setRequests(PartyRequests.fetch(code));
+		} catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+		} catch (Exception error) {
+			LOGGER.debug("discbox: заявки не пришли: {}", error.toString());
 		}
 	}
 

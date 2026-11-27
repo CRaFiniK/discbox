@@ -10,6 +10,9 @@
 //	POST /state?code=CODE                    JSON состояния от хоста, ответ {"listeners": N}
 //	POST /audio?code=CODE&provider=P&id=I    тело — MP3, ответ {"bytes": N}
 //	GET  /sync?code=CODE                     состояние сеанса
+//	POST /request?code=CODE                  заявка гостя {"name","track"}, ответ {"id": N}
+//	GET  /request?code=CODE                  заявки, которые хост ещё не разобрал
+//	DELETE /request?code=CODE&id=N           хост убрал заявку
 //	GET  /audio?code=CODE&provider=P&id=I    MP3 текущего трека
 //	POST /end?code=CODE                      хост закрыл сеанс
 //	GET  /health                             проверка живости
@@ -45,7 +48,11 @@ const (
 	maxAudio = 12 << 20
 	// Состояние — это сотни байт; всё, что больше, приходит не от мода.
 	maxState = 64 << 10
-	codeLen  = 6
+	// Заявка — трек и имя гостя: десяток килобайт ей не нужен.
+	maxRequest = 8 << 10
+	// Больше двадцати заявок хост всё равно не разберёт.
+	maxRequests = 20
+	codeLen     = 6
 )
 
 // track — трек в том же виде, в каком его понимает клиент мода.
@@ -74,6 +81,19 @@ type syncBody struct {
 	Listeners int `json:"listeners"`
 }
 
+// request — просьба гостя включить трек: транспортом управляет хост, гость
+// может только предложить, а хост решает.
+type request struct {
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	Track track  `json:"track"`
+}
+
+// requestsBody — ответ GET /request: заявки в порядке поступления.
+type requestsBody struct {
+	Requests []request `json:"requests"`
+}
+
 // room — сеанс одного хоста. Поля меняются только под server.mu.
 type room struct {
 	code      string
@@ -82,6 +102,9 @@ type room struct {
 	audioKey  string
 	updated   time.Time
 	listeners map[string]time.Time
+	// заявки гостей: живут вместе с комнатой и убираются по одной
+	requests    []request
+	nextRequest int
 }
 
 // seeListener запоминает, что гость только что опрашивал сеанс.
@@ -151,6 +174,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("/state", s.state)
 	mux.HandleFunc("/audio", s.audio)
 	mux.HandleFunc("/end", s.end)
+	mux.HandleFunc("/request", s.request)
 	return mux
 }
 
@@ -393,6 +417,120 @@ func (s *server) end(w http.ResponseWriter, r *http.Request) {
 	if code := codeOf(r); validCode(code) {
 		s.drop(code)
 	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// ------------------------------------------------------- заявки гостей
+
+func (s *server) request(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		s.listRequests(w, r)
+	case http.MethodPost:
+		s.addRequest(w, r)
+	case http.MethodDelete:
+		s.dropRequest(w, r)
+	default:
+		writeText(w, http.StatusMethodNotAllowed, "use GET, POST or DELETE")
+	}
+}
+
+// addRequest принимает заявку гостя. Время комнаты заявка не продлевает:
+// иначе гость, который просто просит трек, держал бы брошенный сеанс живым.
+func (s *server) addRequest(w http.ResponseWriter, r *http.Request) {
+	code := codeOf(r)
+	if !validCode(code) {
+		writeText(w, http.StatusForbidden, "wrong code")
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxRequest+1))
+	if err != nil {
+		writeText(w, http.StatusBadRequest, "cannot read body")
+		return
+	}
+	if len(body) > maxRequest {
+		writeText(w, http.StatusRequestEntityTooLarge, "request too large")
+		return
+	}
+	var incoming request
+	if err := json.Unmarshal(body, &incoming); err != nil || incoming.Track.ID == "" {
+		writeText(w, http.StatusBadRequest, "bad json")
+		return
+	}
+	incoming.Track.ProviderID = truncate(incoming.Track.ProviderID, 32)
+	incoming.Track.Title = truncate(incoming.Track.Title, 200)
+	incoming.Track.Artists = truncate(incoming.Track.Artists, 200)
+	incoming.Track.ArtworkURL = truncate(incoming.Track.ArtworkURL, 300)
+	incoming.Name = truncate(strings.TrimSpace(incoming.Name), 48)
+	if incoming.Name == "" {
+		incoming.Name = "guest"
+	}
+
+	status, id := http.StatusNotFound, 0
+	s.use(code, false, func(room *room) {
+		for _, queued := range room.requests {
+			// та же просьба от того же гостя второй раз не появляется
+			if queued.Name == incoming.Name && queued.Track.ProviderID == incoming.Track.ProviderID &&
+				queued.Track.ID == incoming.Track.ID {
+				status, id = http.StatusOK, queued.ID
+				return
+			}
+		}
+		if len(room.requests) >= maxRequests {
+			status = http.StatusTooManyRequests
+			return
+		}
+		room.nextRequest++
+		incoming.ID = room.nextRequest
+		room.requests = append(room.requests, incoming)
+		status, id = http.StatusOK, incoming.ID
+	})
+	switch status {
+	case http.StatusOK:
+		writeJSON(w, status, map[string]any{"id": id})
+	case http.StatusTooManyRequests:
+		writeText(w, status, "too many requests")
+	default:
+		writeText(w, status, "no session")
+	}
+}
+
+// listRequests отдаёт ожидающие заявки. Отдельной авторизации у сеанса нет,
+// а заявки не секрет: гость, знающий код, и так видит треки хоста.
+func (s *server) listRequests(w http.ResponseWriter, r *http.Request) {
+	code := codeOf(r)
+	if !validCode(code) {
+		writeText(w, http.StatusForbidden, "wrong code")
+		return
+	}
+	body := requestsBody{Requests: []request{}}
+	found := s.use(code, false, func(room *room) {
+		body.Requests = append(body.Requests, room.requests...)
+	})
+	if !found {
+		writeText(w, http.StatusNotFound, "no session")
+		return
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+// dropRequest убирает разобранную заявку; повторный вызов ничего не ломает.
+func (s *server) dropRequest(w http.ResponseWriter, r *http.Request) {
+	code := codeOf(r)
+	if !validCode(code) {
+		writeText(w, http.StatusForbidden, "wrong code")
+		return
+	}
+	id, _ := strconv.Atoi(r.URL.Query().Get("id"))
+	s.use(code, false, func(room *room) {
+		kept := room.requests[:0]
+		for _, queued := range room.requests {
+			if queued.ID != id {
+				kept = append(kept, queued)
+			}
+		}
+		room.requests = kept
+	})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

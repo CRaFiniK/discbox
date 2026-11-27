@@ -10,6 +10,8 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.util.List;
+
 /**
  * Экран совместной прослушки: хост показывает код приглашения, гость вписывает
  * его и слушает чужие треки. Сервер у всех один, поэтому адреса на экране нет.
@@ -20,6 +22,11 @@ import net.minecraft.network.chat.Component;
 public final class PartyScreen extends Screen {
 	private static final int PANEL_W = 340;
 	private static final int PANEL_H = 208;
+	/** Панель хоста выше: под приглашением ещё список заявок гостей. */
+	private static final int HOST_PANEL_H = 276;
+	private static final int REQUEST_H = 20;
+	/** Больше четырёх заявок на панель не влезает; остальные ждут следующего раза. */
+	private static final int MAX_REQUESTS = 4;
 	private static final int PAD = 10;
 	private static final int ROW_H = 20;
 	private static final int FIELD_H = 18;
@@ -47,7 +54,7 @@ public final class PartyScreen extends Screen {
 		addRenderableOnly(this::paint);
 
 		panelW = Math.min(PANEL_W, width - 8);
-		panelH = Math.min(PANEL_H, height - 8);
+		panelH = Math.min(Party.hosting() ? HOST_PANEL_H : PANEL_H, height - 8);
 		panelX = Math.max(4, (width - panelW) / 2);
 		panelY = Math.max(4, (height - panelH) / 2);
 		contentX = panelX + PAD;
@@ -64,15 +71,16 @@ public final class PartyScreen extends Screen {
 			int copyW = Math.max(70, font.width(Text.tr("discbox.button.copy")) + 20);
 			int stopW = Math.min(contentW - 6 - copyW,
 					Math.max(90, font.width(Text.tr("discbox.button.stopHost")) + 20));
-			addRenderableWidget(IconButton.of(contentX, bottom - 74, stopW, ROW_H,
+			addRenderableWidget(IconButton.of(contentX, bottom - 68, stopW, ROW_H,
 					IconButton.Glyph.NONE, Component.translatable("discbox.button.stopHost"),
 					IconButton.Tone.SECONDARY, button -> {
 						Party.stop();
 						refresh();
 					}));
-			addRenderableWidget(IconButton.of(contentX + stopW + 6, bottom - 74, copyW, ROW_H,
+			addRenderableWidget(IconButton.of(contentX + stopW + 6, bottom - 68, copyW, ROW_H,
 					IconButton.Glyph.NONE, Component.translatable("discbox.button.copy"),
 					IconButton.Tone.SECONDARY, button -> copyInvite()));
+			addRequestRows();
 			return;
 		}
 		if (Party.guest()) {
@@ -120,6 +128,40 @@ public final class PartyScreen extends Screen {
 		addRenderableWidget(IconButton.of(contentX + codeW + 6, relayY, joinW, FIELD_H,
 				IconButton.Glyph.NONE, Component.translatable("discbox.button.saveRelay"),
 				IconButton.Tone.SECONDARY, button -> saveRelay()));
+	}
+
+	/**
+	 * Заявки гостей: у каждой «В очередь» и «×». Принятая заявка только встаёт в
+	 * очередь и не перебивает то, что играет сейчас.
+	 */
+	private void addRequestRows() {
+		List<Party.Request> requests = Party.requests();
+		int takeW = requestTakeWidth();
+		for (int i = 0; i < Math.min(requests.size(), MAX_REQUESTS); i++) {
+			Party.Request request = requests.get(i);
+			int y = requestRowY(i);
+			addRenderableWidget(IconButton.of(contentX + contentW - 18 - takeW, y, takeW, ROW_H - 2,
+					IconButton.Glyph.NONE, Component.translatable("discbox.party.request.take"),
+					IconButton.Tone.SECONDARY, button -> {
+						note = Party.accept(request);
+						refresh();
+					}));
+			addRenderableWidget(IconButton.icon(contentX + contentW - 16, y, 16, ROW_H - 2,
+					IconButton.Glyph.CLOSE, IconButton.Tone.SECONDARY,
+					Component.translatable("discbox.party.request.hide"), button -> {
+						Party.dismiss(request);
+						refresh();
+					}));
+		}
+	}
+
+	/** Ширина кнопки «В очередь» одна и та же при раскладке и при отрисовке. */
+	private int requestTakeWidth() {
+		return Math.max(56, font.width(Text.tr("discbox.party.request.take")) + 14);
+	}
+
+	private int requestRowY(int index) {
+		return panelY + 112 + index * REQUEST_H;
 	}
 
 	/** Роль поменялась — пересобираем виджеты под новое состояние. */
@@ -181,6 +223,18 @@ public final class PartyScreen extends Screen {
 			graphics.text(font, Text.tr("discbox.party.code", Party.code()), contentX, panelY + 70, Theme.TEXT_DIM);
 			graphics.text(font, Text.tr("discbox.party.listeners", Party.listeners()), contentX, panelY + 82,
 					Theme.TEXT_DIM);
+			graphics.text(font, Text.tr("discbox.party.requests"), contentX, panelY + 98, Theme.TEXT_DIM);
+			List<Party.Request> requests = Party.requests();
+			if (requests.isEmpty()) {
+				graphics.text(font, Text.tr("discbox.party.request.none"), contentX, requestRowY(0) + 5,
+						Theme.TEXT_FAINT);
+			}
+			int textW = contentW - requestTakeWidth() - 26;
+			for (int i = 0; i < Math.min(requests.size(), MAX_REQUESTS); i++) {
+				Party.Request request = requests.get(i);
+				String line = request.name() + ": " + request.track().displayLine();
+				graphics.text(font, Text.fit(font, line, textW), contentX, requestRowY(i) + 5, Theme.TEXT);
+			}
 		} else if (Party.guest()) {
 			graphics.text(font, Text.tr("discbox.party.guest", Party.hostName()), contentX, panelY + 44,
 					Theme.TEXT, Theme.shadow());
