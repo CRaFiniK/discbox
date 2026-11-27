@@ -137,15 +137,16 @@ final class IconButton extends Button {
 		} else {
 			body = hovered ? Theme.BTN_HOVER : Theme.BTN;
 			// полоса при наведении выводится из палитры: в светлой теме не сереет
-			band = Theme.lighten(hovered ? Theme.BTN_HOVER : Theme.BTN, Theme.LIGHT ? 0.35f : 0.20f);
+			band = Theme.lighten(hovered ? Theme.BTN_HOVER : Theme.BTN, Theme.LIGHT ? 0.41f : 0.20f);
 			shadow = Theme.SHADOW;
 			side = Theme.SIDE;
 			outline = hovered ? Theme.OUTLINE_HOVER : Theme.OUTLINE;
-			contentColor = Theme.TEXT;
+			// подпись обычной кнопки в светлой теме — белая, как у ванильной
+			contentColor = Theme.ON_BUTTON;
 		}
 		// акцентные значки гаснут вместе с кнопкой: иначе выключенный транспорт
 		// у гостя всё равно выглядит активным
-		int accent = enabled ? Theme.ACCENT : Theme.TEXT_FAINT;
+		int accent = enabled ? Theme.ON_BUTTON_ACCENT : Theme.TEXT_FAINT;
 
 		// Заливка фоном и фаска пака целиком перекрывают ванильный спрайт кнопки.
 		Theme.button(graphics, x, y, width, height, body, band, shadow, side, outline);
@@ -187,7 +188,7 @@ final class IconButton extends Button {
 				case EQUALIZER -> Icons.equalizer(graphics, iconX, centerY, accent);
 				case HEART -> Icons.heart(graphics, iconX, centerY, accent);
 				case CARD -> Icons.card(graphics, iconX, centerY,
-						!enabled || DiscboxConfig.get().hudHidden ? Theme.TEXT_FAINT : Theme.ACCENT);
+						!enabled || DiscboxConfig.get().hudHidden ? Theme.ON_BUTTON_DIM : Theme.ON_BUTTON_ACCENT);
 				case PALETTE -> Icons.palette(graphics, iconX, centerY, contentColor);
 				case PARTY -> Icons.people(graphics, iconX, centerY,
 						enabled && (Party.hosting() || Party.guest()) ? Theme.ACCENT : contentColor);
@@ -209,7 +210,8 @@ final class IconButton extends Button {
 		}
 
 		if (!label.isEmpty()) {
-			graphics.text(font, label, textX, centerY - 4, contentColor);
+			// в светлой теме подпись с тенью: на сером теле без неё буквы слипаются
+			graphics.text(font, label, textX, centerY - 4, contentColor, Theme.LIGHT);
 		}
 	}
 }

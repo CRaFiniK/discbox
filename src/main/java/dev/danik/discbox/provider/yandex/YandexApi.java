@@ -239,18 +239,37 @@ public final class YandexApi {
 		});
 	}
 
+	/** Сколько id отправлять за раз: длинный список просто не влезает в URL. */
+	private static final int TRACK_BATCH = 100;
+
 	private CompletableFuture<List<MusicTrack>> resolveTracks(List<String> ids) {
-		String joined = URLEncoder.encode(String.join(":", ids), StandardCharsets.UTF_8);
-		return getJson("/tracks?track-ids=" + joined).thenApply(root -> {
-			List<MusicTrack> tracks = new ArrayList<>();
-			JsonArray result = root.getAsJsonArray("result");
-			if (result != null) {
-				for (JsonElement element : result) {
-					MusicTrack track = mapTrack(obj(element));
-					if (track != null) {
-						tracks.add(track);
+		// сервис ждёт id только через запятую: с «:» он отвечает 400
+		// «Parameters requirements are not met», поэтому список идёт пачками
+		List<CompletableFuture<List<MusicTrack>>> pages = new ArrayList<>();
+		for (int from = 0; from < ids.size(); from += TRACK_BATCH) {
+			List<String> chunk = ids.subList(from, Math.min(ids.size(), from + TRACK_BATCH));
+			String joined = URLEncoder.encode(String.join(",", chunk), StandardCharsets.UTF_8);
+			pages.add(getJson("/tracks?track-ids=" + joined).thenApply(root -> {
+				List<MusicTrack> tracks = new ArrayList<>();
+				JsonArray result = root.getAsJsonArray("result");
+				if (result != null) {
+					for (JsonElement element : result) {
+						MusicTrack track = mapTrack(obj(element));
+						if (track != null) {
+							tracks.add(track);
+						}
 					}
 				}
+				return tracks;
+			}));
+		}
+		if (pages.isEmpty()) {
+			return CompletableFuture.completedFuture(List.of());
+		}
+		return CompletableFuture.allOf(pages.toArray(new CompletableFuture<?>[0])).thenApply(ignored -> {
+			List<MusicTrack> tracks = new ArrayList<>();
+			for (CompletableFuture<List<MusicTrack>> page : pages) {
+				tracks.addAll(page.join());
 			}
 			return tracks;
 		});
@@ -429,7 +448,8 @@ public final class YandexApi {
 		return http.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
 				.thenApply(response -> {
 					if (response.statusCode() / 100 != 2) {
-						throw new CompletionException(new IOException(describe(response.statusCode())));
+						throw new CompletionException(new IOException(
+								describe(response.statusCode(), response.body())));
 					}
 					JsonElement parsed = JsonParser.parseString(response.body());
 					return parsed.isJsonObject() ? parsed.getAsJsonObject() : new JsonObject();
@@ -480,6 +500,26 @@ public final class YandexApi {
 			builder.header("Authorization", "OAuth " + token);
 		}
 		return builder.build();
+	}
+
+	/** К ответу сервиса добавляем его собственное пояснение — если оно есть. */
+	private static String describe(int status, String body) {
+		String reason = detail(body);
+		String text = describe(status);
+		return reason.isEmpty() ? text : text + " (" + reason + ")";
+	}
+
+	/** Текст ошибки из тела ответа: сервис кладёт его в error.message. */
+	private static String detail(String body) {
+		if (body == null || body.isBlank()) {
+			return "";
+		}
+		try {
+			JsonObject error = child(JsonParser.parseString(body).getAsJsonObject(), "error");
+			return str(error, "message", "").trim();
+		} catch (RuntimeException ignored) {
+			return "";
+		}
 	}
 
 	private static String describe(int status) {

@@ -36,11 +36,11 @@ final class Theme {
 	/** Тёмная палитра: индиго пака, почти чёрные контейнеры и сине-серая кнопка. */
 	private static final int[] DARK_VALUES = {0xACADD4, 0x0E1117, 0x424751, 0xE9ECF2, 0x0E1117};
 	/**
-	 * Светлая: та же индиговая отделка, но фон — серый как у кнопок Minecraft
-	 * (#C6C6C6), а не белая бумага: на светло-сером фоне текст — тёмный,
-	 * а объём и рамки выводятся как у ванильных кнопок.
+	 * Светлая: значения прямо из ванильного спрайта {@code widget/button} —
+	 * тело кнопки #6F6F6F с чёрной рамкой и белой подписью, панель — серый
+	 * камень #C6C6C6, подписи на панелях тёмные, как в инвентаре.
 	 */
-	private static final int[] LIGHT_VALUES = {0x44519B, 0xC6C6C6, 0xC9C9C9, 0x2E2E2E, 0xD2D2D2};
+	private static final int[] LIGHT_VALUES = {0x44519B, 0xC6C6C6, 0x6F6F6F, 0x3F3F3F, 0xC6C6C6};
 	/**
 	 * Палитра прошлой версии: цвет, который остался равен своему старому
 	 * значению, пользователь не выбирал — его заменяем на новый, а подобранный
@@ -48,10 +48,14 @@ final class Theme {
 	 */
 	private static final int[] LEGACY = {0xFFCC00, 0x141419, 0x242430, 0xE9E9F1, 0x131319};
 	/**
-	 * Светлая палитра прошлой версии — почти белая. Её тоже не выбирали руками:
-	 * цвета задал пресет, поэтому при загрузке они переезжают на новую серую.
+	 * Светлые палитры прошлых версий: сначала почти белая, потом серо-бумажная.
+	 * Их не подбирали руками — цвета задал пресет, поэтому при загрузке такие
+	 * значения переезжают на текущую светлую.
 	 */
-	private static final int[] LEGACY_LIGHT = {0x4E5FB4, 0xF3F5F9, 0xDCE1EA, 0x1D2230, 0xF3F5F9};
+	private static final int[][] LEGACY_LIGHT = {
+			{0x4E5FB4, 0xF3F5F9, 0xDCE1EA, 0x1D2230, 0xF3F5F9},
+			{0x44519B, 0xC6C6C6, 0xC9C9C9, 0x2E2E2E, 0xD2D2D2},
+	};
 
 	private static final Map<String, Integer> VALUES = new LinkedHashMap<>();
 
@@ -93,6 +97,12 @@ final class Theme {
 	static int EDGE_OFF;
 	/** Текст на главной кнопке — противоположный её плашке. */
 	static int ON_ACCENT;
+	/** Подпись и значки обычной кнопки: в светлой теме кнопка ванильно-тёмная. */
+	static int ON_BUTTON;
+	/** Приглушённый значок на кнопке — например, когда HUD скрыт. */
+	static int ON_BUTTON_DIM;
+	/** Акцентный значок на тёмном теле кнопки: в светлой теме акцент светлее. */
+	static int ON_BUTTON_ACCENT;
 
 	/** Линия-разделитель в шапке и между блоками. */
 	static int DIVIDER;
@@ -155,8 +165,13 @@ final class Theme {
 			// стиля он должен перейти на новый, иначе у игрока останется прежняя палитра
 			if (value == LEGACY[i]) {
 				value = DARK_VALUES[i];
-			} else if (value == LEGACY_LIGHT[i]) {
-				value = LIGHT_VALUES[i];
+			} else {
+				for (int[] preset : LEGACY_LIGHT) {
+					if (value == preset[i]) {
+						value = LIGHT_VALUES[i];
+						break;
+					}
+				}
 			}
 			VALUES.put(NAMES[i], value);
 		}
@@ -182,24 +197,33 @@ final class Theme {
 		LIGHT = brightness(BG) > 0.6f;
 
 		HEADER = mix(BG, TEXT, 0.06f);
-		TRACK = mix(BG, TEXT, 0.055f);
-		BORDER = mix(BG, TEXT, LIGHT ? 0.30f : 0.42f);
+		// поле списка в светлой теме темнее панели: светлое на светлом читалось
+		// как «ничего», и утопленность поля терялась
+		TRACK = mix(BG, TEXT, LIGHT ? 0.18f : 0.055f);
+		BORDER = LIGHT ? 0xFF000000 : mix(BG, TEXT, 0.42f);
 		TEXT_DIM = mix(TEXT, BG, 0.32f);
 		TEXT_FAINT = mix(TEXT, BG, 0.55f);
 
-		BTN_HOVER = lighten(BTN, LIGHT ? 0.06f : 0.07f);
-		BAND = lighten(BTN, LIGHT ? 0.35f : 0.20f);
-		SIDE = shade(BTN, 0.80f);
-		SHADOW = LIGHT ? mix(BTN, BORDER, 0.75f) : shade(BTN, 0.57f);
-		OUTLINE = shade(BG, LIGHT ? 0.70f : 0.55f);
-		OUTLINE_HOVER = LIGHT ? lighten(BTN, 0.85f) : lighten(BG, 0.93f);
+		// светлая кнопка повторяет спрайт widget/button: тело #6F6F6F, грань
+		// сверху #AAAAAA, тень снизу #565656 и чёрная рамка; на наведении рамка
+		// белеет, а тело светлеет на пару шагов — ровно как button_highlighted
+		BTN_HOVER = lighten(BTN, LIGHT ? 0.04f : 0.07f);
+		BAND = lighten(BTN, LIGHT ? 0.41f : 0.20f);
+		SIDE = shade(BTN, LIGHT ? 0.78f : 0.80f);
+		SHADOW = LIGHT ? shade(BTN, 0.78f) : shade(BTN, 0.57f);
+		OUTLINE = LIGHT ? 0xFF000000 : shade(BG, 0.55f);
+		OUTLINE_HOVER = LIGHT ? 0xFFFFFFFF : lighten(BG, 0.93f);
 		EDGE_OFF = mix(BG, BORDER, 0.55f);
 
 		DIVIDER = mix(BG, ACCENT, 0.35f);
 		WELL_EDGE = LIGHT ? mix(TRACK, BORDER, 0.55f) : SHADOW;
-		ROW_HOVER = alpha(TEXT, LIGHT ? 0.07f : 0.08f);
+		ROW_HOVER = alpha(TEXT, LIGHT ? 0.10f : 0.08f);
 		ROW_PLAYING = alpha(ACCENT, 0.14f);
 		ON_ACCENT = mix(BG, TEXT, 0.05f);
+		ON_BUTTON = LIGHT ? 0xFFFFFFFF : TEXT;
+		ON_BUTTON_DIM = mix(ON_BUTTON, BTN, 0.45f);
+		// тёмно-синий акцент на тёмном теле светлой кнопки не читался
+		ON_BUTTON_ACCENT = LIGHT ? lighten(ACCENT, 0.50f) : ACCENT;
 	}
 
 	private static int opaque(String name) {
@@ -279,10 +303,21 @@ final class Theme {
 	// ---------------------------------------------------------------- примитивы
 
 	/**
-	 * Панель как у пака: светлая рамка в 1 px, тёмная внутренняя грань и тело.
+	 * Панель как у пака: рамка в 1 px, внутренняя грань и тело. В светлой теме
+	 * грань ванильная — светлая сверху и слева, тень снизу и справа.
 	 * Цвета могут быть с альфой — карточка HUD рисуется полупрозрачной.
 	 */
 	static void panel(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int background, int border) {
+		panel(graphics, x, y, w, h, background, border, false);
+	}
+
+	/** Утопленное поле списка: фаска вывернута, как у ванильного слота. */
+	static void well(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
+		panel(graphics, x, y, w, h, TRACK, WELL_EDGE, true);
+	}
+
+	private static void panel(GuiGraphicsExtractor graphics, int x, int y, int w, int h,
+			int background, int border, boolean inset) {
 		if (w <= 0 || h <= 0) {
 			return;
 		}
@@ -294,15 +329,21 @@ final class Theme {
 			graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, background);
 			return;
 		}
-		// внутренняя грань: в тёмной теме — заметная тень, в светлой — мягкая
-		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1,
-				shade(background, LIGHT ? 0.88f : 0.55f));
+		if (LIGHT) {
+			// ванильное окно: белая грань сверху-слева и тень снизу-справа,
+			// у утопленного поля — наоборот, как у слота в инвентаре
+			int light = lighten(background, 0.85f);
+			int dark = shade(background, 0.42f);
+			graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, inset ? light : dark);
+			int topLeft = inset ? dark : light;
+			graphics.fill(x + 1, y + 1, x + w - 1, y + 2, topLeft);
+			graphics.fill(x + 1, y + 1, x + 2, y + h - 1, topLeft);
+			graphics.fill(x + 2, y + 2, x + w - 2, y + h - 2, background);
+			return;
+		}
+		// внутренняя грань: в тёмной теме — заметная тень пака
+		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, shade(background, 0.55f));
 		graphics.fill(x + 2, y + 2, x + w - 2, y + h - 2, background);
-	}
-
-	/** Утопленное поле списка: тело в рамке, не выходящей за светлый контур. */
-	static void well(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
-		panel(graphics, x, y, w, h, TRACK, WELL_EDGE);
 	}
 
 	/** Линия отделки под шапкой панели; рамку панели не задевает. */
