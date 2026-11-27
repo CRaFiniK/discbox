@@ -162,7 +162,6 @@
 	"discbox.eq.high": "Высокие 6 кГц",
 	"discbox.eq.crossfade": "Кроссфейд",
 	"discbox.eq.off": "выкл",
-	"discbox.provider.audius": "Audius",
 	"discbox.menu.play": "Играть",
 	"discbox.menu.queue": "В очередь",
 	"discbox.menu.like": "В избранное",
@@ -177,8 +176,5 @@
 	"discbox.eq.preset.bass": "Бас",
 	"discbox.eq.preset.vocal": "Вокал",
 	"discbox.eq.preset.treble": "Высокие",
-	"discbox.menu.queued": "В очереди: %s",
-	"discbox.button.lyrics": "Текст песни",
-	"discbox.lyrics.loading": "Загружаю текст…",
-	"discbox.lyrics.empty": "Текста нет в базе LRCLIB"
+	"discbox.menu.queued": "В очереди: %s"
 }

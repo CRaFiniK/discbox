@@ -59,6 +59,7 @@ final class ScreenHud {
 			});
 
 			ScreenEvents.afterExtract(screen).register((s, graphics, mouseX, mouseY, delta) -> {
+				LyricsWindow.render(graphics);
 				if (!HudCard.visible()) {
 					drag = DRAG_NONE;
 					return;

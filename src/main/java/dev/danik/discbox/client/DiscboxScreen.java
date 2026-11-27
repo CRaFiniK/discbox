@@ -127,11 +127,6 @@ public final class DiscboxScreen extends Screen {
 	private String typedQuery = "";
 	private long typedAt;
 	private boolean typing;
-	/** Текст песни вместо списка: строки, трек и признак загрузки. */
-	private boolean lyricsMode;
-	private List<LyricsProvider.Line> lyrics = List.of();
-	private MusicTrack lyricsTrack;
-	private boolean lyricsLoading;
 	/** История поиска: -1 — поле не листали. */
 	private int historyIndex = -1;
 	private String lastQuery = "";
@@ -214,7 +209,6 @@ public final class DiscboxScreen extends Screen {
 		settingsItems = List.of(
 				new ContextMenu.Item(Text.tr("discbox.button.equalizer"), this::openEqualizer),
 				new ContextMenu.Item(Text.tr("discbox.button.queue"), this::showQueue),
-				new ContextMenu.Item(Text.tr("discbox.button.lyrics"), this::toggleLyrics),
 				new ContextMenu.Item(Text.tr("discbox.button.theme"), this::openTheme),
 				new ContextMenu.Item(Text.tr(providerKey("discbox.button.credentials", MusicProvider::credentialKey)),
 						this::toggleTokenRow));
@@ -384,88 +378,6 @@ public final class DiscboxScreen extends Screen {
 
 	// ---------------------------------------------------------------- отрисовка
 
-	// ---------------------------------------------------------------- текст песни
-
-	/** Текст вместо списка; включение сразу подтягивает его для текущего трека. */
-	private void toggleLyrics() {
-		lyricsMode = !lyricsMode;
-		if (lyricsMode) {
-			requestLyricsIfNeeded();
-		}
-	}
-
-	/** Текст нужен, только когда его видно: лишних запросов к базе не делаем. */
-	private void requestLyricsIfNeeded() {
-		if (!lyricsMode || lyricsLoading) {
-			return;
-		}
-		MusicTrack track = PlayerController.get().current();
-		if (track == null || track.equals(lyricsTrack)) {
-			return;
-		}
-		requestLyrics(track);
-	}
-
-	private void requestLyrics(MusicTrack track) {
-		lyricsTrack = track;
-		lyrics = List.of();
-		lyricsLoading = true;
-		LyricsProvider.fetch(track).whenComplete((lines, error) -> runOnClient(() -> {
-			lyricsLoading = false;
-			if (!track.equals(lyricsTrack)) {
-				return; // трек уже сменился — результат не нужен
-			}
-			lyrics = lines == null ? List.of() : lines;
-			status = lyrics.isEmpty() ? Text.tr("discbox.lyrics.empty") : "";
-		}));
-	}
-
-	/** Строки текста в области списка: текущая подсвечена и держится по центру. */
-	private void paintLyrics(GuiGraphicsExtractor graphics, PlayerController player) {
-		int x = trackList.x();
-		int y = trackList.y();
-		int w = trackList.width();
-		int h = trackList.height();
-		Theme.well(graphics, x, y, w, h);
-		if (lyrics.isEmpty()) {
-			String text = lyricsLoading ? Text.tr("discbox.lyrics.loading") : Text.tr("discbox.lyrics.empty");
-			graphics.text(font, Text.fit(font, text, w - 12), x + 6, y + 4, Theme.TEXT_WELL);
-			return;
-		}
-		int rowH = 12;
-		int rows = Math.max(1, (h - 6) / rowH);
-		int current = currentLyricLine(player.displayPositionSeconds());
-		int first = Math.max(0, Math.min(current - rows / 2, lyrics.size() - rows));
-		graphics.enableScissor(x + 2, y + 2, x + w - 2, y + h - 2);
-		for (int row = 0; row < rows; row++) {
-			int index = first + row;
-			if (index < 0 || index >= lyrics.size()) {
-				break;
-			}
-			boolean now = index == current;
-			graphics.text(font, Text.fit(font, lyrics.get(index).text(), w - 12), x + 6,
-					y + 4 + row * rowH, now ? Theme.ACCENT : Theme.TEXT_WELL);
-		}
-		graphics.disableScissor();
-	}
-
-	/** Строка, которая звучит сейчас; у текста без таймкодов — -1. */
-	private int currentLyricLine(double position) {
-		int found = -1;
-		for (int i = 0; i < lyrics.size(); i++) {
-			double at = lyrics.get(i).seconds();
-			if (at < 0) {
-				return -1;
-			}
-			if (at <= position) {
-				found = i;
-			} else {
-				break;
-			}
-		}
-		return found;
-	}
-
 	private void paint(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		PlayerController player = PlayerController.get();
 		int x = panelX;
@@ -477,14 +389,10 @@ public final class DiscboxScreen extends Screen {
 		Theme.divider(graphics, x, y + 24, panelW);
 		graphics.text(font, "discbox", x + PAD, y + 9, Theme.TITLE, Theme.shadow());
 
-		if (lyricsMode) {
-			paintLyrics(graphics, player);
-		} else {
-			trackList.draw(graphics, font, currentTracks(), player.displayTrack(), mouseX, mouseY,
-					providerKey("discbox.list.empty", MusicProvider::emptyKey));
-			if (hasMoreResults()) {
-				trackList.drawFooter(graphics, font, Text.tr("discbox.list.more"), mouseX, mouseY);
-			}
+		trackList.draw(graphics, font, currentTracks(), player.displayTrack(), mouseX, mouseY,
+				providerKey("discbox.list.empty", MusicProvider::emptyKey));
+		if (hasMoreResults()) {
+			trackList.drawFooter(graphics, font, Text.tr("discbox.list.more"), mouseX, mouseY);
 		}
 		drawNowPlaying(graphics, player);
 		drawVolume(graphics, mouseX, mouseY, player);
@@ -565,11 +473,6 @@ public final class DiscboxScreen extends Screen {
 		// открытое меню забирает клик себе, чтобы он не попал в поля ниже
 		if (trackMenu.handleClick(mx, my) || providerMenu.handleClick(mx, my)
 				|| settingsMenu.handleClick(mx, my)) {
-			return true;
-		}
-
-		// вместо списка — текст: клик по нему ничего не выбирает
-		if (lyricsMode && inside(mx, my, trackList.x(), trackList.y(), trackList.width(), trackList.height())) {
 			return true;
 		}
 
@@ -871,7 +774,6 @@ public final class DiscboxScreen extends Screen {
 	/** Тик экрана: поиск по вводу, но только после паузы — иначе запрос на букву. */
 	@Override
 	public void tick() {
-		requestLyricsIfNeeded();
 		if (!typing || System.currentTimeMillis() - typedAt < TYPING_DELAY_MS) {
 			return;
 		}
@@ -1098,10 +1000,6 @@ public final class DiscboxScreen extends Screen {
 	/** Правый клик по строке: меню действий, а не мгновенное действие. */
 	private boolean openTrackMenu(double mouseX, double mouseY) {
 		closeMenus();
-		if (lyricsMode) {
-			// на месте списка текст: строк треков там нет
-			return false;
-		}
 		List<MusicTrack> tracks = currentTracks();
 		int row = trackList.rowAt(mouseX, mouseY, tracks.size());
 		if (row < 0) {
@@ -1194,6 +1092,10 @@ public final class DiscboxScreen extends Screen {
 		providerMenu.paint(graphics, font, mouseX, mouseY);
 		// меню трека последним: оно открывается поверх остальных
 		trackMenu.paint(graphics, font, mouseX, mouseY);
+		// текст песни — отдельным окном справа, если оно не наезжает на панель
+		if (LyricsWindow.fits(panelX + panelW, width)) {
+			LyricsWindow.render(graphics);
+		}
 	}
 
 	/** В светлой теме поле обводится снаружи, как панель; в фокусе — не надо: ваниль красит рамку сама. */

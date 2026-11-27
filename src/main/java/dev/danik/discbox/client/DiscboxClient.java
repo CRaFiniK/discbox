@@ -5,7 +5,6 @@ import dev.danik.discbox.config.DiscboxConfig;
 import dev.danik.discbox.discord.DiscordRpc;
 import dev.danik.discbox.player.PlayerController;
 import dev.danik.discbox.provider.MusicProviders;
-import dev.danik.discbox.provider.audius.AudiusMusicProvider;
 import dev.danik.discbox.provider.local.LocalFilesProvider;
 import dev.danik.discbox.provider.vk.VkMusicProvider;
 import dev.danik.discbox.provider.yandex.YandexMusicProvider;
@@ -112,7 +111,6 @@ public final class DiscboxClient implements ClientModInitializer {
 
 		MusicProviders.register(new YandexMusicProvider());
 		MusicProviders.register(new VkMusicProvider());
-		MusicProviders.register(new AudiusMusicProvider());
 		MusicProviders.register(new LocalFilesProvider());
 		Theme.load(config.theme);
 		PlayerController player = PlayerController.get();
@@ -141,6 +139,14 @@ public final class DiscboxClient implements ClientModInitializer {
 
 		nowPlayingHud = new NowPlayingHud();
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "now_playing"), nowPlayingHud);
+		// текст песни — отдельным окном справа от карточки
+		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "lyrics"),
+				(graphics, delta) -> {
+					// в плеере окно рисует сам экран — иначе оно ложилось бы под панель
+					if (!DiscboxScreen.isOpen()) {
+						LyricsWindow.render(graphics);
+					}
+				});
 
 		// Карточка в меню: там её можно таскать по экрану и управлять музыкой даже без мира.
 		ScreenHud.register();
@@ -150,6 +156,7 @@ public final class DiscboxClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			nowPlayingHud.tick();
+			LyricsWindow.tick();
 			while (openKey.consumeClick()) {
 				openPlayer();
 			}
