@@ -77,6 +77,8 @@ final class Theme {
 	static int TEXT;
 	static int TEXT_DIM;
 	static int TEXT_FAINT;
+	/** Приглушённый текст внутри списка: на утопленном поле FAINT теряется. */
+	static int TEXT_WELL;
 	/** Подпись выключенной главной кнопки: только у неё остаётся плашка. */
 	static int DISABLED_TEXT;
 
@@ -227,6 +229,7 @@ final class Theme {
 		// теме тёмная, и серый на ней читается. Остальные выключенные кнопки —
 		// только серая рамка, им хватает TEXT_FAINT
 		DISABLED_TEXT = LIGHT ? 0xFFA0A0A0 : TEXT_FAINT;
+		TEXT_WELL = LIGHT ? TEXT_DIM : TEXT_FAINT;
 
 		// светлая кнопка повторяет спрайт widget/button: тело #6F6F6F, грань
 		// сверху #AAAAAA, тень снизу #565656 и чёрная рамка; на наведении рамка
@@ -251,7 +254,9 @@ final class Theme {
 		WELL_EDGE = LIGHT ? mix(TRACK, BORDER, 0.55f) : SHADOW;
 		ROW_HOVER = alpha(TEXT, LIGHT ? 0.10f : 0.08f);
 		ROW_PLAYING = alpha(ACCENT, 0.14f);
-		ON_ACCENT = mix(BG, TEXT, 0.05f);
+		// значок главной кнопки в светлой теме — белый, как у соседних кнопок:
+		// серый #BF на тёмной плашке выглядел бледнее их
+		ON_ACCENT = LIGHT ? 0xFFFFFFFF : mix(BG, TEXT, 0.05f);
 		ON_BUTTON = LIGHT ? 0xFFFFFFFF : TEXT;
 		ON_BUTTON_DIM = mix(ON_BUTTON, BTN, 0.45f);
 		// тёмно-синий акцент на тёмном теле светлой кнопки не читался

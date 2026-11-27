@@ -161,14 +161,14 @@ final class TrackList {
 			int textWidth = Math.max(20, heartX - 8 - textX);
 			graphics.text(font, Text.fit(font, track.displayLine(), textWidth), textX, rowY + 3,
 					playing ? Theme.ACCENT : Theme.TEXT);
-			graphics.text(font, track.durationText(), durationX, rowY + 3, Theme.TEXT_FAINT);
+			graphics.text(font, track.durationText(), durationX, rowY + 3, Theme.TEXT_WELL);
 			Icons.heart(graphics, heartX, rowY + ROW_H / 2 - 1,
 					liked ? Theme.ACCENT : (hovered ? Theme.TEXT_DIM : Theme.TEXT_FAINT));
 		}
 		graphics.disableScissor();
 
 		if (tracks.isEmpty()) {
-			graphics.text(font, emptyText, x + 6, contentTop() + 1, Theme.TEXT_FAINT);
+			graphics.text(font, emptyText, x + 6, contentTop() + 1, Theme.TEXT_WELL);
 		}
 
 		if (scrollable) {
@@ -190,7 +190,7 @@ final class TrackList {
 			Theme.row(graphics, x, footerY, w, ROW_H, Theme.ROW_HOVER);
 		}
 		graphics.text(font, Text.fit(font, label, w - 12), x + 6, footerY + 4,
-				hovered ? Theme.TEXT : Theme.TEXT_FAINT);
+				hovered ? Theme.TEXT : Theme.TEXT_WELL);
 	}
 
 	/** Правый край текста строки: с запасом под бегунок, когда список прокручивается. */

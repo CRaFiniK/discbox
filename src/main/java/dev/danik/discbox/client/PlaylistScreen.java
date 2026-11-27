@@ -144,11 +144,11 @@ public final class PlaylistScreen extends Screen {
 				Icons.card(graphics, rowX + 11, rowY + ROW_H / 2 - 1, Theme.ACCENT);
 				textX = rowX + 21;
 			}
-			graphics.text(font, Text.fit(font, title, rowW - 60), textX, rowY + 3,
-					hovered ? Theme.TEXT : Theme.TEXT_DIM);
+			// название строки — как у треков в списке: тёмное, наведение показывает плашка
+			graphics.text(font, Text.fit(font, title, rowW - 60), textX, rowY + 3, Theme.TEXT);
 			if (entry.trackCount() >= 0) {
 				String count = Text.tr("discbox.library.tracks", entry.trackCount());
-				graphics.text(font, count, rowX + rowW - font.width(count) - 6, rowY + 3, Theme.TEXT_FAINT);
+				graphics.text(font, count, rowX + rowW - font.width(count) - 6, rowY + 3, Theme.TEXT_WELL);
 			}
 		}
 		graphics.disableScissor();
