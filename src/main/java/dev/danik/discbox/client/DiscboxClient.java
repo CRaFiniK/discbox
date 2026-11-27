@@ -90,14 +90,14 @@ public final class DiscboxClient implements ClientModInitializer {
 				new KeyMapping("key." + MOD_ID + ".open", InputConstants.KEY_M, category));
 		hudKey = KeyMappingHelper.registerKeyMapping(
 				new KeyMapping("key." + MOD_ID + ".hud", InputConstants.KEY_H, category));
-		// -1 — «не назначено»: медиа-клавиши клавиатуры игра отдаёт только через
-		// управление, поэтому по умолчанию они свободны и не мешают другим модам
+		// UNKNOWN (scancode 0 в SDL3) — «не назначено»: медиа-клавиши клавиатуры игра
+		// отдаёт только через управление, поэтому по умолчанию они свободны
 		playKey = KeyMappingHelper.registerKeyMapping(
-				new KeyMapping("key." + MOD_ID + ".playpause", -1, category));
+				new KeyMapping("key." + MOD_ID + ".playpause", InputConstants.UNKNOWN.getValue(), category));
 		nextKey = KeyMappingHelper.registerKeyMapping(
-				new KeyMapping("key." + MOD_ID + ".next", -1, category));
+				new KeyMapping("key." + MOD_ID + ".next", InputConstants.UNKNOWN.getValue(), category));
 		previousKey = KeyMappingHelper.registerKeyMapping(
-				new KeyMapping("key." + MOD_ID + ".previous", -1, category));
+				new KeyMapping("key." + MOD_ID + ".previous", InputConstants.UNKNOWN.getValue(), category));
 
 		nowPlayingHud = new NowPlayingHud();
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "now_playing"), nowPlayingHud);
