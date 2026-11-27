@@ -36,8 +36,12 @@ public final class AudioEngine {
 	private volatile float volume = 0.7f;
 	/** Усиление выравнивания громкости текущего трека (1 — без правки). */
 	private volatile float normalization = 1f;
+	/** Эквалайзер общий на все дорожки: полосы у них одни и те же. */
+	private final Equalizer equalizer = new Equalizer();
 	private LineDevice device;
 	private AdvancedPlayer player;
+	/** Дорожка, которая доигрывает хвост на кроссфейде в своей линии. */
+	private LineDevice previousDevice;
 	private int generation;
 
 	public void setVolume(float volume) {
@@ -70,6 +74,15 @@ public final class AudioEngine {
 		return normalization;
 	}
 
+	/** Полосы эквалайзера: следующая запись PCM пойдёт уже через фильтры. */
+	public Equalizer equalizer() {
+		return equalizer;
+	}
+
+	public void setEqualizer(float lowDb, float midDb, float highDb) {
+		equalizer.set(lowDb, midDb, highDb);
+	}
+
 	/** Позиция воспроизведения в секундах. */
 	public double positionSeconds() {
 		LineDevice current = device;
@@ -83,7 +96,25 @@ public final class AudioEngine {
 	 * @param onError    вызывается, если воспроизведение не удалось начать
 	 */
 	public synchronized void play(byte[] audio, double startSeconds, Runnable onFinished, Consumer<Throwable> onError) {
-		shutdown();
+		play(audio, startSeconds, onFinished, onError, 0f);
+	}
+
+	/**
+	 * Запускает трек с указанной секунды.
+	 *
+	 * @param crossfadeSeconds сколько секунд прежний трек ещё звучит вместе с новым
+	 */
+	public synchronized void play(byte[] audio, double startSeconds, Runnable onFinished,
+			Consumer<Throwable> onError, float crossfadeSeconds) {
+		LineDevice fading = device;
+		if (crossfadeSeconds > 0.05f && fading != null) {
+			// у прежней дорожки своя линия: она доигрывает хвост и плавно уходит
+			// в тишину, а новая начинает на своей — переход без обрыва
+			fading.fadeOut(crossfadeSeconds);
+			previousDevice = fading;
+		} else {
+			shutdown();
+		}
 
 		// Новая генерация делает старые потоки «чужими»: они не смогут ни
 		// очистить поля нового трека, ни вызвать лишний переход к следующему.
@@ -146,6 +177,11 @@ public final class AudioEngine {
 	 */
 	public synchronized void stop() {
 		int expected = ++generation;
+		// хвост кроссфейда тоже должен замолчать сразу
+		LineDevice fading = previousDevice;
+		if (fading != null) {
+			fading.fadeOut(0.05f);
+		}
 		LineDevice current = device;
 		if (current == null) {
 			shutdown();
@@ -188,6 +224,11 @@ public final class AudioEngine {
 		if (currentDevice != null) {
 			currentDevice.close();
 		}
+		LineDevice fading = previousDevice;
+		previousDevice = null;
+		if (fading != null) {
+			fading.close();
+		}
 	}
 
 	/** Вывод PCM на устройство с учётом громкости и фейда. */
@@ -205,6 +246,13 @@ public final class AudioEngine {
 		/** Текущая громкость: подтягивается к целевой за FADE_SECONDS. */
 		private float applied;
 		private long frames;
+		/** Длительность текущего фейда: у кроссфейда она больше обычных 120 мс. */
+		private float fadeSeconds = FADE_SECONDS;
+		/** Линия закрыта (стоп или конец хвоста): писать больше некуда. */
+		private volatile boolean closed;
+		/** Идёт намеренный уход в тишину: только тогда закрываем линию по нулю. */
+		private volatile boolean fadingOut;
+		private Equalizer.Stage equalizerStage;
 
 		LineDevice(AudioEngine engine, double startSeconds) {
 			this.engine = engine;
@@ -233,6 +281,13 @@ public final class AudioEngine {
 		}
 
 		void fadeOut() {
+			fadeOut(FADE_SECONDS);
+		}
+
+		/** Плавный уход в тишину за указанное время. */
+		void fadeOut(float seconds) {
+			this.fadeSeconds = Math.max(0.05f, seconds);
+			this.fadingOut = true;
 			this.gain = 0f;
 		}
 
@@ -277,6 +332,9 @@ public final class AudioEngine {
 
 		@Override
 		public void write(short[] samples, int offset, int length) throws JavaLayerException {
+			if (closed) {
+				return;
+			}
 			ensureLine();
 
 			SourceDataLine current = line;
@@ -284,21 +342,42 @@ public final class AudioEngine {
 				return;
 			}
 
+
 			// шаг фейда считаем в сэмплах этого блока, чтобы громкость менялась
-			// примерно за FADE_SECONDS независимо от размера блока
+			// примерно за fadeSeconds независимо от размера блока
 			// выравнивание умножает громкость, но не выводит её за полную шкалу
 			float target = Math.min(1f, gain * normalization);
-			float step = (float) (length / (double) Math.max(1, channels) / sampleRate() / FADE_SECONDS);
+			float step = (float) (length / (double) Math.max(1, channels) / sampleRate() / fadeSeconds);
 			if (applied < target) {
 				applied = Math.min(target, applied + step);
 			} else if (applied > target) {
 				applied = Math.max(target, applied - step);
 			}
 			float currentGain = applied;
+			// дорожка уже в тишине (стоп или хвост кроссфейда): закрываем линию,
+			// иначе она держала бы устройство до конца трека. Нулевую громкость
+			// (mute) сюда не пускаем: молчащий трек должен доиграть свой срок
+			if (fadingOut && target <= 0.0001f && currentGain <= 0.0001f) {
+				close();
+				return;
+			}
+
+			// сначала громкость, потом эквалайзер: иначе подъём полос клипповал бы
+			// о полную шкалу ещё до регулятора громкости
+			if (currentGain < 1f) {
+				for (int i = 0; i < length; i++) {
+					samples[offset + i] = (short) (samples[offset + i] * currentGain);
+				}
+			}
+			Equalizer equalizer = engine.equalizer;
+			if (equalizerStage == null || equalizerStage.version() != equalizer.version()) {
+				equalizerStage = equalizer.stage((int) sampleRate(), channels);
+			}
+			equalizerStage.process(samples, offset, length);
 
 			byte[] buffer = new byte[length * 2];
 			for (int i = 0; i < length; i++) {
-				int value = currentGain >= 1f ? samples[offset + i] : (int) (samples[offset + i] * currentGain);
+				int value = samples[offset + i];
 				if (value > Short.MAX_VALUE) {
 					value = Short.MAX_VALUE;
 				} else if (value < Short.MIN_VALUE) {
@@ -313,6 +392,7 @@ public final class AudioEngine {
 
 		@Override
 		public void close() {
+			closed = true;
 			SourceDataLine current = line;
 			line = null;
 			if (current != null) {

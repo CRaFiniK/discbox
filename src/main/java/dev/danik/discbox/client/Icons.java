@@ -10,6 +10,17 @@ final class Icons {
 	private Icons() {
 	}
 
+	/** Ползунки эквалайзера: три дорожки с ручками на разной высоте. */
+	static void sliders(GuiGraphicsExtractor graphics, int centerX, int centerY, int color) {
+		int top = centerY - 4;
+		int[] knob = {2, 6, 1};
+		for (int i = 0; i < 3; i++) {
+			int x = centerX - 5 + i * 4;
+			graphics.fill(x, top, x + 1, top + 9, Theme.alpha(color, 0.5f));
+			graphics.fill(x - 1, top + knob[i], x + 2, top + knob[i] + 2, color);
+		}
+	}
+
 	/** Треугольник «play» с вершиной справа. */
 	static void play(GuiGraphicsExtractor graphics, int centerX, int centerY, int size, int color) {
 		triangle(graphics, centerX - size / 2, centerY, size, color, true);

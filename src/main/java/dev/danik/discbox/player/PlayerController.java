@@ -2,6 +2,7 @@ package dev.danik.discbox.player;
 
 import dev.danik.discbox.audio.AudioCache;
 import dev.danik.discbox.audio.AudioEngine;
+import dev.danik.discbox.audio.Equalizer;
 import dev.danik.discbox.audio.Loudness;
 import dev.danik.discbox.config.DiscboxConfig;
 import dev.danik.discbox.provider.MusicProvider;
@@ -77,6 +78,8 @@ public final class PlayerController {
 	private volatile double pausedAt;
 	/** С какой секунды начинать трек при следующей загрузке (восстановление позиции). */
 	private volatile double pendingStart;
+	/** Выравнивание громкости текущего трека: переживает перемотку и паузу. */
+	private volatile float trackGain = 1f;
 	private volatile int request;
 	/** Волна: очередь пополняется сама. */
 	private boolean endless;
@@ -379,6 +382,7 @@ public final class PlayerController {
 			prefetchedAudio = null;
 			prefetching = null;
 			failures = 0;
+			pendingStart = 0;
 		}
 		saveState();
 		playCurrent();
@@ -446,6 +450,8 @@ public final class PlayerController {
 			}
 			track = queue.get(index);
 			current = track;
+			// новый трек — своё выравнивание громкости
+			trackGain = 1f;
 			grow = endless && index >= queue.size() - 2;
 		}
 		if (grow) {
@@ -536,6 +542,7 @@ public final class PlayerController {
 			failures = 0;
 		}
 		audio.play(bytes, from, () -> finishTrack(track), this::onAudioFailure);
+		audio.setNormalization(trackGain);
 		if (endless()) {
 			sendFeedback("trackStarted", track, from);
 		}
@@ -641,6 +648,8 @@ public final class PlayerController {
 		if (guest) {
 			return;
 		}
+		// сохранённая секунда относится только к восстановленному треку
+		pendingStart = 0;
 		// в волне ручной переход — это пропуск, на нём модель подбора учится
 		if (endless()) {
 			sendFeedback("skip", current(), positionSeconds());
@@ -650,6 +659,10 @@ public final class PlayerController {
 
 	/** Трек доиграл сам: без отзыва о пропуске, только переход дальше. */
 	private void finishTrack(MusicTrack track) {
+		// трек уже сменили кроссфейдом: чужой финиш не должен перескакивать дальше
+		if (!sameTrack(track, current())) {
+			return;
+		}
 		if (endless()) {
 			sendFeedback("trackFinished", track, Math.max(0, track.durationMs()) / 1000.0);
 		}
@@ -745,6 +758,7 @@ public final class PlayerController {
 		pausedAt = 0;
 		state = State.PLAYING;
 		audio.play(bytes, 0, () -> finishTrack(track), this::onAudioFailure);
+		audio.setNormalization(trackGain);
 	}
 
 
@@ -752,6 +766,7 @@ public final class PlayerController {
 		if (guest) {
 			return;
 		}
+		pendingStart = 0;
 		synchronized (this) {
 			if (queue.isEmpty()) {
 				return;
@@ -793,6 +808,7 @@ public final class PlayerController {
 		state = State.PLAYING;
 		// конец трека идёт тем же путём, что и обычно: повтор одного трека тоже работает
 		audio.play(audioBytes, pausedAt, () -> finishTrack(track), this::onAudioFailure);
+		audio.setNormalization(trackGain);
 	}
 
 	/** Перемотка внутри текущего трека. */
@@ -806,7 +822,73 @@ public final class PlayerController {
 		if (state == State.PLAYING && audioBytes != null) {
 			MusicTrack track = current;
 			audio.play(audioBytes, target, () -> finishTrack(track), this::onAudioFailure);
+			// перемотка запускает новую линию: выравнивание нужно вернуть
+			audio.setNormalization(trackGain);
 		}
+	}
+
+	/**
+	 * Кроссфейд: за N секунд до конца следующий трек уже звучит, а прежний
+	 * плавно уходит в тишину. Байты следующего берём из предзагрузки — иначе
+	 * перекрытия не получится, и переход остался бы обычным.
+	 */
+	public void tick() {
+		if (guest || state != State.PLAYING) {
+			return;
+		}
+		float crossfade = DiscboxConfig.get().crossfadeSeconds;
+		if (crossfade <= 0.05f || repeat == Repeat.ONE) {
+			return;
+		}
+		double duration = durationSeconds();
+		if (duration <= 0 || duration - positionSeconds() > crossfade) {
+			return;
+		}
+		MusicTrack next;
+		byte[] bytes;
+		synchronized (this) {
+			if (queue.isEmpty() || index < 0) {
+				return;
+			}
+			int nextIndex = index + 1;
+			// конец очереди (и волна, которой ещё нет) — обычный переход
+			if (nextIndex >= queue.size()) {
+				return;
+			}
+			next = queue.get(nextIndex);
+			if (!sameTrack(prefetched, next) || prefetchedAudio == null) {
+				return;
+			}
+			bytes = prefetchedAudio;
+			prefetched = null;
+			prefetchedAudio = null;
+			index = nextIndex;
+			current = next;
+			currentAudio = bytes;
+			trackGain = 1f;
+		}
+		audio.play(bytes, 0, () -> finishTrack(next), this::onAudioFailure, crossfade);
+		if (endless()) {
+			sendFeedback("trackStarted", next, 0);
+		}
+		normalizeVolume();
+		prefetchNext();
+		saveState();
+	}
+
+	/** Полосы эквалайзера применяются сразу; в конфиг пишутся отдельно. */
+	public void setEqualizer(float lowDb, float midDb, float highDb) {
+		audio.setEqualizer(lowDb, midDb, highDb);
+	}
+
+	/** Сохраняет полосы: вызывается при отпускании ползунка и закрытии экрана. */
+	public void saveEqualizer() {
+		DiscboxConfig config = DiscboxConfig.get();
+		Equalizer equalizer = audio.equalizer();
+		config.eqLowDb = equalizer.low();
+		config.eqMidDb = equalizer.mid();
+		config.eqHighDb = equalizer.high();
+		config.save();
 	}
 
 	public void stop() {
@@ -817,6 +899,7 @@ public final class PlayerController {
 		audio.stop();
 		state = State.IDLE;
 		pausedAt = 0;
+		pendingStart = 0;
 		saveState();
 	}
 
@@ -942,6 +1025,8 @@ public final class PlayerController {
 			float gain = Loudness.gainForPeak(Loudness.peak(bytes));
 			// трек уже сменился — чужая громкость не нужна
 			if (token == request) {
+				// запоминаем: после перемотки и паузы усиление вернётся
+				trackGain = gain;
 				audio.setNormalization(gain);
 			}
 		});

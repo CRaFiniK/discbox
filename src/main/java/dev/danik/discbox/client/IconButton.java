@@ -35,7 +35,8 @@ final class IconButton extends Button {
 		KEY,
 		FOLDER,
 		SHUFFLE,
-		REPEAT
+		REPEAT,
+		SLIDERS
 	}
 
 	/** Как выглядит кнопка. */
@@ -181,6 +182,7 @@ final class IconButton extends Button {
 				case PALETTE -> Icons.palette(graphics, iconX, centerY, contentColor);
 				case PARTY -> Icons.people(graphics, iconX, centerY,
 						enabled && (Party.hosting() || Party.guest()) ? Theme.ACCENT : contentColor);
+				case SLIDERS -> Icons.sliders(graphics, iconX, centerY, contentColor);
 				case KEY -> Icons.key(graphics, iconX, centerY, contentColor);
 				case FOLDER -> Icons.folder(graphics, iconX, centerY, contentColor);
 				case SHUFFLE -> Icons.shuffle(graphics, iconX, centerY,

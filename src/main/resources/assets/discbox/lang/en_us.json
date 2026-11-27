@@ -166,5 +166,14 @@
 
 	"key.discbox.playpause": "Play / pause",
 	"key.discbox.next": "Next track",
-	"key.discbox.previous": "Previous track"
+	"key.discbox.previous": "Previous track",
+
+	"discbox.button.equalizer": "Equalizer",
+	"discbox.eq.title": "Equalizer",
+	"discbox.eq.hint": "tone balance",
+	"discbox.eq.low": "Bass 120 Hz",
+	"discbox.eq.mid": "Mids 1 kHz",
+	"discbox.eq.high": "Treble 6 kHz",
+	"discbox.eq.crossfade": "Crossfade",
+	"discbox.eq.off": "off"
 }

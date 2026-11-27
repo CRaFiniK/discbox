@@ -112,6 +112,8 @@ public final class DiscboxScreen extends Screen {
 	private int historyIndex = -1;
 	private String lastQuery = "";
 	private int lastPage;
+	/** Результаты пришли из поиска: у них есть следующая страница. */
+	private boolean paged;
 
 	private boolean draggingProgress;
 	private boolean draggingVolume;
@@ -179,6 +181,7 @@ public final class DiscboxScreen extends Screen {
 		themeButtonX = providerButtonX - 4 - 18;
 		partyButtonX = themeButtonX - 4 - 18;
 		int keyButtonX = partyButtonX - 4 - 18;
+		int eqButtonX = keyButtonX - 4 - 18;
 		addRenderableWidget(IconButton.icon(partyButtonX, providerButtonY, 18, 16,
 				IconButton.Glyph.PARTY, IconButton.Tone.SECONDARY,
 				Component.translatable("discbox.button.party"), button -> openParty()));
@@ -189,6 +192,9 @@ public final class DiscboxScreen extends Screen {
 				IconButton.Glyph.KEY, IconButton.Tone.SECONDARY,
 				Component.translatable(providerKey("discbox.button.credentials", MusicProvider::credentialKey)),
 				button -> toggleTokenRow()));
+		addRenderableWidget(IconButton.icon(eqButtonX, providerButtonY, 18, 16,
+				IconButton.Glyph.SLIDERS, IconButton.Tone.SECONDARY,
+				Component.translatable("discbox.button.equalizer"), button -> openEqualizer()));
 		addRenderableWidget(IconButton.of(providerButtonX, providerButtonY, providerButtonW, 16,
 				IconButton.Glyph.NONE, Component.literal(providerName), IconButton.Tone.SECONDARY,
 				button -> providerMenuOpen = !providerMenuOpen));
@@ -668,6 +674,9 @@ public final class DiscboxScreen extends Screen {
 				results = tracks;
 				trackList.scrollTo(0, 0);
 			}
+			// «Показать ещё» имеет смысл только у поиска: у избранного и
+			// библиотеки следующей страницы нет
+			paged = true;
 			status = tracks.isEmpty()
 					? Text.tr("discbox.search.nothing")
 					: Text.tr("discbox.search.found", results.size());
@@ -739,11 +748,12 @@ public final class DiscboxScreen extends Screen {
 
 	/** Показывать ли «Показать ещё»: это поиск (не волна) и результат уже есть. */
 	private boolean hasMoreResults() {
-		return !waveMode && !results.isEmpty() && !lastQuery.isEmpty();
+		return paged && !waveMode && !results.isEmpty() && !lastQuery.isEmpty();
 	}
 
 	private void showFavorites() {
 		waveMode = false;
+		paged = false;
 		results = Favorites.all();
 		trackList.scrollTo(0, 0);
 		historyIndex = -1;
@@ -804,6 +814,7 @@ public final class DiscboxScreen extends Screen {
 		// у другого сервиса свой токен/папка — строку доступа показываем заново
 		tokenRowOpen = false;
 		waveMode = false;
+		paged = false;
 		results = List.of();
 		trackList.scrollTo(0, 0);
 		// у локальной музыки вместо входа — папка: сразу говорим, какая именно
@@ -824,6 +835,10 @@ public final class DiscboxScreen extends Screen {
 
 	private void openTheme() {
 		Minecraft.getInstance().setScreenAndShow(new ThemeScreen());
+	}
+
+	private void openEqualizer() {
+		Minecraft.getInstance().setScreenAndShow(new EqualizerScreen());
 	}
 
 	private void openParty() {

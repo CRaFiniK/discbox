@@ -83,6 +83,7 @@ public final class DiscboxClient implements ClientModInitializer {
 				config.queueIndex, config.queueWave, config.queuePosition);
 		player.setShuffle(config.shuffle);
 		player.setRepeat(PlayerController.parseRepeat(config.repeat));
+		player.setEqualizer(config.eqLowDb, config.eqMidDb, config.eqHighDb);
 
 		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
 		openKey = KeyMappingHelper.registerKeyMapping(
@@ -113,6 +114,8 @@ public final class DiscboxClient implements ClientModInitializer {
 				toggleHud();
 			}
 			PlayerController music = PlayerController.get();
+			// кроссфейд проверяется по позиции трека, а её знает только плеер
+			music.tick();
 			while (playKey.consumeClick()) {
 				if (music.current() != null) {
 					music.togglePause();

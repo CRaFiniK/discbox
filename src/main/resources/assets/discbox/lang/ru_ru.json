@@ -166,5 +166,14 @@
 
 	"key.discbox.playpause": "Играть / пауза",
 	"key.discbox.next": "Следующий трек",
-	"key.discbox.previous": "Предыдущий трек"
+	"key.discbox.previous": "Предыдущий трек",
+
+	"discbox.button.equalizer": "Эквалайзер",
+	"discbox.eq.title": "Эквалайзер",
+	"discbox.eq.hint": "баланс частот",
+	"discbox.eq.low": "Низкие 120 Гц",
+	"discbox.eq.mid": "Средние 1 кГц",
+	"discbox.eq.high": "Высокие 6 кГц",
+	"discbox.eq.crossfade": "Кроссфейд",
+	"discbox.eq.off": "выкл"
 }

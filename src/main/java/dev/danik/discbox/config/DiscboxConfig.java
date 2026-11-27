@@ -60,6 +60,12 @@ public final class DiscboxConfig {
 	public double queuePosition = 0;
 	/** Выравнивать громкость между треками: пик измеряется в фоне. */
 	public boolean normalizeVolume = true;
+	/** Эквалайзер: полосы в дБ (0 — фильтры выключены). */
+	public float eqLowDb = 0;
+	public float eqMidDb = 0;
+	public float eqHighDb = 0;
+	/** Кроссфейд между треками в секундах (0 — выключен). */
+	public float crossfadeSeconds = 0;
 
 	/**
 	 * Трек в конфиге: записываем поля явно, чтобы файл читался после обновлений.

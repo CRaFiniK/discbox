@@ -25,7 +25,7 @@ import java.util.List;
  */
 final class ThemeScreen extends Screen {
 	private static final int PANEL_W = 372;
-	private static final int PANEL_H = 236;
+	private static final int PANEL_H = 250;
 	private static final int PAD = 8;
 	private static final int ROW_H = 15;
 	private static final int LEFT_BUTTON = 1;
@@ -50,6 +50,9 @@ final class ThemeScreen extends Screen {
 	private int dragging = -1;
 	/** Поле HEX: цвет можно вписать точно, а не только подобрать ползунками. */
 	private EditBox hexField;
+	/** Размер кэша: считается при открытии и после очистки, а не каждый кадр. */
+	private int cacheFiles;
+	private long cacheBytes;
 
 	ThemeScreen() {
 		super(Component.translatable("discbox.theme.title"));
@@ -94,6 +97,9 @@ final class ThemeScreen extends Screen {
 		addRenderableWidget(IconButton.of(panelX + panelW - PAD - buttonW, buttonY, buttonW, 18,
 				IconButton.Glyph.NONE, Component.translatable("discbox.button.done"),
 				IconButton.Tone.SECONDARY, button -> onClose()));
+
+		// обход каталога кэша — не бесплатная операция, поэтому один раз на открытие
+		refreshCacheInfo();
 	}
 
 	// ---------------------------------------------------------------- отрисовка
@@ -110,18 +116,24 @@ final class ThemeScreen extends Screen {
 
 		// кэш треков: видно, сколько он занимает, и можно очистить
 		graphics.text(font, Text.fit(font, cacheText(), panelW - PAD * 2), panelX + PAD,
-				panelY + panelH - 30, Theme.TEXT_FAINT);
+				panelY + panelH - 40, Theme.TEXT_FAINT);
 	}
 
 	/** «Кэш треков: 12 файлов · 84.3 MB». */
 	private String cacheText() {
-		AudioCache cache = AudioCache.get();
-		return Text.tr("discbox.cache.info", cache.count(), Text.size(cache.bytes()));
+		return Text.tr("discbox.cache.info", cacheFiles, Text.size(cacheBytes));
 	}
 
 	/** Очистка кэша: следующий запуск трека снова пойдёт в сеть. */
 	private void clearCache() {
 		AudioCache.get().clear();
+		refreshCacheInfo();
+	}
+
+	private void refreshCacheInfo() {
+		AudioCache cache = AudioCache.get();
+		cacheFiles = cache.count();
+		cacheBytes = cache.bytes();
 	}
 
 	private void drawList(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
