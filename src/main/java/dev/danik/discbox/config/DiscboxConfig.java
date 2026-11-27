@@ -49,6 +49,8 @@ public final class DiscboxConfig {
 	public String relayUrl = DEFAULT_RELAY;
 	/** Последний код совместной прослушки — чтобы не вписывать заново. */
 	public String partyCode = "";
+	/** client_id приложения Spotify: у каждого игрока свой, вход идёт по PKCE. */
+	public String spotifyClientId = "";
 	/** Перемешивание и повтор: очередь возвращается при следующем запуске. */
 	public boolean shuffle = false;
 	/** "all" — по кругу (как раньше), "one" — текущий трек, "off" — без повтора. */
@@ -164,6 +166,9 @@ public final class DiscboxConfig {
 				}
 				if (parsed.partyCode == null) {
 					parsed.partyCode = "";
+				}
+				if (parsed.spotifyClientId == null) {
+					parsed.spotifyClientId = "";
 				}
 				if (parsed.repeat == null) {
 					parsed.repeat = "all";
