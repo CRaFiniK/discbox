@@ -5,7 +5,6 @@ import dev.danik.discbox.config.DiscboxConfig;
 import dev.danik.discbox.player.PlayerController;
 import dev.danik.discbox.provider.MusicProviders;
 import dev.danik.discbox.provider.local.LocalFilesProvider;
-import dev.danik.discbox.provider.spotify.SpotifyMusicProvider;
 import dev.danik.discbox.provider.vk.VkMusicProvider;
 import dev.danik.discbox.provider.yandex.YandexMusicProvider;
 import net.fabricmc.api.ClientModInitializer;
@@ -107,7 +106,6 @@ public final class DiscboxClient implements ClientModInitializer {
 
 		MusicProviders.register(new YandexMusicProvider());
 		MusicProviders.register(new VkMusicProvider());
-		MusicProviders.register(new SpotifyMusicProvider());
 		MusicProviders.register(new LocalFilesProvider());
 		Theme.load(config.theme);
 		PlayerController player = PlayerController.get();
