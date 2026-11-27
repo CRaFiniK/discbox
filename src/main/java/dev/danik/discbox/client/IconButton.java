@@ -126,7 +126,10 @@ final class IconButton extends Button {
 			// контрастного цвета; тон выводится из палитры, поэтому тема
 			// перекрашивает и транспорт
 			int plate = Theme.primaryFace();
-			int dim = Theme.mix(Theme.BG, Theme.BTN, 0.75f);
+			// плашка без трека — как ванильная disabled: тёмное тело и приглушённый
+			// значок, но с явным контрастом. В светлой теме прежний dim был слишком
+			// светлым (#85) и значок сливался с ним
+			int dim = Theme.LIGHT ? Theme.shade(Theme.BTN, 0.72f) : Theme.mix(Theme.BG, Theme.BTN, 0.75f);
 			// в светлой теме плашка тёмная: прежний шаг подсветки уводил её
 			// в половину яркости, и наведение читалось как другая кнопка
 			body = ready ? (hovered ? Theme.lighten(plate, Theme.LIGHT ? 0.12f : 0.42f) : plate) : dim;
@@ -136,7 +139,8 @@ final class IconButton extends Button {
 			shadow = Theme.shade(ready ? plate : dim, 0.73f);
 			side = Theme.shade(ready ? plate : dim, 0.85f);
 			outline = hovered ? Theme.OUTLINE_HOVER : Theme.OUTLINE;
-			contentColor = ready ? Theme.ON_ACCENT : Theme.lighten(Theme.TEXT_FAINT, 0.12f);
+			// #A0A0A0 — цвет неактивного текста ванильной кнопки
+			contentColor = ready ? Theme.ON_ACCENT : 0xFFA0A0A0;
 		} else {
 			body = hovered ? Theme.BTN_HOVER : Theme.BTN;
 			// полоса при наведении выводится из палитры: в светлой теме не сереет
@@ -190,21 +194,23 @@ final class IconButton extends Button {
 				case CLOSE -> Icons.close(graphics, iconX, centerY, contentColor);
 				case EQUALIZER -> Icons.equalizer(graphics, iconX, centerY, accent);
 				case HEART -> Icons.heart(graphics, iconX, centerY, accent);
-				case CARD -> Icons.card(graphics, iconX, centerY,
-						!enabled || DiscboxConfig.get().hudHidden ? Theme.ON_BUTTON_DIM : Theme.ON_BUTTON_ACCENT);
+				case CARD -> Icons.card(graphics, iconX, centerY, !enabled ? contentColor
+						: (DiscboxConfig.get().hudHidden ? Theme.ON_BUTTON_DIM : Theme.ON_BUTTON_ACCENT));
 				case PALETTE -> Icons.palette(graphics, iconX, centerY, contentColor);
+				// включённое состояние — накнопочный акцент: тёмно-синий на тёмном
+				// теле светлой кнопки сливался с ним
 				case PARTY -> Icons.people(graphics, iconX, centerY,
-						enabled && (Party.hosting() || Party.guest()) ? Theme.ACCENT : contentColor);
+						enabled && (Party.hosting() || Party.guest()) ? accent : contentColor);
 				case SLIDERS -> Icons.sliders(graphics, iconX, centerY, contentColor);
 				case KEY -> Icons.key(graphics, iconX, centerY, contentColor);
 				case FOLDER -> Icons.folder(graphics, iconX, centerY, contentColor);
 				case SHUFFLE -> Icons.shuffle(graphics, iconX, centerY,
-						PlayerController.get().shuffle() ? Theme.ACCENT : contentColor);
+						PlayerController.get().shuffle() ? accent : contentColor);
 				case REPEAT -> {
 					boolean on = PlayerController.get().repeat() != Repeat.OFF;
-					Icons.repeat(graphics, iconX, centerY, enabled && on ? Theme.ACCENT : contentColor);
+					Icons.repeat(graphics, iconX, centerY, enabled && on ? accent : contentColor);
 					if (enabled && PlayerController.get().repeat() == Repeat.ONE) {
-						Icons.dot(graphics, iconX, centerY, Theme.ACCENT);
+						Icons.dot(graphics, iconX, centerY, accent);
 					}
 				}
 				case NONE -> {

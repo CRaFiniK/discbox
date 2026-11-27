@@ -400,7 +400,8 @@ public final class DiscboxScreen extends Screen {
 			graphics.text(font, Text.tr("discbox.now.nothing"), coverX, nowTitleY, Theme.TEXT_FAINT);
 		} else {
 			int textWidth = Math.max(30, panelX + panelW - PAD - textX);
-			graphics.text(font, Text.fit(font, current.title(), textWidth), textX, nowTitleY, Theme.TEXT, true);
+			graphics.text(font, Text.fit(font, current.title(), textWidth), textX, nowTitleY, Theme.TEXT,
+					!Theme.LIGHT);
 			graphics.text(font, Text.fit(font, current.artists(), textWidth), textX, nowArtistY, Theme.TEXT_DIM);
 		}
 

@@ -202,8 +202,10 @@ final class Theme {
 		// как «ничего», и утопленность поля терялась
 		TRACK = mix(BG, TEXT, LIGHT ? 0.18f : 0.055f);
 		BORDER = LIGHT ? 0xFF000000 : mix(BG, TEXT, 0.42f);
-		TEXT_DIM = mix(TEXT, BG, 0.32f);
-		TEXT_FAINT = mix(TEXT, BG, 0.55f);
+		// в светлой теме приглушённый текст держим ближе к основному: серая
+		// подложка съедает половину контраста и подписи пропадали совсем
+		TEXT_DIM = mix(TEXT, BG, LIGHT ? 0.20f : 0.32f);
+		TEXT_FAINT = mix(TEXT, BG, LIGHT ? 0.30f : 0.55f);
 
 		// светлая кнопка повторяет спрайт widget/button: тело #6F6F6F, грань
 		// сверху #AAAAAA, тень снизу #565656 и чёрная рамка; на наведении рамка
@@ -226,7 +228,7 @@ final class Theme {
 		ON_BUTTON = LIGHT ? 0xFFFFFFFF : TEXT;
 		ON_BUTTON_DIM = mix(ON_BUTTON, BTN, 0.45f);
 		// тёмно-синий акцент на тёмном теле светлой кнопки не читался
-		ON_BUTTON_ACCENT = LIGHT ? lighten(ACCENT, 0.50f) : ACCENT;
+		ON_BUTTON_ACCENT = LIGHT ? lighten(ACCENT, 0.60f) : ACCENT;
 	}
 
 	private static int opaque(String name) {
