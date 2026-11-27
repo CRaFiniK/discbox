@@ -128,7 +128,8 @@ final class IconButton extends Button {
 			contentColor = ready ? Theme.ON_ACCENT : Theme.lighten(Theme.TEXT_FAINT, 0.12f);
 		} else {
 			body = hovered ? Theme.BTN_HOVER : Theme.BTN;
-			band = hovered ? 0xFF7D8691 : Theme.BAND;
+			// полоса при наведении выводится из палитры: в светлой теме не сереет
+			band = Theme.lighten(hovered ? Theme.BTN_HOVER : Theme.BTN, Theme.LIGHT ? 0.35f : 0.20f);
 			shadow = Theme.SHADOW;
 			side = Theme.SIDE;
 			outline = hovered ? Theme.OUTLINE_HOVER : Theme.OUTLINE;

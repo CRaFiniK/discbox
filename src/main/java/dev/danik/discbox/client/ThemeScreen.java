@@ -15,22 +15,25 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 /**
- * Настройка цветов мода: слева список элементов палитры, справа ползунки R/G/B
- * выбранного цвета. Экран сам нарисован текущей темой, поэтому результат виден
- * сразу, без «применить».
+ * Настройка цветов мода: слева готовые палитры и список пяти настраиваемых
+ * цветов, справа образец, HEX и ползунки R/G/B. Экран сам нарисован текущей
+ * темой, поэтому результат виден сразу, без «применить».
  *
- * <p>Цвета хранятся в конфиге как RGB (без альфы): прозрачность полей задаёт
- * сам мод, иначе можно было бы сделать панель просвечивающей и сломать маску
- * кнопок. Изменения сохраняются при отпускании ползунка и при закрытии.</p>
+ * <p>Остальные цвета интерфейса выводятся из этих пяти правилами
+ * {@link Theme}, поэтому подбирать одиннадцать оттенков вручную не нужно:
+ * достаточно фона, акцента, кнопок и текста — рамки, дорожки и шапка подстроятся
+ * сами, а фон светлее середины включает светлую палитру.</p>
  */
 final class ThemeScreen extends Screen {
-	private static final int PANEL_W = 372;
-	private static final int PANEL_H = 250;
+	private static final int PANEL_W = 400;
+	private static final int PANEL_H = 262;
 	private static final int PAD = 8;
-	private static final int ROW_H = 15;
-	private static final int LEFT_BUTTON = 1;
+	private static final int ROW_H = 16;
+	/** Ширина колонки со списком цветов и палитрами. */
+	private static final int LEFT_W = 146;
 	private static final int SLIDER_H = 6;
-	private static final int SLIDER_STEP = 22;
+	private static final int SLIDER_STEP = 20;
+	private static final int LEFT_BUTTON = 1;
 
 	private int panelX;
 	private int panelY;
@@ -40,9 +43,15 @@ final class ThemeScreen extends Screen {
 	private int listX;
 	private int listY;
 	private int listW;
+	private int top;
+
+	private int editorX;
+	private int editorW;
 	private int sliderX;
 	private int sliderW;
 	private int sliderTop;
+	private int previewY;
+	private int previewH;
 
 	/** Индекс выбранного цвета в {@link Theme#names()}. */
 	private int selected;
@@ -65,18 +74,30 @@ final class ThemeScreen extends Screen {
 		panelX = Math.max(4, (width - panelW) / 2);
 		panelY = Math.max(4, (height - panelH) / 2);
 
-		listX = panelX + PAD;
-		listY = panelY + 30;
-		listW = 150;
-
-		sliderX = panelX + 190;
-		// запас справа — под число 0..255 рядом с ползунком
-		sliderW = Math.max(60, panelW - (sliderX - panelX) - PAD - 26);
-		sliderTop = panelY + 92;
+		top = panelY + 30;
+		int buttonsY = panelY + panelH - PAD - 18;
+		int contentBottom = buttonsY - 6;
 
 		addRenderableOnly(this::paint);
 
-		hexField = new EditBox(font, sliderX + 42, panelY + 29, 76, 16,
+		// --- слева: готовые палитры и список настраиваемых цветов
+		listX = panelX + PAD;
+		listW = Math.min(LEFT_W, (panelW - PAD * 3) / 2);
+		int presetW = (listW - 4) / 2;
+		addRenderableWidget(IconButton.of(listX, top, presetW, 16, IconButton.Glyph.NONE,
+				Component.translatable("discbox.theme.dark"), IconButton.Tone.SECONDARY,
+				button -> applyPreset(false)));
+		addRenderableWidget(IconButton.of(listX + presetW + 4, top, presetW, 16, IconButton.Glyph.NONE,
+				Component.translatable("discbox.theme.light"), IconButton.Tone.SECONDARY,
+				button -> applyPreset(true)));
+		listY = top + 16 + 8;
+
+		// --- справа: образец и HEX выбранного цвета, под ним — каналы
+		editorX = listX + listW + 12;
+		editorW = panelX + panelW - PAD - editorX;
+		int hexX = editorX + 26 + 8;
+		int hexW = Math.max(50, Math.min(80, panelX + panelW - PAD - hexX));
+		hexField = new EditBox(font, hexX, top + 7, hexW, 16,
 				Component.translatable("discbox.theme.hex"));
 		hexField.setMaxLength(7);
 		hexField.setValue(Theme.hex(Theme.get(Theme.names().get(selected))));
@@ -87,14 +108,21 @@ final class ThemeScreen extends Screen {
 		});
 		addRenderableWidget(hexField);
 
-		int buttonW = 80;
-		int buttonY = panelY + panelH - PAD - 18;
-		addRenderableWidget(IconButton.of(panelX + PAD, buttonY, buttonW, 18, IconButton.Glyph.NONE,
+		sliderX = editorX + 9;
+		sliderW = Math.max(40, editorW - 9 - 24);
+		sliderTop = top + 42;
+		// предпросмотр занимает остаток правой колонки, но не больше высоты мини-карточки
+		previewY = sliderTop + 3 * SLIDER_STEP + 12;
+		previewH = Math.max(24, Math.min(56, contentBottom - previewY));
+
+		// --- низ: сброс, кэш и выход
+		int buttonW = Math.min(120, (panelW - PAD * 2 - 12) / 3);
+		addRenderableWidget(IconButton.of(panelX + PAD, buttonsY, buttonW, 18, IconButton.Glyph.NONE,
 				Component.translatable("discbox.button.reset"), IconButton.Tone.SECONDARY, button -> reset()));
-		addRenderableWidget(IconButton.of(panelX + PAD + buttonW + 6, buttonY, buttonW, 18,
+		addRenderableWidget(IconButton.of(panelX + PAD + buttonW + 6, buttonsY, buttonW, 18,
 				IconButton.Glyph.NONE, Component.translatable("discbox.button.clearCache"),
 				IconButton.Tone.SECONDARY, button -> clearCache()));
-		addRenderableWidget(IconButton.of(panelX + panelW - PAD - buttonW, buttonY, buttonW, 18,
+		addRenderableWidget(IconButton.of(panelX + panelW - PAD - buttonW, buttonsY, buttonW, 18,
 				IconButton.Glyph.NONE, Component.translatable("discbox.button.done"),
 				IconButton.Tone.SECONDARY, button -> onClose()));
 
@@ -107,16 +135,11 @@ final class ThemeScreen extends Screen {
 	private void paint(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		Theme.panel(graphics, panelX, panelY, panelW, panelH, Theme.BG, Theme.BORDER);
 		Theme.divider(graphics, panelX, panelY + 24, panelW);
-
 		graphics.text(font, Text.tr("discbox.theme.title"), panelX + PAD, panelY + 9, Theme.ACCENT, true);
-		graphics.text(font, Text.tr("discbox.theme.hint"), panelX + PAD + 52, panelY + 11, Theme.TEXT_FAINT);
+		graphics.text(font, Text.tr("discbox.theme.hint"), panelX + PAD + 44, panelY + 11, Theme.TEXT_FAINT);
 
 		drawList(graphics, mouseX, mouseY);
 		drawEditor(graphics);
-
-		// кэш треков: видно, сколько он занимает, и можно очистить
-		graphics.text(font, Text.fit(font, cacheText(), panelW - PAD * 2), panelX + PAD,
-				panelY + panelH - 40, Theme.TEXT_FAINT);
 	}
 
 	/** «Кэш треков: 12 файлов · 84.3 MB». */
@@ -147,47 +170,62 @@ final class ThemeScreen extends Screen {
 						active ? Theme.alpha(Theme.ACCENT, 0.16f) : Theme.ROW_HOVER);
 			}
 			int rgb = Theme.get(names.get(i));
-			graphics.fill(listX + 1, rowY + 3, listX + 10, rowY + 12, 0x40000000 | rgb);
-			graphics.text(font, Text.tr("discbox.theme." + names.get(i)), listX + 16, rowY + 3,
-					active ? Theme.ACCENT : Theme.TEXT_DIM);
+			// образец цвета — в такой же рамке, как обложки, чтобы светлый цвет
+			// не сливался с фоном панели
+			Theme.panel(graphics, listX, rowY + 2, 11, 11, 0xFF000000 | rgb, Theme.alpha(Theme.BORDER, 0.7f));
+			graphics.text(font, Text.fit(font, Text.tr("discbox.theme." + names.get(i)), listW - 18),
+					listX + 17, rowY + 4, active ? Theme.ACCENT : Theme.TEXT_DIM);
 		}
+
+		// размер кэша — под списком, чтобы не спорить с образцом цвета
+		int cacheY = listY + names.size() * ROW_H + 8;
+		graphics.text(font, Text.fit(font, cacheText(), listW), listX, cacheY, Theme.TEXT_FAINT);
 	}
 
 	private void drawEditor(GuiGraphicsExtractor graphics) {
 		String name = Theme.names().get(selected);
 		int rgb = Theme.get(name);
 
-		// крупный образец цвета и его HEX: видно, что именно настраивается
-		Theme.panel(graphics, sliderX, panelY + 28, 34, 34, 0xFF000000 | rgb, Theme.BORDER);
-		graphics.text(font, Text.tr("discbox.theme." + name),
-				sliderX + 42, panelY + 51, Theme.TEXT_FAINT);
+		// крупный образец цвета: видно, что именно настраивается
+		Theme.panel(graphics, editorX, top + 2, 26, 26, 0xFF000000 | rgb, Theme.BORDER);
+		graphics.text(font, Text.fit(font, Text.tr("discbox.theme." + name), editorW),
+				editorX, top + 31, Theme.TEXT_DIM);
 
 		String[] labels = {"R", "G", "B"};
 		int[] colors = {0xFFD05A5A, 0xFF62C462, 0xFF5A8AD0};
 		for (int channel = 0; channel < 3; channel++) {
 			int y = sliderTop + channel * SLIDER_STEP;
 			int value = (rgb >> (16 - channel * 8)) & 0xFF;
-			graphics.text(font, labels[channel], sliderX, y - 1, Theme.TEXT_FAINT);
-			Theme.bar(graphics, sliderX + 12, y, sliderW, SLIDER_H, value / 255f,
+			graphics.text(font, labels[channel], editorX, y - 1, Theme.TEXT_FAINT);
+			Theme.bar(graphics, sliderX, y, sliderW, SLIDER_H, value / 255f,
 					colors[channel], Theme.TRACK, true);
 			String number = Integer.toString(value);
-			graphics.text(font, number, sliderX + 14 + sliderW, y - 1, Theme.TEXT_DIM);
+			graphics.text(font, number, editorX + editorW - font.width(number), y - 1, Theme.TEXT_DIM);
 		}
 
-		graphics.text(font, Text.tr("discbox.theme.preview"), sliderX, panelY + 150, Theme.TEXT_FAINT);
-		drawPreview(graphics, sliderX, panelY + 162, sliderW + 20, 42);
+		graphics.text(font, Text.tr("discbox.theme.preview"), editorX, previewY - 11, Theme.TEXT_FAINT);
+		drawPreview(graphics, editorX, previewY, editorW, previewH);
 	}
 
-	/** Мини-плеер: показывает, как палитра выглядит в самом интерфейсе. */
+	/** Мини-карточка «сейчас играет»: подсказка, как палитра выглядит в плеере. */
 	private void drawPreview(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
 		Theme.panel(graphics, x, y, w, h, Theme.BG, Theme.BORDER);
-		graphics.text(font, "discbox", x + 6, y + 6, Theme.ACCENT, true);
-		// обложка-заглушка в такой же рамке, как настоящие обложки
-		Theme.panel(graphics, x + 6, y + 17, 18, 18, Theme.TRACK, Theme.alpha(Theme.BORDER, 0.6f));
-		graphics.text(font, Text.fit(font, Text.tr("discbox.theme.preview.track"), w - 32),
-				x + 28, y + 18, Theme.TEXT);
-		graphics.text(font, Text.tr("discbox.theme.preview.artist"), x + 28, y + 28, Theme.TEXT_DIM);
-		Theme.bar(graphics, x + 6, y + 34, w - 12, 4, 0.45f, Theme.ACCENT, Theme.TRACK, false);
+		graphics.text(font, "discbox", x + 5, y + 4, Theme.ACCENT, true);
+
+		int cover = 18;
+		int coverY = y + 13;
+		Theme.panel(graphics, x + 5, coverY, cover, cover, Theme.TRACK, Theme.alpha(Theme.BORDER, 0.6f));
+		int textX = x + 5 + cover + 6;
+		int textW = Math.max(20, x + w - 5 - textX);
+		graphics.text(font, Text.fit(font, Text.tr("discbox.theme.preview.track"), textW),
+				textX, coverY + 1, Theme.TEXT);
+		graphics.text(font, Text.fit(font, Text.tr("discbox.theme.preview.artist"), textW),
+				textX, coverY + 10, Theme.TEXT_DIM);
+
+		int barY = y + h - 9;
+		if (barY > coverY + cover) {
+			Theme.bar(graphics, x + 5, barY, w - 10, 4, 0.45f, Theme.ACCENT, Theme.TRACK, false);
+		}
 	}
 
 	// ---------------------------------------------------------------- ввод
@@ -210,7 +248,7 @@ final class ThemeScreen extends Screen {
 
 		for (int channel = 0; channel < 3; channel++) {
 			int y = sliderTop + channel * SLIDER_STEP;
-			if (inside(event.x(), event.y(), sliderX, y - 6, sliderW + 20, SLIDER_H + 12)) {
+			if (inside(event.x(), event.y(), sliderX - 6, y - 6, sliderW + 20, SLIDER_H + 12)) {
 				dragging = channel;
 				applyChannel(event.x(), channel);
 				return true;
@@ -240,6 +278,17 @@ final class ThemeScreen extends Screen {
 	}
 
 	@Override
+	public boolean keyPressed(KeyEvent event) {
+		if (hexField != null && hexField.isFocused() && event.key() == InputConstants.KEY_RETURN) {
+			applyHex();
+			save();
+			syncHex();
+			return true;
+		}
+		return super.keyPressed(event);
+	}
+
+	@Override
 	public void onClose() {
 		save();
 		Minecraft.getInstance().setScreenAndShow(new DiscboxScreen());
@@ -248,7 +297,7 @@ final class ThemeScreen extends Screen {
 	// ---------------------------------------------------------------- действия
 
 	private void applyChannel(double mouseX, int channel) {
-		float fraction = (float) Math.max(0.0, Math.min(1.0, (mouseX - (sliderX + 12)) / (double) sliderW));
+		float fraction = (float) Math.max(0.0, Math.min(1.0, (mouseX - sliderX) / (double) sliderW));
 		int value = Math.round(fraction * 255f);
 		String name = Theme.names().get(selected);
 		int rgb = Theme.get(name);
@@ -280,17 +329,14 @@ final class ThemeScreen extends Screen {
 		}
 	}
 
-	@Override
-	public boolean keyPressed(KeyEvent event) {
-		if (hexField != null && hexField.isFocused() && event.key() == InputConstants.KEY_RETURN) {
-			applyHex();
-			save();
-			syncHex();
-			return true;
-		}
-		return super.keyPressed(event);
+	/** Готовая палитра: тёмная или светлая, с сохранением. */
+	private void applyPreset(boolean light) {
+		Theme.preset(light);
+		syncHex();
+		save();
 	}
 
+	/** Сброс к исходной тёмной палитре. */
 	private void reset() {
 		Theme.reset();
 		syncHex();

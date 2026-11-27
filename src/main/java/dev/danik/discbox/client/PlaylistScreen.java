@@ -1,5 +1,6 @@
 package dev.danik.discbox.client;
 
+import dev.danik.discbox.config.Favorites;
 import dev.danik.discbox.provider.MusicProvider;
 import dev.danik.discbox.provider.MusicTrack;
 import dev.danik.discbox.provider.Playlist;
@@ -27,9 +28,19 @@ public final class PlaylistScreen extends Screen {
 	private static final int LEFT_BUTTON = 1;
 	/** Псевдо-id строки «Мне нравится»: плейлиста с таким kind не бывает. */
 	private static final String LIKED = "liked";
+	/** Псевдо-id строки «Избранное»: локальные треки, отмеченные сердечком. */
+	private static final String FAVORITES = "favorites";
+
+	/**
+	 * Строки, которые есть всегда: сначала локальное избранное, затем сервисное
+	 * «Мне нравится». Экран открывается из одной кнопки «Библиотека», поэтому
+	 * и то и другое живёт здесь, а не отдельными кнопками в плеере.
+	 */
+	private static final List<Playlist> FIXED_ROWS = List.of(
+			new Playlist(FAVORITES, "", -1), new Playlist(LIKED, "", -1));
 
 	private final MusicProvider provider;
-	private volatile List<Playlist> playlists = List.of(new Playlist(LIKED, "", -1));
+	private volatile List<Playlist> playlists = FIXED_ROWS;
 	private volatile String status = "";
 	/** Фильтр по названию: в длинной библиотеке иначе только колесо мыши. */
 	private EditBox filterField;
@@ -86,8 +97,7 @@ public final class PlaylistScreen extends Screen {
 				status = Errors.message(error);
 				return;
 			}
-			playlists = java.util.stream.Stream.concat(
-					java.util.stream.Stream.of(new Playlist(LIKED, "", -1)), loaded.stream()).toList();
+			playlists = java.util.stream.Stream.concat(FIXED_ROWS.stream(), loaded.stream()).toList();
 			status = loaded.isEmpty() ? Text.tr("discbox.library.empty") : "";
 			scroll = 0;
 		});
@@ -124,6 +134,9 @@ public final class PlaylistScreen extends Screen {
 			int textX = listX + 6;
 			if (LIKED.equals(entry.id())) {
 				Icons.heart(graphics, listX + 8, rowY + ROW_H / 2 - 1, Theme.ACCENT);
+				textX = listX + 18;
+			} else if (FAVORITES.equals(entry.id())) {
+				Icons.card(graphics, listX + 8, rowY + ROW_H / 2 - 1, Theme.ACCENT);
 				textX = listX + 18;
 			}
 			graphics.text(font, Text.fit(font, title, listW - 60), textX, rowY + 3,
@@ -170,6 +183,17 @@ public final class PlaylistScreen extends Screen {
 	}
 
 	private void choose(Playlist entry) {
+		// локальное избранное не требует сети: показываем сразу, без запроса
+		if (FAVORITES.equals(entry.id())) {
+			List<MusicTrack> tracks = Favorites.all();
+			if (tracks.isEmpty()) {
+				status = Text.tr("discbox.favorites.empty");
+			} else {
+				DiscboxScreen.showLoaded(tracks, Text.tr("discbox.favorites.loaded", tracks.size()));
+			}
+			return;
+		}
+
 		boolean liked = LIKED.equals(entry.id());
 		String title = liked ? Text.tr(provider.likedKey()) : entry.title();
 		status = Text.tr("discbox.library.loading", title);
@@ -201,9 +225,15 @@ public final class PlaylistScreen extends Screen {
 				.toList();
 	}
 
-	/** Название строки: «Мне нравится» берётся из подписей сервиса. */
+	/** Название строки: псевдо-строки берут подписи из языковых файлов. */
 	private String title(Playlist playlist) {
-		return LIKED.equals(playlist.id()) ? Text.tr(provider.likedKey()) : playlist.title();
+		if (LIKED.equals(playlist.id())) {
+			return Text.tr(provider.likedKey());
+		}
+		if (FAVORITES.equals(playlist.id())) {
+			return Text.tr("discbox.library.favorites");
+		}
+		return playlist.title();
 	}
 
 	private int rowAt(double mouseX, double mouseY, int size) {

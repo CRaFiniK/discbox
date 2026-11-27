@@ -27,6 +27,11 @@ final class HudCard {
 	private static final int COVER = 30;
 	private static final int TEXT_X = PAD + COVER + 8;
 	/**
+	 * Транспорт выровнен по тексту, а не по обложке: группа кнопок сдвинута
+	 * влево на 4 px, чтобы иконки стояли под строками заголовка и исполнителя.
+	 */
+	private static final int CONTROLS_X = TEXT_X - 4;
+	/**
 	 * Строки текста выровнены по обложке (она занимает {@code PAD..PAD+COVER}), а
 	 * не начинаются выше её верхнего края: заголовок на 2 px ниже рамки, чтобы
 	 * колонка «заголовок — исполнитель — транспорт» вставала по центру обложки.
@@ -106,7 +111,7 @@ final class HudCard {
 
 		int controlsTop = y + ICONS_Y - CONTROL_ZONE_H / 2;
 		if (mouseY >= controlsTop && mouseY < controlsTop + CONTROL_ZONE_H) {
-			double relX = mouseX - (x + TEXT_X);
+			double relX = mouseX - (x + CONTROLS_X);
 			if (relX >= 0 && relX < CONTROL_STEP * 3) {
 				return switch ((int) relX / CONTROL_STEP) {
 					case 0 -> PREVIOUS;
@@ -120,7 +125,7 @@ final class HudCard {
 
 	static void render(GuiGraphicsExtractor graphics, int x, int y, int mouseX, int mouseY, float alpha) {
 		PlayerController player = PlayerController.get();
-		MusicTrack track = player.current();
+		MusicTrack track = player.displayTrack();
 		if (track == null || alpha <= 0.02f) {
 			return;
 		}
@@ -164,9 +169,9 @@ final class HudCard {
 		graphics.text(font, time, x + WIDTH - PAD - font.width(time), y + PROGRESS_Y - 3,
 				Theme.alpha(Theme.TEXT_FAINT, alpha));
 
-		double duration = player.durationSeconds();
+		double duration = player.displayDurationSeconds();
 		float progress = duration <= 0 ? 0f
-				: (float) Math.max(0.0, Math.min(1.0, player.positionSeconds() / duration));
+				: (float) Math.max(0.0, Math.min(1.0, player.displayPositionSeconds() / duration));
 		Theme.bar(graphics, barLeft(x), y + PROGRESS_Y, barWidth(player, font), PROGRESS_H, progress,
 				Theme.alpha(Theme.ACCENT, alpha), Theme.alpha(Theme.TRACK, alpha), false);
 	}
@@ -174,7 +179,7 @@ final class HudCard {
 	/** Перемотка по клику в карточке — по той же геометрии, что и отрисованная полоса. */
 	static void seekAt(int cardX, double mouseX) {
 		PlayerController player = PlayerController.get();
-		double duration = player.durationSeconds();
+		double duration = player.displayDurationSeconds();
 		if (duration <= 0) {
 			return;
 		}
@@ -185,7 +190,7 @@ final class HudCard {
 
 	/** Центр кнопки транспорта: 0 — «предыдущая», 1 — play, 2 — «следующая». */
 	private static int transportX(int cardX, int button) {
-		return cardX + TEXT_X + CONTROL_STEP / 2 + button * CONTROL_STEP;
+		return cardX + CONTROLS_X + CONTROL_STEP / 2 + button * CONTROL_STEP;
 	}
 
 	/** Левый край иконки динамика. */
@@ -211,6 +216,6 @@ final class HudCard {
 	}
 
 	private static String timeText(PlayerController player) {
-		return Text.time(player.positionSeconds()) + " / " + Text.time(player.durationSeconds());
+		return Text.time(player.displayPositionSeconds()) + " / " + Text.time(player.displayDurationSeconds());
 	}
 }

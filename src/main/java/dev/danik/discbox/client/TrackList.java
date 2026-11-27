@@ -21,6 +21,12 @@ final class TrackList {
 	private static final int SCROLLBAR_GUTTER = 10;
 	/** Обычный отступ контента строки от правого края списка. */
 	private static final int ROW_RIGHT_PAD = 4;
+	/**
+	 * Отступ строк от рамки списка: рамка панели — 1 px контура и 1 px тёмной
+	 * грани, поэтому содержимое начинается глубже, иначе первая строка ложится
+	 * на саму рамку.
+	 */
+	private static final int INSET = 3;
 
 	private int x;
 	private int y;
@@ -46,9 +52,9 @@ final class TrackList {
 		this.y = y;
 		this.w = w;
 		this.footer = withFooter;
-		int rows = Math.max(1, availableHeight / ROW_H);
+		int rows = Math.max(1, (availableHeight - INSET * 2) / ROW_H);
 		this.visibleRows = Math.max(1, withFooter ? rows - 1 : rows);
-		this.h = visibleRows * ROW_H;
+		this.h = visibleRows * ROW_H + INSET * 2;
 		this.footerY = y + h;
 	}
 
@@ -88,7 +94,12 @@ final class TrackList {
 
 	/** Экранная Y строки видимого диапазона. */
 	int rowY(int row) {
-		return y + (row - scroll) * ROW_H;
+		return contentTop() + (row - scroll) * ROW_H;
+	}
+
+	/** Верх содержимого списка — внутри рамки, а не по её краю. */
+	private int contentTop() {
+		return y + INSET;
 	}
 
 	/** Индекс трека под курсором или -1. */
@@ -96,7 +107,7 @@ final class TrackList {
 		if (mouseX < x || mouseX >= x + w || mouseY < y || mouseY >= y + h) {
 			return -1;
 		}
-		int index = scroll + (int) ((mouseY - y) / ROW_H);
+		int index = scroll + (int) ((mouseY - contentTop()) / ROW_H);
 		return index >= 0 && index < size ? index : -1;
 	}
 
@@ -109,7 +120,7 @@ final class TrackList {
 		// справа оставляем полосу под бегунок: иначе он ложится на время и сердечко
 		int contentRight = contentRight(tracks.size());
 
-		graphics.enableScissor(x, y, x + w, y + h);
+		graphics.enableScissor(x + 2, y + 2, x + w - 2, y + h - 2);
 		for (int row = 0; row < visibleRows; row++) {
 			int index = scroll + row;
 			if (index < 0 || index >= tracks.size()) {
@@ -157,13 +168,13 @@ final class TrackList {
 		graphics.disableScissor();
 
 		if (tracks.isEmpty()) {
-			graphics.text(font, emptyText, x + 6, y + 4, Theme.TEXT_FAINT);
+			graphics.text(font, emptyText, x + 6, contentTop() + 1, Theme.TEXT_FAINT);
 		}
 
 		if (scrollable) {
 			// бегунок держим внутри скруглённого фона списка, а не у самого края
-			int barHeight = Math.max(12, (h - 8) * visibleRows / tracks.size());
-			int barY = y + 4 + (int) Math.round((h - 8 - barHeight)
+			int barHeight = Math.max(12, (h - INSET * 3) * visibleRows / tracks.size());
+			int barY = contentTop() + 1 + (int) Math.round((h - INSET * 3 - barHeight)
 					* scroll / (double) Math.max(1, tracks.size() - visibleRows));
 			graphics.fill(x + w - 6, barY, x + w - 3, barY + barHeight, Theme.alpha(Theme.BORDER, 0.75f));
 		}

@@ -66,15 +66,22 @@ public final class DiscboxScreen extends Screen {
 	private int waveX;
 	private int waveW;
 	private int libX;
-	private int favX;
 	private int rowHeight = 18;
 
 	/** Кнопка сервиса с выпадающим списком и кнопка темы в шапке. */
 	private int providerButtonX;
 	private int providerButtonY;
 	private int providerButtonW;
-	private int themeButtonX;
+	private int settingsButtonX;
 	private int partyButtonX;
+
+	/** Пункт меню настроек: подпись и действие. */
+	private record MenuItem(String label, Runnable action) {
+	}
+
+	/** Настройки за одной кнопкой: эквалайзер, цвета мода, токен или папка. */
+	private List<MenuItem> settingsItems = List.of();
+	private boolean settingsMenuOpen;
 	/** Строка токена спрятана, пока сервис уже настроен; открывается кнопкой с ключом. */
 	private boolean tokenRowOpen;
 	private boolean providerMenuOpen;
@@ -102,8 +109,9 @@ public final class DiscboxScreen extends Screen {
 	private int volumeBarX;
 	private int volumeBarW;
 	private int volumeY;
-	private int statusY;
 
+	/** Строка сообщений внизу: только события, без постоянной подсказки. */
+	private int statusY;
 	private volatile String status = "";
 	private volatile List<MusicTrack> results = List.of();
 	/** Показываем живую очередь волны, а не результаты поиска. */
@@ -172,32 +180,36 @@ public final class DiscboxScreen extends Screen {
 		int contentX = panelX + PAD;
 		int contentW = panelW - PAD * 2;
 
-		// --- шапка: название сервиса открывает список, рядом — настройка цветов
+		// --- шапка: название мода, справа — совместное прослушивание, одна кнопка
+		// настроек и название сервиса, открывающее список
 		providerChoices = List.copyOf(MusicProviders.all());
+		settingsItems = List.of(
+				new MenuItem(Text.tr("discbox.button.equalizer"), this::openEqualizer),
+				new MenuItem(Text.tr("discbox.button.theme"), this::openTheme),
+				new MenuItem(Text.tr(providerKey("discbox.button.credentials", MusicProvider::credentialKey)),
+						this::toggleTokenRow));
 		String providerName = Text.provider(provider);
 		providerButtonY = panelY + 5;
-		providerButtonW = font.width(providerName) + 24;
+		// запас под шеврон: подпись не должна упираться в стрелку списка
+		providerButtonW = font.width(providerName) + 34;
 		providerButtonX = panelX + panelW - PAD - providerButtonW;
-		themeButtonX = providerButtonX - 4 - 18;
-		partyButtonX = themeButtonX - 4 - 18;
-		int keyButtonX = partyButtonX - 4 - 18;
-		int eqButtonX = keyButtonX - 4 - 18;
+		settingsButtonX = providerButtonX - 4 - 18;
+		partyButtonX = settingsButtonX - 4 - 18;
 		addRenderableWidget(IconButton.icon(partyButtonX, providerButtonY, 18, 16,
 				IconButton.Glyph.PARTY, IconButton.Tone.SECONDARY,
 				Component.translatable("discbox.button.party"), button -> openParty()));
-		addRenderableWidget(IconButton.icon(themeButtonX, providerButtonY, 18, 16,
-				IconButton.Glyph.PALETTE, IconButton.Tone.SECONDARY,
-				Component.translatable("discbox.button.theme"), button -> openTheme()));
-		addRenderableWidget(IconButton.icon(keyButtonX, providerButtonY, 18, 16,
-				IconButton.Glyph.KEY, IconButton.Tone.SECONDARY,
-				Component.translatable(providerKey("discbox.button.credentials", MusicProvider::credentialKey)),
-				button -> toggleTokenRow()));
-		addRenderableWidget(IconButton.icon(eqButtonX, providerButtonY, 18, 16,
+		addRenderableWidget(IconButton.icon(settingsButtonX, providerButtonY, 18, 16,
 				IconButton.Glyph.SLIDERS, IconButton.Tone.SECONDARY,
-				Component.translatable("discbox.button.equalizer"), button -> openEqualizer()));
+				Component.translatable("discbox.button.settings"), button -> {
+					settingsMenuOpen = !settingsMenuOpen;
+					providerMenuOpen = false;
+				}));
 		addRenderableWidget(IconButton.of(providerButtonX, providerButtonY, providerButtonW, 16,
 				IconButton.Glyph.NONE, Component.literal(providerName), IconButton.Tone.SECONDARY,
-				button -> providerMenuOpen = !providerMenuOpen));
+				button -> {
+					providerMenuOpen = !providerMenuOpen;
+					settingsMenuOpen = false;
+				}));
 
 		// --- строка токена: только пока сервис не настроен (или её открыли ключом)
 		String providerId = provider == null ? "" : provider.id();
@@ -222,12 +234,12 @@ public final class DiscboxScreen extends Screen {
 			rowY += 22;
 		}
 
-		// --- строка поиска: [поле] [×] [лупа] [Моя волна] [библиотека] [сердечко]
+		// --- строка поиска: [поле] [×] [лупа] [Моя волна] [библиотека]
 		// на узкой панели «Волна» становится иконкой, а «×» убирается: иначе поле
 		// поиска сжимается до нечитаемых 20 px
 		searchFieldY = rowY;
-		favX = contentX + contentW - 26;
-		libX = favX - 4 - 26;
+		// одно место для избранного, «мне нравится» и плейлистов — кнопка «Библиотека»
+		libX = contentX + contentW - 26;
 		boolean compact = contentW < 300;
 		String waveLabel = providerKey("discbox.button.wave", MusicProvider::waveKey);
 		// запас 26 px — иконка с зазором и поля по краям; 120 хватает самым длинным
@@ -265,9 +277,6 @@ public final class DiscboxScreen extends Screen {
 				IconButton.Glyph.LIST, IconButton.Tone.SECONDARY,
 				Component.translatable(providerKey("discbox.button.library", MusicProvider::libraryKey)),
 				button -> openLibrary()));
-		addRenderableWidget(IconButton.icon(favX, searchFieldY, 26, rowHeight,
-				IconButton.Glyph.HEART, IconButton.Tone.SECONDARY,
-				Component.translatable("discbox.button.favorites"), button -> showFavorites()));
 
 		// --- список: всё место между поиском и блоком «сейчас играет»
 
@@ -276,6 +285,7 @@ public final class DiscboxScreen extends Screen {
 		progressX = contentX;
 		progressW = contentW;
 		progressY = bottom - 60;
+		statusY = bottom - 13;
 		timeY = bottom - 52;
 
 		// --- транспорт: три кнопки по центру панели, громкость — слева от них
@@ -296,7 +306,6 @@ public final class DiscboxScreen extends Screen {
 		int repeatX = modes ? nextX + nextW + 10 : 0;
 		volumeBarW = Math.max(30, (modes ? shuffleX - 12 : prevX - 10) - volumeBarX);
 		volumeY = transportY + (transportH - 5) / 2;
-		statusY = bottom - 13;
 
 		// транспорт — ванильные Button: клики, звук и клавиатуру обрабатывает игра.
 		// У гостя совместной прослушки он выключен: управляет хост, и кнопки не
@@ -358,7 +367,7 @@ public final class DiscboxScreen extends Screen {
 		Theme.divider(graphics, x, y + 24, panelW);
 		graphics.text(font, "discbox", x + PAD, y + 9, Theme.ACCENT, true);
 
-		trackList.draw(graphics, font, currentTracks(), player.current(), mouseX, mouseY,
+		trackList.draw(graphics, font, currentTracks(), player.displayTrack(), mouseX, mouseY,
 				providerKey("discbox.list.empty", MusicProvider::emptyKey));
 		if (hasMoreResults()) {
 			trackList.drawFooter(graphics, font, Text.tr("discbox.list.more"), mouseX, mouseY);
@@ -366,21 +375,14 @@ public final class DiscboxScreen extends Screen {
 		drawNowPlaying(graphics, player);
 		drawVolume(graphics, mouseX, mouseY, player);
 
-		String message = status;
-		if (message.isEmpty() && player.state() == PlayerController.State.LOADING) {
-			message = player.status();
+		// внизу слева — только сообщения о событиях; подсказку по управлению убрали
+		if (!status.isEmpty()) {
+			graphics.text(font, Text.fit(font, status, panelW - PAD * 2 - 30), x + PAD, statusY, Theme.TEXT_FAINT);
 		}
-		if (message.isEmpty() && Party.guest()) {
-			message = Text.tr("discbox.party.listening", Party.hostName());
-		}
-		if (message.isEmpty()) {
-			message = Text.tr("discbox.hint");
-		}
-		graphics.text(font, Text.fit(font, message, panelW - PAD * 2 - 30), x + PAD, statusY, Theme.TEXT_FAINT);
 	}
 
 	private void drawNowPlaying(GuiGraphicsExtractor graphics, PlayerController player) {
-		MusicTrack current = player.current();
+		MusicTrack current = player.displayTrack();
 		int coverX = panelX + PAD;
 		int coverY = nowTitleY - 4;
 		int textX = coverX;
@@ -399,8 +401,8 @@ public final class DiscboxScreen extends Screen {
 			graphics.text(font, Text.fit(font, current.artists(), textWidth), textX, nowArtistY, Theme.TEXT_DIM);
 		}
 
-		double duration = player.durationSeconds();
-		double position = player.positionSeconds();
+		double duration = player.displayDurationSeconds();
+		double position = player.displayPositionSeconds();
 		float progress = duration <= 0 ? 0f : (float) Math.min(1.0, position / duration);
 
 		graphics.text(font, Text.time(position) + " / " + Text.time(duration), panelX + PAD, timeY, Theme.TEXT_FAINT);
@@ -445,6 +447,9 @@ public final class DiscboxScreen extends Screen {
 		// открытый список сервисов забирает клик себе, чтобы он не попал в поля
 		if (providerMenuOpen) {
 			return handleProviderMenuClick(mx, my);
+		}
+		if (settingsMenuOpen) {
+			return handleSettingsMenuClick(mx, my);
 		}
 
 		if (overVolume(mx, my)) {
@@ -539,8 +544,9 @@ public final class DiscboxScreen extends Screen {
 		boolean fieldFocused = (searchField != null && searchField.isFocused())
 				|| (tokenField != null && tokenField.isFocused());
 
-		if (providerMenuOpen && event.key() == InputConstants.KEY_ESCAPE) {
+		if ((providerMenuOpen || settingsMenuOpen) && event.key() == InputConstants.KEY_ESCAPE) {
 			providerMenuOpen = false;
+			settingsMenuOpen = false;
 			return true;
 		}
 
@@ -894,8 +900,9 @@ public final class DiscboxScreen extends Screen {
 
 	/** Слой поверх виджетов: шеврон на кнопке и сам список сервисов. */
 	private void paintOverlay(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		Icons.chevron(graphics, providerButtonX + providerButtonW - 8, providerButtonY + 8,
+		Icons.chevron(graphics, providerButtonX + providerButtonW - 10, providerButtonY + 8,
 				providerMenuOpen, Theme.TEXT_DIM);
+		paintSettingsMenu(graphics, mouseX, mouseY);
 		if (!providerMenuOpen || providerChoices.isEmpty()) {
 			return;
 		}
@@ -916,6 +923,71 @@ public final class DiscboxScreen extends Screen {
 			graphics.text(font, Text.fit(font, Text.provider(candidate), width - 12), x + 7, rowY + 4,
 					candidate == provider ? Theme.ACCENT : Theme.TEXT_DIM);
 		}
+	}
+
+	/** Ширина меню настроек: по самой длинной подписи, но не шире панели. */
+	private int settingsMenuWidth() {
+		int width = 96;
+		for (MenuItem item : settingsItems) {
+			width = Math.max(width, font.width(item.label()) + 16);
+		}
+		return Math.min(width, panelW - PAD * 2);
+	}
+
+	/** Меню прижато к правому краю кнопки настроек и не выходит за панель. */
+	private int settingsMenuX() {
+		return Math.max(panelX + PAD, settingsButtonX + 18 - settingsMenuWidth());
+	}
+
+	private int settingsMenuY() {
+		return providerButtonY + 16 + 2;
+	}
+
+	/** Слой поверх виджетов: пункты настроек под кнопкой-шестерёнкой. */
+	private void paintSettingsMenu(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		if (!settingsMenuOpen || settingsItems.isEmpty()) {
+			return;
+		}
+		int x = settingsMenuX();
+		int y = settingsMenuY();
+		int width = settingsMenuWidth();
+		int height = settingsItems.size() * MENU_ROW_H + 4;
+		Theme.panel(graphics, x, y, width, height, Theme.HEADER, Theme.BORDER);
+
+		for (int i = 0; i < settingsItems.size(); i++) {
+			int rowY = y + 2 + i * MENU_ROW_H;
+			boolean hovered = inside(mouseX, mouseY, x + 2, rowY, width - 4, MENU_ROW_H);
+			if (hovered) {
+				Theme.row(graphics, x, rowY, width, MENU_ROW_H, Theme.ROW_HOVER);
+			}
+			graphics.text(font, Text.fit(font, settingsItems.get(i).label(), width - 12), x + 7, rowY + 4,
+					hovered ? Theme.TEXT : Theme.TEXT_DIM);
+		}
+	}
+
+	private int settingsMenuRowAt(double mouseX, double mouseY) {
+		if (settingsItems.isEmpty()) {
+			return -1;
+		}
+		int x = settingsMenuX();
+		int y = settingsMenuY();
+		int width = settingsMenuWidth();
+		int height = settingsItems.size() * MENU_ROW_H + 4;
+		if (!inside(mouseX, mouseY, x, y, width, height)) {
+			return -1;
+		}
+		int index = (int) ((mouseY - y - 2) / MENU_ROW_H);
+		return index >= 0 && index < settingsItems.size() ? index : -1;
+	}
+
+	/** Клик по меню настроек: пункт выполняется, клик мимо — просто закрывает. */
+	private boolean handleSettingsMenuClick(double mouseX, double mouseY) {
+		int row = settingsMenuRowAt(mouseX, mouseY);
+		settingsMenuOpen = false;
+		if (row >= 0) {
+			settingsItems.get(row).action().run();
+		}
+		return true;
 	}
 
 	private int providerMenuRowAt(double mouseX, double mouseY) {
@@ -944,7 +1016,7 @@ public final class DiscboxScreen extends Screen {
 
 	private void seekTo(double mouseX) {
 		double fraction = Math.max(0.0, Math.min(1.0, (mouseX - progressX) / progressW));
-		PlayerController.get().seek(fraction * PlayerController.get().durationSeconds());
+		PlayerController.get().seek(fraction * PlayerController.get().displayDurationSeconds());
 	}
 
 	private void applyVolumeAt(double mouseX) {

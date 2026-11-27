@@ -17,88 +17,79 @@ import java.util.Map;
  * фона пака. Всё квадратное: у пака нет скруглений, и мод их тоже не рисует,
  * иначе свои кнопки выбивались бы из интерфейса игры.</p>
  *
- * <p>Цвета не константы, а поля: их меняет экран темы, поэтому весь мод
- * (экран, список, карточка HUD, библиотека) перекрашивается сразу. Значения
- * хранятся как RGB без альфы — прозрачность задаётся правилом поля, чтобы
- * пользователь не мог сделать панель «просвечивающей» и сломать маску кнопок.</p>
+ * <p>Настраиваются только пять цветов — акцент, фон панелей, кнопки, текст и
+ * карточка HUD. Остальные (шапка, рамка, дорожки, второстепенный текст, фаски)
+ * выводятся из них по правилам: так тема остаётся цельной даже после
+ * произвольного фона, а светлая получается из тех же правил, что и тёмная.</p>
  */
 final class Theme {
 	/** Порядок и подписи настраиваемых цветов. */
 	static final String ACCENT_KEY = "accent";
 	static final String BG_KEY = "bg";
-	static final String HEADER_KEY = "header";
-	static final String BORDER_KEY = "border";
 	static final String BUTTON_KEY = "button";
-	static final String BUTTON_HOVER_KEY = "buttonHover";
-	static final String TRACK_KEY = "track";
 	static final String TEXT_KEY = "text";
-	static final String TEXT_DIM_KEY = "textDim";
-	static final String TEXT_FAINT_KEY = "textFaint";
 	static final String HUD_KEY = "hudBg";
 
-	private static final String[] NAMES = {
-			ACCENT_KEY, BG_KEY, HEADER_KEY, BORDER_KEY, BUTTON_KEY, BUTTON_HOVER_KEY, TRACK_KEY,
-			TEXT_KEY, TEXT_DIM_KEY, TEXT_FAINT_KEY, HUD_KEY
-	};
-	/** Значения из пака: индиго его отделки, почти чёрные контейнеры, кнопка и её тень. */
-	private static final int[] DEFAULTS = {
-			0xACADD4, 0x0E1117, 0x191D26, 0x697178, 0x424751, 0x4B515E, 0x1B1F28,
-			0xE9ECF2, 0xA7AFBC, 0x6F7886, 0x0E1117
-	};
+	private static final String[] NAMES = {ACCENT_KEY, BG_KEY, BUTTON_KEY, TEXT_KEY, HUD_KEY};
+
+	/** Тёмная палитра: индиго пака, почти чёрные контейнеры и сине-серая кнопка. */
+	private static final int[] DARK_VALUES = {0xACADD4, 0x0E1117, 0x424751, 0xE9ECF2, 0x0E1117};
+	/** Светлая: тот же индиго, но панель — бумага, кнопка — светло-серая. */
+	private static final int[] LIGHT_VALUES = {0x4E5FB4, 0xF3F5F9, 0xDCE1EA, 0x1D2230, 0xF3F5F9};
 	/**
 	 * Палитра прошлой версии: цвет, который остался равен своему старому
 	 * значению, пользователь не выбирал — его заменяем на новый, а подобранный
 	 * вручную оставляем как есть.
 	 */
-	private static final int[] LEGACY = {
-			0xFFCC00, 0x141419, 0x1C1C25, 0x2E2E3B, 0x242430, 0x32323F, 0x2C2C38,
-			0xE9E9F1, 0x9B9BAE, 0x666677, 0x131319
-	};
+	private static final int[] LEGACY = {0xFFCC00, 0x141419, 0x242430, 0xE9E9F1, 0x131319};
 
 	private static final Map<String, Integer> VALUES = new LinkedHashMap<>();
 
-	/** Акцент — светлый индиго отделки контейнеров пака (меняется в теме). */
-	static int ACCENT = 0xFFACADD4;
-
+	/** Акцент — индиго отделки пака (меняется в теме). */
+	static int ACCENT;
 	/**
 	 * Фон панелей — непрозрачный: кнопки перекрывают ванильный спрайт заливкой
 	 * этого же цвета, и полупрозрачный фон просвечивал бы по краям кнопок.
 	 */
-	static int BG = 0xFF0E1117;
-	static int BORDER = 0xFF697178;
+	static int BG;
+	static int BORDER;
 	/** Шапка панели: цвет выпадающего списка сервисов. */
-	static int HEADER = 0xFF191D26;
+	static int HEADER;
 
-	static int BTN = 0xFF424751;
-	static int BTN_HOVER = 0xFF4B515E;
-	static int TRACK = 0xFF1B1F28;
+	static int BTN;
+	static int BTN_HOVER;
+	static int TRACK;
 
-	static int TEXT = 0xFFE9ECF2;
-	static int TEXT_DIM = 0xFFA7AFBC;
-	static int TEXT_FAINT = 0xFF6F7886;
+	static int TEXT;
+	static int TEXT_DIM;
+	static int TEXT_FAINT;
 
-	static int ROW_HOVER = 0x14FFFFFF;
+	static int ROW_HOVER;
 	/** Подсветка играющего трека выводится из акцента, поэтому следует теме. */
-	static int ROW_PLAYING = 0x24ACADD4;
+	static int ROW_PLAYING;
 
-	static int HUD_BG = 0xDD0E1117;
+	static int HUD_BG;
 
 	/** Светлая полоса сверху кнопки — та же, что на спрайте пака. */
-	static final int BAND = 0xFF697178;
+	static int BAND;
 	/** Боковые грани кнопки: темнее тела, светлее тени. */
-	static final int SIDE = 0xFF333843;
+	static int SIDE;
 	/** Тень под кнопкой — из спрайта пака. */
-	static final int SHADOW = 0xFF252A36;
-	/** Внешний контур: на наведении, как в паке, становится белым. */
-	static final int OUTLINE = 0xFF05070C;
-	static final int OUTLINE_HOVER = 0xFFE9EDF3;
+	static int SHADOW;
+	/** Внешний контур: на наведении, как в паке, становится контрастным. */
+	static int OUTLINE;
+	static int OUTLINE_HOVER;
 	/** Контур выключенной кнопки: у пака остаётся только рамка. */
-	static final int EDGE_OFF = 0xFF39404C;
-	/** Текст на светлой главной кнопке — почти чёрный, из цвета фона. */
-	static int ON_ACCENT = 0xFF161B25;
+	static int EDGE_OFF;
+	/** Текст на главной кнопке — противоположный её плашке. */
+	static int ON_ACCENT;
 
-	/** Линия-разделитель в шапке и между блоками — приглушённый индиго пака. */
-	private static final int DIVIDER = 0xFF3F4459;
+	/** Линия-разделитель в шапке и между блоками. */
+	static int DIVIDER;
+	/** Рамка утопленного поля списка. */
+	static int WELL_EDGE;
+	/** Светлая тема: фон панели ярче чёрного, правила вывода это учитывают. */
+	static boolean LIGHT;
 
 	static {
 		reset();
@@ -126,11 +117,20 @@ final class Theme {
 		apply();
 	}
 
-	/** Сбрасывает палитру к исходной. */
+	/** Сбрасывает палитру к исходной тёмной. */
 	static void reset() {
+		applyValues(DARK_VALUES);
+	}
+
+	/** Готовая палитра целиком: тёмная или светлая. */
+	static void preset(boolean light) {
+		applyValues(light ? LIGHT_VALUES : DARK_VALUES);
+	}
+
+	private static void applyValues(int[] values) {
 		VALUES.clear();
 		for (int i = 0; i < NAMES.length; i++) {
-			VALUES.put(NAMES[i], DEFAULTS[i]);
+			VALUES.put(NAMES[i], values[i]);
 		}
 		apply();
 	}
@@ -140,11 +140,11 @@ final class Theme {
 		VALUES.clear();
 		for (int i = 0; i < NAMES.length; i++) {
 			Integer stored = saved == null ? null : saved.get(NAMES[i]);
-			int value = stored == null ? DEFAULTS[i] : (stored & 0xFFFFFF);
+			int value = stored == null ? DARK_VALUES[i] : (stored & 0xFFFFFF);
 			// старое значение по умолчанию — значит, цвет не меняли: после смены
 			// стиля он должен перейти на новый, иначе у игрока останется прежняя палитра
 			if (value == LEGACY[i]) {
-				value = DEFAULTS[i];
+				value = DARK_VALUES[i];
 			}
 			VALUES.put(NAMES[i], value);
 		}
@@ -156,24 +156,50 @@ final class Theme {
 		return new LinkedHashMap<>(VALUES);
 	}
 
+	static boolean light() {
+		return LIGHT;
+	}
+
 	private static void apply() {
 		ACCENT = opaque(ACCENT_KEY);
 		BG = opaque(BG_KEY);
-		HEADER = opaque(HEADER_KEY);
-		BORDER = opaque(BORDER_KEY);
 		BTN = opaque(BUTTON_KEY);
-		BTN_HOVER = opaque(BUTTON_HOVER_KEY);
-		TRACK = opaque(TRACK_KEY);
 		TEXT = opaque(TEXT_KEY);
-		TEXT_DIM = opaque(TEXT_DIM_KEY);
-		TEXT_FAINT = opaque(TEXT_FAINT_KEY);
 		HUD_BG = 0xDD000000 | (get(HUD_KEY) & 0xFFFFFF);
+		// яркость фона решает, в какую сторону выводить остальные цвета
+		LIGHT = brightness(BG) > 0.6f;
+
+		HEADER = mix(BG, TEXT, 0.06f);
+		TRACK = mix(BG, TEXT, 0.055f);
+		BORDER = mix(BG, TEXT, LIGHT ? 0.30f : 0.42f);
+		TEXT_DIM = mix(TEXT, BG, 0.32f);
+		TEXT_FAINT = mix(TEXT, BG, 0.55f);
+
+		BTN_HOVER = LIGHT ? shade(BTN, 0.95f) : lighten(BTN, 0.07f);
+		BAND = lighten(BTN, LIGHT ? 0.35f : 0.20f);
+		SIDE = shade(BTN, 0.80f);
+		SHADOW = LIGHT ? mix(BTN, BORDER, 0.75f) : shade(BTN, 0.57f);
+		OUTLINE = shade(BG, LIGHT ? 0.70f : 0.55f);
+		OUTLINE_HOVER = LIGHT ? shade(TEXT, 0.55f) : lighten(BG, 0.93f);
+		EDGE_OFF = mix(BG, BORDER, 0.55f);
+
+		DIVIDER = mix(BG, ACCENT, 0.35f);
+		WELL_EDGE = LIGHT ? mix(TRACK, BORDER, 0.55f) : SHADOW;
+		ROW_HOVER = alpha(TEXT, LIGHT ? 0.07f : 0.08f);
 		ROW_PLAYING = alpha(ACCENT, 0.14f);
 		ON_ACCENT = mix(BG, TEXT, 0.05f);
 	}
 
 	private static int opaque(String name) {
 		return 0xFF000000 | (get(name) & 0xFFFFFF);
+	}
+
+	/** Яркость 0..1 по каналам — по ней решается, светлая тема или тёмная. */
+	private static float brightness(int color) {
+		float r = ((color >> 16) & 0xFF) / 255f;
+		float g = ((color >> 8) & 0xFF) / 255f;
+		float b = (color & 0xFF) / 255f;
+		return 0.299f * r + 0.587f * g + 0.114f * b;
 	}
 
 	/** Цвет текста #RRGGBB без альфы. */
@@ -256,13 +282,15 @@ final class Theme {
 			graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, background);
 			return;
 		}
-		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, shade(background, 0.55f));
+		// внутренняя грань: в тёмной теме — заметная тень, в светлой — мягкая
+		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1,
+				shade(background, LIGHT ? 0.88f : 0.55f));
 		graphics.fill(x + 2, y + 2, x + w - 2, y + h - 2, background);
 	}
 
-	/** Утопленное поле списка: тёмное тело в рамке цвета тени. */
+	/** Утопленное поле списка: тело в рамке, не выходящей за светлый контур. */
 	static void well(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
-		panel(graphics, x, y, w, h, TRACK, SHADOW);
+		panel(graphics, x, y, w, h, TRACK, WELL_EDGE);
 	}
 
 	/** Линия отделки под шапкой панели; рамку панели не задевает. */
@@ -308,7 +336,7 @@ final class Theme {
 	}
 
 	/**
-	 * Обложка в рамке пака: слот с тёмным полем, картинка внутри; без картинки —
+	 * Обложка в рамке пака: слот с полем, картинка внутри; без картинки —
 	 * значок эквалайзера цветом {@code icon} (0 — не рисовать).
 	 */
 	static void cover(GuiGraphicsExtractor graphics, Identifier art, int x, int y, int size,
@@ -322,7 +350,7 @@ final class Theme {
 		}
 	}
 
-	/** Полоса прогресса/громкости: тёмная дорожка, заливка и светлая ручка. */
+	/** Полоса прогресса/громкости: дорожка, заливка и светлая ручка. */
 	static void bar(GuiGraphicsExtractor graphics, int x, int y, int w, int h, float fraction,
 			int fill, int track, boolean knob) {
 		float clamped = Math.max(0f, Math.min(1f, fraction));
@@ -334,7 +362,7 @@ final class Theme {
 		}
 
 		if (knob) {
-			// ручка как у слайдера пака: светлая плашка в тёмном контуре, выше полосы
+			// ручка как у слайдера пака: светлая плашка в контуре, выше полосы
 			int kx = Math.max(x + 2, Math.min(x + w - 2, x + filled));
 			graphics.fill(kx - 4, y - 4, kx + 3, y + h + 4, OUTLINE);
 			graphics.fill(kx - 3, y - 3, kx + 2, y + h + 3, TEXT);
