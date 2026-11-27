@@ -903,8 +903,12 @@ public final class DiscboxScreen extends Screen {
 
 	/** Слой поверх виджетов: шеврон на кнопке и сам список сервисов. */
 	private void paintOverlay(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+		// поле ввода обводится до списков: они должны ложиться поверх рамок
+		paintFieldFrame(graphics, tokenField);
+		paintFieldFrame(graphics, searchField);
+		// шеврон лежит на тёмном теле кнопки, поэтому цвет берётся накнопочный
 		Icons.chevron(graphics, providerButtonX + providerButtonW - 8, providerButtonY + 8,
-				providerMenuOpen, Theme.TEXT_DIM);
+				providerMenuOpen, Theme.ON_BUTTON_DIM);
 		paintSettingsMenu(graphics, mouseX, mouseY);
 		if (!providerMenuOpen || providerChoices.isEmpty()) {
 			return;
@@ -926,6 +930,15 @@ public final class DiscboxScreen extends Screen {
 			graphics.text(font, Text.fit(font, Text.provider(candidate), width - 12), x + 7, rowY + 4,
 					candidate == provider ? Theme.ACCENT : Theme.TEXT_DIM);
 		}
+	}
+
+	/** В светлой теме поле ввода обводится как панель: чёрным, в фокусе — белым. */
+	private static void paintFieldFrame(GuiGraphicsExtractor graphics, EditBox field) {
+		if (field == null || !field.visible) {
+			return;
+		}
+		Theme.fieldFrame(graphics, field.getX(), field.getY(), field.getWidth(), field.getHeight(),
+				field.isFocused());
 	}
 
 	/** Ширина меню настроек: по самой длинной подписи, но не шире панели. */

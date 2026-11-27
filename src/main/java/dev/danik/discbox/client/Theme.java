@@ -196,7 +196,8 @@ final class Theme {
 		// яркость фона решает, в какую сторону выводить остальные цвета
 		LIGHT = brightness(BG) > 0.6f;
 
-		HEADER = mix(BG, TEXT, 0.06f);
+		// в светлой теме шапка и списки на шаг темнее панели, без синевы
+		HEADER = mix(BG, TEXT, LIGHT ? 0.08f : 0.06f);
 		// поле списка в светлой теме темнее панели: светлое на светлом читалось
 		// как «ничего», и утопленность поля терялась
 		TRACK = mix(BG, TEXT, LIGHT ? 0.18f : 0.055f);
@@ -215,7 +216,9 @@ final class Theme {
 		OUTLINE_HOVER = LIGHT ? 0xFFFFFFFF : lighten(BG, 0.93f);
 		EDGE_OFF = mix(BG, BORDER, 0.55f);
 
-		DIVIDER = mix(BG, ACCENT, 0.35f);
+		// в светлой теме линия под шапкой — нейтральная канавка, как у ванильных окон:
+		// индиговая полоса рядом с чёрными рамками выглядела чужой
+		DIVIDER = LIGHT ? mix(BG, TEXT, 0.28f) : mix(BG, ACCENT, 0.35f);
 		WELL_EDGE = LIGHT ? mix(TRACK, BORDER, 0.55f) : SHADOW;
 		ROW_HOVER = alpha(TEXT, LIGHT ? 0.10f : 0.08f);
 		ROW_PLAYING = alpha(ACCENT, 0.14f);
@@ -314,6 +317,22 @@ final class Theme {
 	/** Утопленное поле списка: фаска вывернута, как у ванильного слота. */
 	static void well(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
 		panel(graphics, x, y, w, h, TRACK, WELL_EDGE, true);
+	}
+
+	/**
+	 * Рамка поля ввода: ванильное поле чёрное с серой окантовкой, поэтому в светлой
+	 * теме ему не хватало общего с панелями контура. В фокусе он белый — как у
+	 * кнопки под курсором.
+	 */
+	static void fieldFrame(GuiGraphicsExtractor graphics, int x, int y, int w, int h, boolean focused) {
+		if (!LIGHT || w <= 0 || h <= 0) {
+			return;
+		}
+		int color = focused ? OUTLINE_HOVER : OUTLINE;
+		graphics.fill(x, y, x + w, y + 1, color);
+		graphics.fill(x, y + h - 1, x + w, y + h, color);
+		graphics.fill(x, y, x + 1, y + h, color);
+		graphics.fill(x + w - 1, y, x + w, y + h, color);
 	}
 
 	private static void panel(GuiGraphicsExtractor graphics, int x, int y, int w, int h,

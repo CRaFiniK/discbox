@@ -143,8 +143,10 @@ final class HudCard {
 
 		// название короче: справа в той же строке стоит иконка звука
 		int titleWidth = speakerX(x) - 6 - (x + TEXT_X);
+		// в светлой теме тень под тёмной подписью только утяжеляет строку —
+		// остальной текст панелей идёт без неё
 		graphics.text(font, Text.fit(font, track.title(), titleWidth), x + TEXT_X, y + TITLE_Y,
-				Theme.alpha(Theme.TEXT, alpha), true);
+				Theme.alpha(Theme.TEXT, alpha), !Theme.LIGHT);
 		String artist = track.artists().isBlank() ? track.durationText() : track.artists();
 		graphics.text(font, Text.fit(font, artist, WIDTH - PAD - TEXT_X), x + TEXT_X, y + ARTIST_Y,
 				Theme.alpha(Theme.TEXT_DIM, alpha));
