@@ -98,20 +98,17 @@ public final class SpotifyMusicProvider implements MusicProvider {
 		}
 		// вход идёт в браузере: будущее завершится, когда Spotify вернёт код
 		return auth.login(clientId)
-				.thenCompose(ignored -> api.accountName())
-				.thenApply(name -> {
+				.thenApply(ignored -> {
+					// вход сохраняем сразу: даже если /me не ответит, логиниться заново не нужно
 					DiscboxConfig config = DiscboxConfig.get();
 					config.spotifyClientId = clientId;
 					config.tokens.put(ID, auth.refreshToken());
 					config.provider = ID;
 					config.save();
-					return name;
+					return clientId;
 				})
-				.whenComplete((name, error) -> {
-					if (error != null) {
-						auth.clear();
-					}
-				});
+				// имя аккаунта — отдельный запрос: доступ к API в dev mode может быть закрыт
+				.thenCompose(saved -> api.accountName());
 	}
 
 	@Override

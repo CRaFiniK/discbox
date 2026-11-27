@@ -304,6 +304,17 @@ final class SpotifyAuth {
 
 	/** Текст ошибки Spotify: описание из ответа, если оно есть. */
 	static String errorText(int status, String body) {
+		String error = description(body);
+		if (status == 403) {
+			// в dev mode 403 значит «приложению закрыт доступ», а не «неверный запрос»
+			String hint = I18n.get("discbox.spotify.forbidden");
+			error = error.isBlank() ? hint : hint + " (" + error + ")";
+		}
+		return I18n.get("discbox.spotify.error", status, error);
+	}
+
+	/** Описание ошибки из тела ответа; пусто, если тело не JSON. */
+	static String description(String body) {
 		try {
 			JsonObject json = JsonParser.parseString(body).getAsJsonObject();
 			String error = text(json, "error_description");
@@ -313,13 +324,10 @@ final class SpotifyAuth {
 			if (error.isBlank() && json.has("error") && json.get("error").isJsonObject()) {
 				error = text(json.getAsJsonObject("error"), "message");
 			}
-			if (!error.isBlank()) {
-				return I18n.get("discbox.spotify.error", status, error);
-			}
+			return error;
 		} catch (Exception ignored) {
-			// не JSON — показываем только код ответа
+			return "";
 		}
-		return I18n.get("discbox.spotify.error", status, "");
 	}
 
 	static String text(JsonObject json, String key) {

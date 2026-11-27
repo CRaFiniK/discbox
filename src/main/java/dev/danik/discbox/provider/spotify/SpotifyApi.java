@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.danik.discbox.provider.MusicTrack;
 import dev.danik.discbox.provider.Playlist;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -23,6 +25,7 @@ import java.util.concurrent.CompletableFuture;
  * поток берётся отдельно (см. следующий шаг с yt-dlp).
  */
 final class SpotifyApi {
+	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
 	private static final String BASE = "https://api.spotify.com/v1";
 	/** В dev mode поиск отдаёт не больше 10 результатов за запрос. */
 	private static final int SEARCH_LIMIT = 10;
@@ -163,12 +166,12 @@ final class SpotifyApi {
 							auth.invalidate();
 							return request(method, path, body, false);
 						}
+						String payload = response.body() == null ? "" : response.body();
 						if (status < 200 || status >= 300) {
-							String payload = response.body() == null ? "" : response.body();
+							LOGGER.warn("discbox: Spotify {} {} -> {} {}", method, path, status, payload);
 							return CompletableFuture.<JsonObject>failedFuture(
 									new IllegalStateException(SpotifyAuth.errorText(status, payload)));
 						}
-						String payload = response.body();
 						if (payload == null || payload.isBlank()) {
 							return CompletableFuture.completedFuture(new JsonObject());
 						}

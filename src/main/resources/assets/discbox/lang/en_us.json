@@ -79,6 +79,7 @@
 	"discbox.spotify.waiting": "Discbox is waiting for Spotify permission",
 	"discbox.spotify.done": "Discbox is signed in. You can close this window.",
 	"discbox.spotify.need.login": "Sign in to Spotify again",
+	"discbox.spotify.forbidden": "Spotify 403: the app owner needs Premium and this account must be listed under Users and access",
 	"discbox.spotify.error": "Spotify %s: %s",
 	"discbox.spotify.no.audio": "Spotify audio arrives in the next step (yt-dlp)",
 	"discbox.need.folder": "Choose a folder with MP3 files and press the folder button",

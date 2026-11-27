@@ -79,6 +79,7 @@
 	"discbox.spotify.waiting": "Discbox ждёт разрешения от Spotify",
 	"discbox.spotify.done": "Discbox получил доступ. Окно можно закрыть.",
 	"discbox.spotify.need.login": "Нужно заново войти в Spotify",
+	"discbox.spotify.forbidden": "Spotify 403: владельцу приложения нужен Premium, а аккаунт — в списке Users and access",
 	"discbox.spotify.error": "Spotify %s: %s",
 	"discbox.spotify.no.audio": "Звук Spotify подключается отдельным шагом (yt-dlp)",
 	"discbox.need.folder": "Укажи папку с MP3 и нажми кнопку с папкой",
