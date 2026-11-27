@@ -117,19 +117,11 @@ final class IconButton extends Button {
 		int outline;
 		int contentColor;
 		if (!enabled) {
-			if (Theme.LIGHT) {
-				// в светлой теме выключенная кнопка повторяет widget/button_disabled:
-				// тёмное тело #2C и серая подпись, а не прозрачная плашка
-				body = Theme.shade(Theme.BTN, 0.40f);
-				band = Theme.lighten(body, 0.08f);
-				shadow = Theme.shade(body, 0.73f);
-				side = Theme.shade(body, 0.85f);
-			} else {
-				// в тёмной — только рамка, тело прозрачное
-				body = band = shadow = side = Theme.BG;
-			}
+			// выключенная кнопка у пака — только серая рамка, тело прозрачное:
+			// тёмная плашка спорила бы с главной кнопкой, у которой тёмная — норма
+			body = band = shadow = side = Theme.BG;
 			outline = Theme.EDGE_OFF;
-			contentColor = Theme.DISABLED_TEXT;
+			contentColor = Theme.TEXT_FAINT;
 		} else if (tone == Tone.PRIMARY) {
 			// главная кнопка — плашка, противоположная фону панели, со значком
 			// контрастного цвета; тон выводится из палитры, поэтому тема
@@ -161,7 +153,7 @@ final class IconButton extends Button {
 		}
 		// акцентные значки гаснут вместе с кнопкой: иначе выключенный транспорт
 		// у гостя всё равно выглядит активным
-		int accent = enabled ? Theme.ON_BUTTON_ACCENT : Theme.DISABLED_TEXT;
+		int accent = enabled ? Theme.ON_BUTTON_ACCENT : Theme.TEXT_FAINT;
 
 		// Заливка фоном и фаска пака целиком перекрывают ванильный спрайт кнопки.
 		Theme.button(graphics, x, y, width, height, body, band, shadow, side, outline);
@@ -227,8 +219,9 @@ final class IconButton extends Button {
 		}
 
 		if (!label.isEmpty()) {
-			// в светлой теме подпись с тенью: на сером теле без неё буквы слипаются
-			graphics.text(font, label, textX, centerY - 4, contentColor, Theme.buttonShadow());
+			// подпись — наоборот: на светлом теле кнопки тень нужна, в тёмной теме
+			// светлые буквы на почти чёрном она только мутит
+			graphics.text(font, label, textX, centerY - 4, contentColor, !Theme.shadow());
 		}
 	}
 }

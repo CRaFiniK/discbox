@@ -77,7 +77,7 @@ final class Theme {
 	static int TEXT;
 	static int TEXT_DIM;
 	static int TEXT_FAINT;
-	/** Подпись и значок выключенной кнопки. */
+	/** Подпись выключенной главной кнопки: только у неё остаётся плашка. */
 	static int DISABLED_TEXT;
 
 	static int ROW_HOVER;
@@ -198,11 +198,6 @@ final class Theme {
 		return !LIGHT;
 	}
 
-	/** Подпись кнопки: белые буквы на сером теле без тени расплываются — как у ванильной. */
-	static boolean buttonShadow() {
-		return LIGHT;
-	}
-
 	private static void apply() {
 		ACCENT = opaque(ACCENT_KEY);
 		BG = opaque(BG_KEY);
@@ -222,8 +217,9 @@ final class Theme {
 		// подложка съедает половину контраста и подписи пропадали совсем
 		TEXT_DIM = mix(TEXT, BG, LIGHT ? 0.20f : 0.32f);
 		TEXT_FAINT = mix(TEXT, BG, LIGHT ? 0.30f : 0.55f);
-		// #A0A0A0 — текст выключенной ванильной кнопки: в светлой теме она
-		// тёмная, и серый на ней читается. В тёмной оставляем прежний уровень
+		// #A0A0A0 — текст выключенной ванильной кнопки: плашка главной в светлой
+		// теме тёмная, и серый на ней читается. Остальные выключенные кнопки —
+		// только серая рамка, им хватает TEXT_FAINT
 		DISABLED_TEXT = LIGHT ? 0xFFA0A0A0 : TEXT_FAINT;
 
 		// светлая кнопка повторяет спрайт widget/button: тело #6F6F6F, грань
