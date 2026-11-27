@@ -166,7 +166,7 @@ public final class PartyScreen extends Screen {
 	private void paint(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		Theme.panel(graphics, panelX, panelY, panelW, panelH, Theme.BG, Theme.BORDER);
 		Theme.divider(graphics, panelX, panelY + 20, panelW);
-		graphics.text(font, Text.tr("discbox.party.title"), contentX, panelY + 9, Theme.ACCENT, true);
+		graphics.text(font, Text.tr("discbox.party.title"), contentX, panelY + 9, Theme.ACCENT, Theme.shadow());
 		graphics.text(font, Text.fit(font, Text.tr("discbox.party.hint"), contentW),
 				contentX, panelY + 23, Theme.TEXT_FAINT);
 		String compat = Party.compatWarning();
@@ -175,7 +175,7 @@ public final class PartyScreen extends Screen {
 		}
 
 		if (Party.hosting()) {
-			graphics.text(font, Text.tr("discbox.party.hosting"), contentX, panelY + 44, Theme.TEXT, true);
+			graphics.text(font, Text.tr("discbox.party.hosting"), contentX, panelY + 44, Theme.TEXT, Theme.shadow());
 			graphics.text(font, Text.tr("discbox.party.address", Party.address()), contentX, panelY + 58,
 					Theme.TEXT_DIM);
 			graphics.text(font, Text.tr("discbox.party.code", Party.code()), contentX, panelY + 70, Theme.TEXT_DIM);
@@ -183,7 +183,7 @@ public final class PartyScreen extends Screen {
 					Theme.TEXT_DIM);
 		} else if (Party.guest()) {
 			graphics.text(font, Text.tr("discbox.party.guest", Party.hostName()), contentX, panelY + 44,
-					Theme.TEXT, true);
+					Theme.TEXT, Theme.shadow());
 			MusicTrack track = PlayerController.get().current();
 			String line = track == null ? Text.tr("discbox.now.nothing") : track.displayLine();
 			graphics.text(font, Text.fit(font, line, contentW), contentX, panelY + 58, Theme.TEXT_DIM);

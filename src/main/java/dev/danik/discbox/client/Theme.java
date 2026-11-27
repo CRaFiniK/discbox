@@ -77,6 +77,8 @@ final class Theme {
 	static int TEXT;
 	static int TEXT_DIM;
 	static int TEXT_FAINT;
+	/** Подпись и значок выключенной кнопки. */
+	static int DISABLED_TEXT;
 
 	static int ROW_HOVER;
 	/** Подсветка играющего трека выводится из акцента, поэтому следует теме. */
@@ -187,6 +189,20 @@ final class Theme {
 		return LIGHT;
 	}
 
+	/**
+	 * Тень под текстом на панелях: в тёмной теме она держит буквы на фоне,
+	 * в светлой — только грязнит, поэтому надписи идут без неё, как заголовки
+	 * ванильных контейнеров.
+	 */
+	static boolean shadow() {
+		return !LIGHT;
+	}
+
+	/** Подпись кнопки: белые буквы на сером теле без тени расплываются — как у ванильной. */
+	static boolean buttonShadow() {
+		return LIGHT;
+	}
+
 	private static void apply() {
 		ACCENT = opaque(ACCENT_KEY);
 		BG = opaque(BG_KEY);
@@ -206,6 +222,9 @@ final class Theme {
 		// подложка съедает половину контраста и подписи пропадали совсем
 		TEXT_DIM = mix(TEXT, BG, LIGHT ? 0.20f : 0.32f);
 		TEXT_FAINT = mix(TEXT, BG, LIGHT ? 0.30f : 0.55f);
+		// #A0A0A0 — текст выключенной ванильной кнопки: в светлой теме она
+		// тёмная, и серый на ней читается. В тёмной оставляем прежний уровень
+		DISABLED_TEXT = LIGHT ? 0xFFA0A0A0 : TEXT_FAINT;
 
 		// светлая кнопка повторяет спрайт widget/button: тело #6F6F6F, грань
 		// сверху #AAAAAA, тень снизу #565656 и чёрная рамка; на наведении рамка

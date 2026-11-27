@@ -82,7 +82,7 @@ final class EqualizerScreen extends Screen {
 	private void paint(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		Theme.panel(graphics, panelX, panelY, panelW, panelH, Theme.BG, Theme.BORDER);
 		Theme.divider(graphics, panelX, panelY + 24, panelW);
-		graphics.text(font, Text.tr("discbox.eq.title"), panelX + PAD, panelY + 9, Theme.ACCENT, true);
+		graphics.text(font, Text.tr("discbox.eq.title"), panelX + PAD, panelY + 9, Theme.ACCENT, Theme.shadow());
 		graphics.text(font, Text.tr("discbox.eq.hint"), panelX + PAD + 84, panelY + 11, Theme.TEXT_FAINT);
 
 		String[] labels = {

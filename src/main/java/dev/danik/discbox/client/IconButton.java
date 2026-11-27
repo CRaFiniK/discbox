@@ -117,10 +117,19 @@ final class IconButton extends Button {
 		int outline;
 		int contentColor;
 		if (!enabled) {
-			// выключенная кнопка у пака — только рамка, тело прозрачное
-			body = band = shadow = side = Theme.BG;
+			if (Theme.LIGHT) {
+				// в светлой теме выключенная кнопка повторяет widget/button_disabled:
+				// тёмное тело #2C и серая подпись, а не прозрачная плашка
+				body = Theme.shade(Theme.BTN, 0.40f);
+				band = Theme.lighten(body, 0.08f);
+				shadow = Theme.shade(body, 0.73f);
+				side = Theme.shade(body, 0.85f);
+			} else {
+				// в тёмной — только рамка, тело прозрачное
+				body = band = shadow = side = Theme.BG;
+			}
 			outline = Theme.EDGE_OFF;
-			contentColor = Theme.TEXT_FAINT;
+			contentColor = Theme.DISABLED_TEXT;
 		} else if (tone == Tone.PRIMARY) {
 			// главная кнопка — плашка, противоположная фону панели, со значком
 			// контрастного цвета; тон выводится из палитры, поэтому тема
@@ -139,8 +148,7 @@ final class IconButton extends Button {
 			shadow = Theme.shade(ready ? plate : dim, 0.73f);
 			side = Theme.shade(ready ? plate : dim, 0.85f);
 			outline = hovered ? Theme.OUTLINE_HOVER : Theme.OUTLINE;
-			// #A0A0A0 — цвет неактивного текста ванильной кнопки
-			contentColor = ready ? Theme.ON_ACCENT : 0xFFA0A0A0;
+			contentColor = ready ? Theme.ON_ACCENT : Theme.DISABLED_TEXT;
 		} else {
 			body = hovered ? Theme.BTN_HOVER : Theme.BTN;
 			// полоса при наведении выводится из палитры: в светлой теме не сереет
@@ -153,7 +161,7 @@ final class IconButton extends Button {
 		}
 		// акцентные значки гаснут вместе с кнопкой: иначе выключенный транспорт
 		// у гостя всё равно выглядит активным
-		int accent = enabled ? Theme.ON_BUTTON_ACCENT : Theme.TEXT_FAINT;
+		int accent = enabled ? Theme.ON_BUTTON_ACCENT : Theme.DISABLED_TEXT;
 
 		// Заливка фоном и фаска пака целиком перекрывают ванильный спрайт кнопки.
 		Theme.button(graphics, x, y, width, height, body, band, shadow, side, outline);
@@ -220,7 +228,7 @@ final class IconButton extends Button {
 
 		if (!label.isEmpty()) {
 			// в светлой теме подпись с тенью: на сером теле без неё буквы слипаются
-			graphics.text(font, label, textX, centerY - 4, contentColor, Theme.LIGHT);
+			graphics.text(font, label, textX, centerY - 4, contentColor, Theme.buttonShadow());
 		}
 	}
 }

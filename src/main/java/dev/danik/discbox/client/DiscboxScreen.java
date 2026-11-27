@@ -368,7 +368,7 @@ public final class DiscboxScreen extends Screen {
 		// линия под шапкой, как индиго-отделка контейнеров пака: заголовок и
 		// кнопки сервиса отделены от контента
 		Theme.divider(graphics, x, y + 24, panelW);
-		graphics.text(font, "discbox", x + PAD, y + 9, Theme.ACCENT, true);
+		graphics.text(font, "discbox", x + PAD, y + 9, Theme.ACCENT, Theme.shadow());
 
 		trackList.draw(graphics, font, currentTracks(), player.displayTrack(), mouseX, mouseY,
 				providerKey("discbox.list.empty", MusicProvider::emptyKey));
@@ -401,7 +401,7 @@ public final class DiscboxScreen extends Screen {
 		} else {
 			int textWidth = Math.max(30, panelX + panelW - PAD - textX);
 			graphics.text(font, Text.fit(font, current.title(), textWidth), textX, nowTitleY, Theme.TEXT,
-					!Theme.LIGHT);
+					Theme.shadow());
 			graphics.text(font, Text.fit(font, current.artists(), textWidth), textX, nowArtistY, Theme.TEXT_DIM);
 		}
 
