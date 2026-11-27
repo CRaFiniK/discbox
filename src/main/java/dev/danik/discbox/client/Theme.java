@@ -320,19 +320,21 @@ final class Theme {
 	}
 
 	/**
-	 * Рамка поля ввода: ванильное поле чёрное с серой окантовкой, поэтому в светлой
-	 * теме ему не хватало общего с панелями контура. В фокусе он белый — как у
-	 * кнопки под курсором.
+	 * Контур поля ввода для светлой темы. Ванильный спрайт поля чёрный с серой
+	 * окантовкой, и обводить его по краю нельзя: рамка съедала и окантовку, и
+	 * белую подсветку фокуса, поле становилось чёрным прямоугольником. Поэтому
+	 * контур идёт на 1 px снаружи — как у панелей, и только пока поле не в фокусе:
+	 * в фокусе ваниль сама рисует белую рамку.
 	 */
 	static void fieldFrame(GuiGraphicsExtractor graphics, int x, int y, int w, int h, boolean focused) {
-		if (!LIGHT || w <= 0 || h <= 0) {
+		if (!LIGHT || focused || w <= 0 || h <= 0) {
 			return;
 		}
-		int color = focused ? OUTLINE_HOVER : OUTLINE;
-		graphics.fill(x, y, x + w, y + 1, color);
-		graphics.fill(x, y + h - 1, x + w, y + h, color);
-		graphics.fill(x, y, x + 1, y + h, color);
-		graphics.fill(x + w - 1, y, x + w, y + h, color);
+		int color = OUTLINE;
+		graphics.fill(x - 1, y - 1, x + w + 1, y, color);
+		graphics.fill(x - 1, y + h, x + w + 1, y + h + 1, color);
+		graphics.fill(x - 1, y, x, y + h, color);
+		graphics.fill(x + w, y, x + w + 1, y + h, color);
 	}
 
 	private static void panel(GuiGraphicsExtractor graphics, int x, int y, int w, int h,

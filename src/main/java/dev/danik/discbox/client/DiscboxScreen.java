@@ -932,7 +932,7 @@ public final class DiscboxScreen extends Screen {
 		}
 	}
 
-	/** В светлой теме поле ввода обводится как панель: чёрным, в фокусе — белым. */
+	/** В светлой теме поле обводится снаружи, как панель; в фокусе — не надо: ваниль красит рамку сама. */
 	private static void paintFieldFrame(GuiGraphicsExtractor graphics, EditBox field) {
 		if (field == null || !field.visible) {
 			return;

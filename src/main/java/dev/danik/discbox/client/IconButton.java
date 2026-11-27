@@ -122,11 +122,14 @@ final class IconButton extends Button {
 			outline = Theme.EDGE_OFF;
 			contentColor = Theme.TEXT_FAINT;
 		} else if (tone == Tone.PRIMARY) {
-			// главная кнопка — светлая плашка пака с тёмным значком; тон плашки
-			// выводится из палитры, поэтому тема перекрашивает и транспорт
+			// главная кнопка — плашка, противоположная фону панели, со значком
+			// контрастного цвета; тон выводится из палитры, поэтому тема
+			// перекрашивает и транспорт
 			int plate = Theme.primaryFace();
 			int dim = Theme.mix(Theme.BG, Theme.BTN, 0.75f);
-			body = ready ? (hovered ? Theme.lighten(plate, 0.42f) : plate) : dim;
+			// в светлой теме плашка тёмная: прежний шаг подсветки уводил её
+			// в половину яркости, и наведение читалось как другая кнопка
+			body = ready ? (hovered ? Theme.lighten(plate, Theme.LIGHT ? 0.12f : 0.42f) : plate) : dim;
 			band = ready
 					? Theme.lighten(plate, hovered ? 0.78f : 0.48f)
 					: Theme.lighten(dim, 0.08f);
