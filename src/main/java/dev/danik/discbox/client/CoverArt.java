@@ -3,6 +3,8 @@ package dev.danik.discbox.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.danik.discbox.provider.MusicTrack;
 import dev.danik.discbox.util.CoverUrls;
+import dev.danik.discbox.util.Http;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
@@ -18,14 +20,19 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.Iterator;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 /**
  * Обложки треков: скачиваем в фоне и регистрируем как текстуру интерфейса.
@@ -51,10 +58,13 @@ final class CoverArt {
 			"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
 					+ "Chrome/124.0 Safari/537.36";
 
-	private static final HttpClient HTTP = HttpClient.newBuilder()
-			.connectTimeout(Duration.ofSeconds(10))
-			.followRedirects(HttpClient.Redirect.NORMAL)
-			.build();
+	/** Клиент у мода общий: свои пулы соединений держать незачем. */
+	private static final HttpClient HTTP = Http.client();
+
+	/** Обложки лежат на диске: без сети и после перезапуска они уже есть. */
+	private static final Path CACHE_DIR = FabricLoader.getInstance().getGameDir().resolve("discbox-covers");
+	/** Больше двухсот картинок не держим: старые удаляются по времени. */
+	private static final int MAX_CACHED_COVERS = 200;
 
 	/** Набор текстур одного размера: запрашиваемые размеры, кэш и его лимит. */
 	private record Bucket(String[] sizes, Map<String, Identifier> cache, int max) {
@@ -123,9 +133,16 @@ final class CoverArt {
 			NativeImage image = null;
 			try {
 				// локальные обложки (file:) лежат на диске уже в одном размере
-				String[] sizes = fileUrl(url) ? new String[]{""} : bucket.sizes();
+				boolean local = fileUrl(url);
+				String[] sizes = local ? new String[]{""} : bucket.sizes();
 				for (String size : sizes) {
-					byte[] bytes = fileUrl(url) ? readFile(url) : fetch(CoverUrls.withSize(url, size));
+					byte[] bytes = local ? readFile(url) : readCache(url, size);
+					if (bytes == null && !local) {
+						bytes = fetch(CoverUrls.withSize(url, size));
+						if (bytes != null) {
+							writeCache(url, size, bytes);
+						}
+					}
 					if (bytes == null) {
 						continue;
 					}
@@ -154,6 +171,66 @@ final class CoverArt {
 		}, "discbox-cover");
 		thread.setDaemon(true);
 		thread.start();
+	}
+
+	/** Имя файла кэша: размер входит в ключ, у миниатюры своя картинка. */
+	private static Path cacheFile(String url, String size) {
+		return CACHE_DIR.resolve(Integer.toHexString((size + '|' + url).hashCode()) + ".img");
+	}
+
+	/** Байты из дискового кэша или {@code null}; давность обновляем для вытеснения. */
+	private static byte[] readCache(String url, String size) {
+		Path file = cacheFile(url, size);
+		if (!Files.isRegularFile(file)) {
+			return null;
+		}
+		try {
+			byte[] bytes = Files.readAllBytes(file);
+			Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis()));
+			return bytes;
+		} catch (IOException error) {
+			return null;
+		}
+	}
+
+	/** Кладёт картинку в кэш; ошибки записи не должны мешать показу обложки. */
+	private static void writeCache(String url, String size, byte[] bytes) {
+		try {
+			Files.createDirectories(CACHE_DIR);
+			Path temp = Files.createTempFile(CACHE_DIR, "tmp-", ".part");
+			Files.write(temp, bytes);
+			Files.move(temp, cacheFile(url, size), StandardCopyOption.REPLACE_EXISTING);
+			evictCovers();
+		} catch (IOException error) {
+			LOGGER.debug("discbox: обложка не сохранилась в кэш: {}", error.toString());
+		}
+	}
+
+	/** Удаляет самые давние обложки, если файлов стало больше лимита. */
+	private static void evictCovers() {
+		List<Path> files;
+		try (Stream<Path> stream = Files.list(CACHE_DIR)) {
+			files = stream.filter(Files::isRegularFile)
+					.sorted(Comparator.comparingLong(CoverArt::lastModified))
+					.toList();
+		} catch (IOException error) {
+			return;
+		}
+		for (int index = 0; index <= files.size() - MAX_CACHED_COVERS; index++) {
+			try {
+				Files.deleteIfExists(files.get(index));
+			} catch (IOException error) {
+				LOGGER.debug("discbox: старая обложка не удалилась: {}", error.toString());
+			}
+		}
+	}
+
+	private static long lastModified(Path path) {
+		try {
+			return Files.getLastModifiedTime(path).toMillis();
+		} catch (IOException error) {
+			return 0L;
+		}
 	}
 
 	/** Обложка из тега локального файла: {@code file:} — читаем с диска, а не по сети. */

@@ -18,6 +18,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Сторона хоста при работе через релей: раз в секунду отправляет на сервер
@@ -38,6 +40,12 @@ final class PartyRelay {
 	private static final int REQUEST_MS = 2000;
 	/** Столько принимает релей за одну загрузку (лимит прокси хостинга). */
 	private static final long MAX_AUDIO = 12L * 1024 * 1024;
+	/** Сколько раз пробуем выложить трек, прежде чем отложить его на паузу. */
+	private static final int UPLOAD_TRIES = 3;
+	/** Пауза между попытками: 2 с, потом 4 с. */
+	private static final int UPLOAD_BACKOFF_MS = 2000;
+	/** Отложенный трек повторяем позже: сеть могла пропасть на минуту. */
+	private static final long UPLOAD_RETRY_MS = 60_000L;
 
 	private final String code;
 	private final String hostName;
@@ -46,6 +54,17 @@ final class PartyRelay {
 			.build();
 	private final Thread worker;
 	private volatile boolean running = true;
+	/** Байты трека уходят отдельным потоком: состояние шлём каждую секунду. */
+	private final ExecutorService uploads = Executors.newSingleThreadExecutor(task -> {
+		Thread thread = new Thread(task, "discbox-party-audio");
+		thread.setDaemon(true);
+		return thread;
+	});
+	/** Ключ трека, который сейчас выкладывается. */
+	private volatile String uploading = "";
+	/** Ключ, который не удался: до {@link #retryAt} его не трогаем. */
+	private volatile String failedKey = "";
+	private volatile long retryAt;
 	/** Сервис и id трека, который уже лежит на релее. */
 	private String sentKey = "";
 	/** Когда последний раз забирали заявки гостей. */
@@ -65,7 +84,52 @@ final class PartyRelay {
 	void stop() {
 		running = false;
 		worker.interrupt();
+		uploads.shutdownNow();
 		endSession();
+	}
+
+	/**
+	 * Ставит трек на релей, не задерживая цикл состояния.
+	 *
+	 * <p>Раньше байты грузились прямо в цикле: пока шёл трек на 10 МБ, состояние
+	 * не обновлялось, и релей мог счесть сеанс брошенным. Теперь загрузка идёт
+	 * своим потоком, а {@link #sentKey} ставится только после успеха — неудачный
+	 * трек повторится, а не пропадёт навсегда.</p>
+	 */
+	private void startUpload(MusicTrack track) {
+		if (track == null) {
+			return;
+		}
+		String key = key(track);
+		if (key.equals(sentKey) || key.equals(uploading)) {
+			return;
+		}
+		if (key.equals(failedKey) && System.currentTimeMillis() < retryAt) {
+			return;
+		}
+		uploading = key;
+		MusicTrack copy = track;
+		uploads.execute(() -> upload(copy, key));
+	}
+
+	/** Попытки загрузки с паузами: сеть часто отваливается на секунду-две. */
+	private void upload(MusicTrack track, String key) {
+		try {
+			for (int attempt = 1; attempt <= UPLOAD_TRIES && running; attempt++) {
+				if (pushAudio(track)) {
+					sentKey = key;
+					failedKey = "";
+					return;
+				}
+				if (attempt < UPLOAD_TRIES) {
+					sleep(UPLOAD_BACKOFF_MS << (attempt - 1));
+				}
+			}
+			failedKey = key;
+			retryAt = System.currentTimeMillis() + UPLOAD_RETRY_MS;
+		} finally {
+			uploading = "";
+		}
 	}
 
 	private void loop() {
@@ -74,10 +138,8 @@ final class PartyRelay {
 			try {
 				PlayerController player = PlayerController.get();
 				MusicTrack track = player.current();
-				if (track != null && !key(track).equals(sentKey)) {
-					// даже если трек не влез, второй раз его не грузим: релей не примет
-					sentKey = key(track);
-					pushAudio(track);
+				if (track != null) {
+					startUpload(track);
 				}
 				int listeners = pushState(player, track);
 				if (listeners >= 0) {

@@ -51,6 +51,10 @@ final class ScreenHud {
 					DiscboxClient.toggleHud();
 					return false;
 				}
+				if (DiscboxClient.isLyricsKey(event)) {
+					DiscboxClient.toggleLyrics();
+					return false;
+				}
 				if (!DiscboxClient.isOpenKey(event)) {
 					return true;
 				}
@@ -59,7 +63,7 @@ final class ScreenHud {
 			});
 
 			ScreenEvents.afterExtract(screen).register((s, graphics, mouseX, mouseY, delta) -> {
-				LyricsWindow.render(graphics);
+				LyricsWindow.render(graphics, 0);
 				if (!HudCard.visible()) {
 					drag = DRAG_NONE;
 					return;

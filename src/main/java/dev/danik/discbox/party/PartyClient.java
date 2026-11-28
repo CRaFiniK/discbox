@@ -15,6 +15,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Сторона гостя: раз в полсекунды спрашивает у релея, что играет хост, и
@@ -41,8 +43,18 @@ final class PartyClient {
 			.build();
 	private final Thread worker;
 	private volatile boolean running = true;
+	/** Имя хоста из последнего состояния: нужно для подписи после скачивания. */
+	private volatile String hostName = "";
 	/** Сервис и id трека, который уже играет: по нему ловим смену трека. */
-	private String currentKey = "";
+	private volatile String currentKey = "";
+	/** Ключ трека, который сейчас качается. */
+	private volatile String downloading = "";
+	/** Скачивание трека идёт отдельно от опроса состояния. */
+	private final ExecutorService downloads = Executors.newSingleThreadExecutor(task -> {
+		Thread thread = new Thread(task, "discbox-party-download");
+		thread.setDaemon(true);
+		return thread;
+	});
 
 	PartyClient(String code) {
 		this.base = Party.relay();
@@ -58,6 +70,7 @@ final class PartyClient {
 	void stop() {
 		running = false;
 		worker.interrupt();
+		downloads.shutdownNow();
 	}
 
 	private void loop() {
@@ -113,6 +126,7 @@ final class PartyClient {
 		String host = text(sync, "host");
 		if (!host.isEmpty()) {
 			Party.setHostName(host);
+			hostName = host;
 		}
 		// одинаковые ли сборки: от версии зависит формат /sync и /audio
 		String version = text(sync, "version");
@@ -146,7 +160,7 @@ final class PartyClient {
 		return Math.max(1, Math.round(millis / 1000f));
 	}
 
-	/** Смена трека — скачиваем байты и стартуем; тот же трек — только сверяем позицию. */
+	/** Смена трека — качаем байты в фоне; тот же трек — только сверяем позицию. */
 	private void playTrack(JsonObject trackJson, JsonObject sync, String host) throws IOException, InterruptedException {
 		MusicTrack track = parseTrack(trackJson);
 		String key = track.providerId() + "-" + track.id();
@@ -157,33 +171,53 @@ final class PartyClient {
 			PlayerController.get().syncRemote(position, playing);
 			return;
 		}
+		startDownload(track, key, host);
+	}
 
+	/**
+	 * Скачивание трека отдельным потоком.
+	 *
+	 * <p>Раньше байты тянулись прямо в цикле опроса: на медленной сети гость
+	 * секундами не видел ни нового состояния, ни паузы хоста. Теперь опрос идёт
+	 * своим темпом, а трек подхватывается, как только скачался.</p>
+	 */
+	private void startDownload(MusicTrack track, String key, String host) {
+		if (key.equals(downloading)) {
+			return;
+		}
+		downloading = key;
 		Party.setStatus("discbox.party.downloading");
-		byte[] bytes = fetchAudio(track);
-		if (!running) {
-			return;
-		}
-		if (bytes == null) {
-			// хост уже переключил трек: следующий опрос принесёт новый
-			sleep(POLL_MS);
-			return;
-		}
-
-		// пока качали, хост мог уехать вперёд — берём свежую позицию
-		JsonObject fresh = fetchSync();
-		if (fresh != null && fresh.has("track") && fresh.get("track").isJsonObject()) {
-			MusicTrack freshTrack = parseTrack(fresh.getAsJsonObject("track"));
-			if ((freshTrack.providerId() + "-" + freshTrack.id()).equals(key)) {
-				position = fresh.get("position").getAsDouble();
-				playing = fresh.get("playing").getAsBoolean();
-			} else {
-				return;
+		downloads.execute(() -> {
+			try {
+				byte[] bytes = fetchAudio(track);
+				if (!running || bytes == null) {
+					// хост уже переключил трек: следующий опрос принесёт новый
+					return;
+				}
+				// пока качали, хост мог уехать вперёд — берём свежую позицию
+				JsonObject fresh = fetchSync();
+				if (fresh == null || !fresh.has("track") || !fresh.get("track").isJsonObject()) {
+					return;
+				}
+				MusicTrack freshTrack = parseTrack(fresh.getAsJsonObject("track"));
+				if (!(freshTrack.providerId() + "-" + freshTrack.id()).equals(key)) {
+					return;
+				}
+				double position = fresh.get("position").getAsDouble();
+				boolean playing = fresh.get("playing").getAsBoolean();
+				PlayerController.get().playRemote(freshTrack, bytes, position, !playing);
+				currentKey = key;
+				Party.setStatus("discbox.party.guest", host);
+			} catch (InterruptedException interrupted) {
+				Thread.currentThread().interrupt();
+			} catch (Exception error) {
+				LOGGER.debug("discbox: трек хоста не скачался: {}", error.toString());
+			} finally {
+				if (key.equals(downloading)) {
+					downloading = "";
+				}
 			}
-		}
-
-		PlayerController.get().playRemote(track, bytes, position, !playing);
-		currentKey = key;
-		Party.setStatus("discbox.party.guest", host);
+		});
 	}
 
 	private JsonObject fetchSync() throws IOException, InterruptedException {

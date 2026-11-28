@@ -1094,7 +1094,7 @@ public final class DiscboxScreen extends Screen {
 		trackMenu.paint(graphics, font, mouseX, mouseY);
 		// текст песни — отдельным окном справа, если оно не наезжает на панель
 		if (LyricsWindow.fits(panelX + panelW, width)) {
-			LyricsWindow.render(graphics);
+			LyricsWindow.render(graphics, panelX + panelW);
 		}
 	}
 

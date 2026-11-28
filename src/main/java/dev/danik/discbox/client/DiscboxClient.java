@@ -23,6 +23,8 @@ public final class DiscboxClient implements ClientModInitializer {
 
 	private static KeyMapping openKey;
 	private static KeyMapping hudKey;
+	/** Окно текста песни: включается и выключается отдельно от всего HUD. */
+	private static KeyMapping lyricsKey;
 	/** Медиа-клавиши: по умолчанию не назначены — игрок вешает их сам в управлении. */
 	private static KeyMapping playKey;
 	private static KeyMapping nextKey;
@@ -95,6 +97,11 @@ public final class DiscboxClient implements ClientModInitializer {
 		return hudKey != null && hudKey.matches(event);
 	}
 
+	/** Нажата ли клавиша окна текста (в мире и на экранах меню). */
+	static boolean isLyricsKey(KeyEvent event) {
+		return lyricsKey != null && lyricsKey.matches(event);
+	}
+
 	/**
 	 * Скрывает или показывает карточку. Вынесено из тика, потому что на экранах
 	 * меню привязки не опрашиваются: там эту клавишу ловит {@link ScreenHud}.
@@ -103,6 +110,17 @@ public final class DiscboxClient implements ClientModInitializer {
 		DiscboxConfig settings = DiscboxConfig.get();
 		settings.hudHidden = !settings.hudHidden;
 		settings.save();
+	}
+
+	/**
+	 * Убирает и возвращает окно текста. Настройка живёт в конфиге, поэтому
+	 * выбор сохраняется между запусками; карточку HUD это не трогает.
+	 */
+	static void toggleLyrics() {
+		DiscboxConfig settings = DiscboxConfig.get();
+		settings.lyricsWindow = !settings.lyricsWindow;
+		settings.save();
+		LyricsWindow.refresh();
 	}
 
 	@Override
@@ -127,6 +145,8 @@ public final class DiscboxClient implements ClientModInitializer {
 				new KeyMapping("key." + MOD_ID + ".open", InputConstants.KEY_M, category));
 		hudKey = KeyMappingHelper.registerKeyMapping(
 				new KeyMapping("key." + MOD_ID + ".hud", InputConstants.KEY_H, category));
+		lyricsKey = KeyMappingHelper.registerKeyMapping(
+				new KeyMapping("key." + MOD_ID + ".lyrics", InputConstants.KEY_L, category));
 		// По умолчанию — настоящие медиа-клавиши клавиатуры (GLFW: 176/177/179),
 		// поэтому транспорт работает без настройки; переназначить можно в управлении
 		playKey = KeyMappingHelper.registerKeyMapping(
@@ -144,7 +164,7 @@ public final class DiscboxClient implements ClientModInitializer {
 				(graphics, delta) -> {
 					// в плеере окно рисует сам экран — иначе оно ложилось бы под панель
 					if (!DiscboxScreen.isOpen()) {
-						LyricsWindow.render(graphics);
+						LyricsWindow.render(graphics, 0);
 					}
 				});
 
@@ -162,6 +182,9 @@ public final class DiscboxClient implements ClientModInitializer {
 			}
 			while (hudKey.consumeClick()) {
 				toggleHud();
+			}
+			while (lyricsKey.consumeClick()) {
+				toggleLyrics();
 			}
 			PlayerController music = PlayerController.get();
 			// кроссфейд проверяется по позиции трека, а её знает только плеер

@@ -38,6 +38,8 @@ public final class DiscboxConfig {
 	public float hudY = 0f;
 	/** Скрыта ли карточка «сейчас играет» (клавиша H или кнопка в плеере). */
 	public boolean hudHidden = false;
+	/** Показывать окно с текстом песни (клавиша L). */
+	public boolean lyricsWindow = true;
 	/** Последние поисковые запросы — по ним ходят стрелками в поле поиска. */
 	public List<String> searchHistory = new ArrayList<>();
 	/**

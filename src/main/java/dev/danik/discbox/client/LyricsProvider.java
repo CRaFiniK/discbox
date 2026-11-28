@@ -4,24 +4,33 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.danik.discbox.provider.MusicTrack;
+import dev.danik.discbox.util.Http;
 
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Текст песни из LRCLIB — открытой базы без ключей и регистрации.
  *
  * <p>Сервис отдаёт LRC с таймкодами (`[01:23.45]строка`), поэтому текст можно
  * подсвечивать по позиции трека. Если синхронного текста нет, берём обычный —
- * он показывается без подсветки.</p>
+ * он показывается без таймкодов.</p>
+ *
+ * <p>Результат (и пустой ответ) запоминается в памяти: возврат к треку и
+ * переключение туда-обратно больше не ходят в сеть. Параллельные запросы одного
+ * трека склеиваются в один — окно текста и любой другой потребитель получают
+ * один и тот же ответ.</p>
  */
 final class LyricsProvider {
 	/** Одна строка текста; {@code seconds < 0} — таймкода нет. */
@@ -31,16 +40,71 @@ final class LyricsProvider {
 	private static final String BASE = "https://lrclib.net/api/";
 	/** LRCLIB просит представиться: без этого часть запросов отклоняется. */
 	private static final String USER_AGENT = "Discbox (https://github.com/CRaFiniK/discbox)";
+	/** Сколько треков помним: текст песни — это единицы килобайт. */
+	private static final int CACHE_SIZE = 64;
 
-	private static final HttpClient HTTP = HttpClient.newBuilder()
-			.connectTimeout(Duration.ofSeconds(10))
-			.build();
+	/** providerId-id -> строки; пустой список тоже результат (текста нет). */
+	private static final Map<String, List<Line>> CACHE = new LinkedHashMap<>(16, 0.75f, true) {
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, List<Line>> eldest) {
+			return size() > CACHE_SIZE;
+		}
+	};
+	/** Запросы, которые сейчас в полёте: второй такой же не нужен. */
+	private static final Map<String, CompletableFuture<List<Line>>> PENDING = new ConcurrentHashMap<>();
 
 	private LyricsProvider() {
 	}
 
-	/** Строки текста для трека; пустой список — текста нет. */
+	/** Строки текста; пустой список — текста нет или сеть не ответила. */
 	static CompletableFuture<List<Line>> fetch(MusicTrack track) {
+		String key = key(track);
+		if (key.isEmpty()) {
+			return CompletableFuture.completedFuture(List.of());
+		}
+		synchronized (CACHE) {
+			List<Line> cached = CACHE.get(key);
+			if (cached != null) {
+				return CompletableFuture.completedFuture(cached);
+			}
+		}
+		return PENDING.computeIfAbsent(key, ignored -> request(track)
+				.exceptionally(error -> List.of())
+				.thenApply(lines -> {
+					remember(key, lines);
+					PENDING.remove(key);
+					return lines;
+				}));
+	}
+
+	/** Сбрасывает память: нужен тестам и кнопке очистки кэша. */
+	static void clearCache() {
+		synchronized (CACHE) {
+			CACHE.clear();
+		}
+	}
+
+	/** Сколько треков уже известно — для строки состояния кэша. */
+	static int cachedTracks() {
+		synchronized (CACHE) {
+			return CACHE.size();
+		}
+	}
+
+	private static void remember(String key, List<Line> lines) {
+		synchronized (CACHE) {
+			CACHE.put(key, lines);
+		}
+	}
+
+	private static String key(MusicTrack track) {
+		if (track == null || track.id() == null || track.id().isBlank()) {
+			return "";
+		}
+		return track.providerId() + "-" + track.id() + "|" + track.title();
+	}
+
+	private static CompletableFuture<List<Line>> request(MusicTrack track) {
 		String url = BASE + "get?artist_name=" + enc(firstArtist(track.artists()))
 				+ "&track_name=" + enc(track.title())
 				+ "&duration=" + Math.max(0, track.durationMs() / 1000);
@@ -49,7 +113,7 @@ final class LyricsProvider {
 				.timeout(Duration.ofSeconds(20))
 				.GET()
 				.build();
-		return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+		return Http.client().sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
 				.thenApply(LyricsProvider::read);
 	}
 
@@ -70,15 +134,40 @@ final class LyricsProvider {
 		return plain.isBlank() ? List.of() : plain(plain);
 	}
 
-	/** LRC: у строки может быть несколько таймкодов, служебные теги без времени пропускаем. */
+	/**
+	 * Разбор LRC.
+	 *
+	 * <p>Учитываются: несколько таймкодов в строке (`[00:10.00][01:20.00]припев` —
+	 * припев появится дважды), дробные доли и запятая вместо точки, тег
+	 * {@code [offset:±мс]} (сдвигает весь текст), любые другие теги вида
+	 * {@code [ar:…]} пропускаются. Пустые строки не показываем — иначе окно
+	 * мигало бы пустыми строками; результат сортируется по времени и чистится
+	 * от повторов.</p>
+	 */
 	static List<Line> parse(String lrc) {
+		if (lrc == null || lrc.isBlank()) {
+			return List.of();
+		}
+		// сдвиг действует на весь файл, поэтому сначала ищем его
+		long offsetMillis = 0;
+		for (String raw : lrc.split("\\R")) {
+			String row = raw.strip();
+			if (row.length() > 8 && row.regionMatches(true, 0, "[offset:", 0, 8)) {
+				int close = row.indexOf(']');
+				if (close > 8) {
+					offsetMillis = parseOffset(row.substring(8, close));
+				}
+			}
+		}
+		double offset = offsetMillis / 1000.0;
+
 		List<Line> lines = new ArrayList<>();
-		for (String raw : lrc.split("\n")) {
+		for (String raw : lrc.split("\\R")) {
 			String row = raw.strip();
 			if (row.isEmpty()) {
 				continue;
 			}
-			double seconds = -1;
+			List<Double> stamps = new ArrayList<>();
 			int index = 0;
 			while (index < row.length() && row.charAt(index) == '[') {
 				int close = row.indexOf(']', index);
@@ -87,22 +176,45 @@ final class LyricsProvider {
 				}
 				double stamp = timestamp(row.substring(index + 1, close));
 				if (stamp >= 0) {
-					seconds = stamp;
+					stamps.add(stamp + offset);
 				}
 				index = close + 1;
 			}
-			String line = row.substring(Math.min(index, row.length())).trim();
-			if (seconds >= 0) {
-				lines.add(new Line(seconds, line));
+			String text = row.substring(Math.min(index, row.length())).trim();
+			if (stamps.isEmpty() || text.isEmpty()) {
+				continue;
+			}
+			for (double seconds : stamps) {
+				lines.add(new Line(Math.max(0, seconds), text));
 			}
 		}
-		return lines;
+		lines.sort(Comparator.comparingDouble(Line::seconds));
+		List<Line> unique = new ArrayList<>(lines.size());
+		for (Line line : lines) {
+			if (unique.isEmpty() || !same(unique.get(unique.size() - 1), line)) {
+				unique.add(line);
+			}
+		}
+		return unique;
 	}
 
-	/** Обычный текст: каждая строка без таймкода. */
+	private static boolean same(Line left, Line right) {
+		return left.text().equals(right.text()) && Math.abs(left.seconds() - right.seconds()) < 0.001;
+	}
+
+	/** «+250» или «-500» в теге [offset:…]; мусор считаем нулём. */
+	private static long parseOffset(String value) {
+		try {
+			return Long.parseLong(value.trim());
+		} catch (NumberFormatException error) {
+			return 0;
+		}
+	}
+
+	/** Обычный текст: каждая непустая строка без таймкода. */
 	private static List<Line> plain(String text) {
 		List<Line> lines = new ArrayList<>();
-		for (String raw : text.split("\n")) {
+		for (String raw : text.split("\\R")) {
 			String line = raw.strip();
 			if (!line.isEmpty()) {
 				lines.add(new Line(-1, line));
@@ -119,7 +231,10 @@ final class LyricsProvider {
 		}
 		try {
 			double minutes = Double.parseDouble(value.substring(0, colon).trim());
-			double seconds = Double.parseDouble(value.substring(colon + 1));
+			double seconds = Double.parseDouble(value.substring(colon + 1).trim().replace(',', '.'));
+			if (minutes < 0 || seconds < 0) {
+				return -1;
+			}
 			return minutes * 60 + seconds;
 		} catch (NumberFormatException error) {
 			return -1;
