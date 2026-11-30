@@ -1,7 +1,6 @@
-package dev.danik.discbox.client;
+package dev.danik.discbox.mixin;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
+import dev.danik.discbox.client.IntegrationTab;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.slf4j.Logger;
@@ -41,6 +40,12 @@ abstract class IntegrationMenuMixin {
 	private static boolean failed;
 	private static boolean warned;
 
+	/** Снимок их экрана: панель и зум, читаем один раз на вызов. */
+	private int panelX;
+	private int panelY;
+	private int panelHeight;
+	private float panelZoom;
+
 	/** Прямоугольник последней вкладки и шаг между вкладками этого кадра. */
 	private int tabLeft = Integer.MIN_VALUE;
 	private int tabRight;
@@ -52,8 +57,7 @@ abstract class IntegrationMenuMixin {
 	/** Вкладки мод регистрирует этим же методом: ловим их прямоугольники. */
 	@Inject(method = "click", at = @At("HEAD"), require = 0)
 	private void discbox$rememberTab(int x1, int y1, int x2, int y2, Runnable action, CallbackInfo info) {
-		Panel panel = panel();
-		if (panel == null || x1 != panel.x() + SIDEBAR_PAD || y2 <= y1) {
+		if (!readPanel() || x1 != panelX + SIDEBAR_PAD || y2 <= y1) {
 			return;
 		}
 		// вкладки идут сверху вниз: верх не больше прежнего — начался новый кадр
@@ -77,50 +81,44 @@ abstract class IntegrationMenuMixin {
 			shift = At.Shift.BEFORE), require = 0)
 	private void discbox$drawMusicTab(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta,
 			CallbackInfo info) {
-		Panel panel = panel();
-		if (panel == null) {
+		if (!readPanel()) {
 			return;
 		}
-		int top = tabTop(panel);
+		int top = tabTop();
 		if (top == Integer.MIN_VALUE) {
 			return;
 		}
 		int width = tabRight - tabLeft;
-		boolean hover = inside(mouseX / panel.zoom(), mouseY / panel.zoom(), tabLeft, top, width, tabHeight);
-		Theme.panel(graphics, tabLeft, top, width, tabHeight, hover ? Theme.BTN_HOVER : Theme.BTN,
-				hover ? Theme.ACCENT : Theme.BORDER);
-		Font font = Minecraft.getInstance().font;
-		graphics.text(font, Text.tr("discbox.integration.music"), tabLeft + SIDEBAR_PAD, top + tabHeight / 3,
-				hover ? Theme.ACCENT : Theme.TEXT);
+		boolean hover = inside(mouseX / panelZoom, mouseY / panelZoom, tabLeft, top, width, tabHeight);
+		IntegrationTab.draw(graphics, tabLeft, top, width, tabHeight, hover);
 	}
 
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true, require = 0)
 	private void discbox$clickMusicTab(MouseButtonEvent event, boolean doubleClick,
 			CallbackInfoReturnable<Boolean> result) {
-		Panel panel = panel();
-		if (panel == null || event.button() != 1) {
+		if (!readPanel() || event.button() != 1) {
 			return;
 		}
-		int top = tabTop(panel);
+		int top = tabTop();
 		if (top == Integer.MIN_VALUE) {
 			return;
 		}
-		if (!inside(event.x() / panel.zoom(), event.y() / panel.zoom(), tabLeft, top,
+		if (!inside(event.x() / panelZoom, event.y() / panelZoom, tabLeft, top,
 				tabRight - tabLeft, tabHeight)) {
 			return;
 		}
-		DiscboxClient.openPlayer();
+		IntegrationTab.open();
 		result.setReturnValue(true);
 	}
 
 	/** Верх кнопки: сразу под последней вкладкой, но не ниже начала аватара. */
-	private int tabTop(Panel panel) {
+	private int tabTop() {
 		if (lastTop == Integer.MIN_VALUE || tabStep <= 0) {
 			report("вкладки IntegrationMod не найдены");
 			return Integer.MIN_VALUE;
 		}
 		int top = tabBottom + Math.max(0, tabStep - tabHeight);
-		if (top + tabHeight > panel.y() + panel.height() - AVATAR_H) {
+		if (top + tabHeight > panelY + panelHeight - AVATAR_H) {
 			report("под вкладками нет места — там аватар");
 			return Integer.MIN_VALUE;
 		}
@@ -135,16 +133,19 @@ abstract class IntegrationMenuMixin {
 	}
 
 	/** Панель и зум их экрана: одно чтение отражения на вызов. */
-	private Panel panel() {
+	private boolean readPanel() {
 		if (!ensureFields()) {
-			return null;
+			return false;
 		}
 		try {
-			return new Panel(fields[0].getInt(this), fields[1].getInt(this),
-					fields[2].getInt(this), fields[3].getFloat(this));
+			panelX = fields[0].getInt(this);
+			panelY = fields[1].getInt(this);
+			panelHeight = fields[2].getInt(this);
+			panelZoom = fields[3].getFloat(this);
+			return true;
 		} catch (IllegalAccessException | RuntimeException error) {
 			failed = true;
-			return null;
+			return false;
 		}
 	}
 
@@ -171,9 +172,5 @@ abstract class IntegrationMenuMixin {
 
 	private static boolean inside(double mouseX, double mouseY, int x, int y, int w, int h) {
 		return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
-	}
-
-	/** Левый верх, высота и зум панели меню IntegrationMod. */
-	private record Panel(int x, int y, int height, float zoom) {
 	}
 }

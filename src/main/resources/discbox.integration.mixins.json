@@ -1,9 +1,9 @@
 {
 	"required": false,
 	"minVersion": "0.8",
-	"package": "dev.danik.discbox.client",
+	"package": "dev.danik.discbox.mixin",
 	"compatibilityLevel": "JAVA_25",
-	"plugin": "dev.danik.discbox.client.IntegrationMixinPlugin",
+	"plugin": "dev.danik.discbox.IntegrationMixinPlugin",
 	"client": [
 		"IntegrationMenuMixin"
 	],
