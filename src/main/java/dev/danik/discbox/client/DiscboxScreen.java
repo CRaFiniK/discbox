@@ -397,7 +397,7 @@ public final class DiscboxScreen extends Screen {
 		Theme.divider(graphics, x, y + 24, panelW);
 		graphics.text(font, "discbox", x + PAD, y + 9, Theme.TITLE, Theme.shadow());
 
-		if (lyricsIdle()) {
+		if (lyricsInList()) {
 			// мышь давно стоит: вместо списка — текст песни, как было до отдельного окна
 			Theme.well(graphics, trackList.x(), trackList.y(), trackList.width(), trackList.height());
 			LyricsWindow.renderList(graphics, trackList.x(), trackList.y(), trackList.width(),
@@ -429,11 +429,11 @@ public final class DiscboxScreen extends Screen {
 	}
 
 	/**
-	 * Текст песни вместо списка: только если отдельного окна текста нет (его
-	 * выключили или скрыт весь HUD) и мышь давно не двигалась. Любое движение
-	 * мыши возвращает список — он важнее.
+	 * Текст песни вместо списка: отдельного окна на экране нет (его выключили
+	 * или скрыт весь HUD), текст уже пришёл и мышь давно не двигалась. Любое
+	 * движение мыши возвращает список — он важнее.
 	 */
-	private boolean lyricsIdle() {
+	private boolean lyricsInList() {
 		DiscboxConfig config = DiscboxConfig.get();
 		if (config.lyricsWindow && !config.hudHidden) {
 			return false;
@@ -535,6 +535,12 @@ public final class DiscboxScreen extends Screen {
 			return true;
 		}
 
+		if (lyricsInList()
+				&& inside(mx, my, trackList.x(), trackList.y(), trackList.width(), trackList.height())) {
+			// список накрыт текстом: клик по невидимым строкам ничего не делает
+			return true;
+		}
+
 		if (hasMoreResults() && trackList.footerHit(mx, my)) {
 			// повторяем тот же запрос: сервис отдаст следующую страницу
 			if (searchField != null) {
@@ -600,7 +606,8 @@ public final class DiscboxScreen extends Screen {
 			applyVolume(PlayerController.get().volume() + (float) Math.signum(vertical) * 0.05f);
 			return true;
 		}
-		if (inside(mouseX, mouseY, trackList.x(), trackList.y(), trackList.width(), trackList.height())) {
+		if (!lyricsInList()
+				&& inside(mouseX, mouseY, trackList.x(), trackList.y(), trackList.width(), trackList.height())) {
 			trackList.scrollBy(-(int) Math.signum(vertical), currentTracks().size());
 			return true;
 		}
@@ -1042,6 +1049,9 @@ public final class DiscboxScreen extends Screen {
 	/** Правый клик по строке: меню действий, а не мгновенное действие. */
 	private boolean openTrackMenu(double mouseX, double mouseY) {
 		closeMenus();
+		if (lyricsInList()) {
+			return false; // вместо списка текст: меню трека открывать не от чего
+		}
 		List<MusicTrack> tracks = currentTracks();
 		int row = trackList.rowAt(mouseX, mouseY, tracks.size());
 		if (row < 0) {

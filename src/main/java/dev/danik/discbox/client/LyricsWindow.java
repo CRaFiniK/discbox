@@ -27,7 +27,8 @@ import java.util.List;
  * держать подсветку всю паузу.</p>
  *
  * <p>Окно можно убрать совсем — клавишей (см. {@code key.discbox.lyrics}) или
- * флагом {@code lyricsWindow} в {@code config/discbox.json}.</p>
+ * флагом {@code lyricsWindow} в {@code config/discbox.json}; тогда текст после
+ * простоя мыши показывается прямо в списке плеера ({@link #renderList}).</p>
  */
 final class LyricsWindow {
 	private static final int MIN_WIDTH = 120;
@@ -177,8 +178,7 @@ final class LyricsWindow {
 		double position = PlayerController.get().displayPositionSeconds();
 		int current = currentIndex(position);
 		linePosition += (current - linePosition) * SLIDE_STEP;
-		double sung = lineProgress(position, current);
-		int sungChars = (int) Math.round(lines.get(current).text().length() * sung);
+		int sungChars = sungChars(position, current);
 		// в долгом проигрыше строка уже спета — гасим её, чтобы не «горела» в тишине
 		float currentAlpha = inSilence(position, current) ? SILENCE_DIM : 1f;
 
@@ -190,56 +190,21 @@ final class LyricsWindow {
 		int reach = (int) Math.ceil(half) + 1;
 		int from = Math.max(0, current - reach);
 		int to = Math.min(lines.size() - 1, current + reach);
-		int count = to - from + 1;
-		Piece[][] parts = new Piece[count][];
-		for (int index = 0; index < count; index++) {
-			parts[index] = pieces(font, lines.get(from + index).text(), textWidth);
-		}
+		Piece[][] parts = pieces(font, from, to, textWidth);
 		// текущая строка по центру, остальные — над и под ней; пока linePosition
 		// догоняет current, весь блок ещё сдвинут на долю пути
-		int cur = current - from;
-		int[] tops = new int[count];
-		tops[cur] = centerY - parts[cur].length * ROW_H / 2
-				+ Math.round((current - linePosition) * ROW_H);
-		for (int index = cur + 1; index < count; index++) {
-			tops[index] = tops[index - 1] + parts[index - 1].length * ROW_H;
-		}
-		for (int index = cur - 1; index >= 0; index--) {
-			tops[index] = tops[index + 1] - parts[index].length * ROW_H;
+		int[] tops = rowTops(parts, current - from,
+				centerY + Math.round((current - linePosition) * ROW_H));
+		float[] alphas = new float[parts.length];
+		for (int index = 0; index < parts.length; index++) {
+			// к краям строки гаснут: видно, что текст продолжается за рамкой
+			float distance = Math.abs(from + index - linePosition);
+			alphas[index] = distance > half ? 0f : alpha * (1f - distance / (half + 1f));
 		}
 
 		graphics.enableScissor(left, y + 2, left + textWidth, y + height - 2);
-		for (int index = from; index <= to; index++) {
-			float distance = Math.abs(index - linePosition);
-			if (distance > half) {
-				continue;
-			}
-			// к краям строки гаснут: видно, что текст продолжается за рамкой
-			float rowAlpha = alpha * (1f - distance / (half + 1f));
-			boolean isCurrent = index == current;
-			int color = index < current ? Theme.caption(Theme.TEXT_DIM) : Theme.caption(Theme.TEXT_FAINT);
-			Piece[] line = parts[index - from];
-			for (int row = 0; row < line.length; row++) {
-				Piece piece = line[row];
-				int textY = tops[index - from] + row * ROW_H + ROW_H / 2 - 4;
-				// по центру окна: карточка читается ровнее, чем прижатая влево
-				int textX = left + Math.max(0, (textWidth - font.width(piece.text())) / 2);
-				if (!isCurrent) {
-					graphics.text(font, piece.text(), textX, textY, Theme.alpha(color, rowAlpha));
-					continue;
-				}
-				// у текущей строки от соседей отличается только заливка
-				graphics.text(font, piece.text(), textX, textY,
-						Theme.alpha(Theme.caption(Theme.TEXT_DIM), rowAlpha * currentAlpha));
-				int filled = sungWidth(font, piece, sungChars);
-				if (filled > 0) {
-					graphics.enableScissor(textX, textY - 1, textX + filled, textY + ROW_H - 2);
-					graphics.text(font, piece.text(), textX, textY,
-							Theme.alpha(Theme.ACCENT, rowAlpha * currentAlpha), Theme.shadow());
-					graphics.disableScissor();
-				}
-			}
-		}
+		drawRows(graphics, font, parts, tops, from, current, left, textWidth, sungChars,
+				currentAlpha, alphas);
 		graphics.disableScissor();
 	}
 
@@ -259,58 +224,85 @@ final class LyricsWindow {
 		Font font = Minecraft.getInstance().font;
 		int textWidth = Math.max(20, width - PAD * 2);
 		int left = x + PAD;
-		int rows = Math.max(1, Math.min(MAX_ROWS + 4, (height - PAD) / ROW_H));
+		// столько строк текст занимает в списке: перенос на две тоже учитывается
+		int rows = Math.max(1, (height - PAD) / ROW_H);
 		double position = PlayerController.get().displayPositionSeconds();
 		int current = currentIndex(position);
-		int sungChars = (int) Math.round(lines.get(current).text().length()
-				* lineProgress(position, current));
-		float currentAlpha = inSilence(position, current) ? SILENCE_DIM : 1f;
-
 		int from = Math.max(0, current - rows / 2);
 		int to = Math.min(lines.size() - 1, from + rows - 1);
 		from = Math.max(0, to - rows + 1);
-		int count = to - from + 1;
-		Piece[][] parts = new Piece[count][];
-		for (int index = 0; index < count; index++) {
+		Piece[][] parts = pieces(font, from, to, textWidth);
+		int[] tops = rowTops(parts, current - from, y + height / 2);
+		graphics.enableScissor(left, y + 2, left + textWidth, y + height - 2);
+		drawRows(graphics, font, parts, tops, from, current, left, textWidth,
+				sungChars(position, current), inSilence(position, current) ? SILENCE_DIM : 1f, null);
+		graphics.disableScissor();
+	}
+
+	/** Сколько символов текущей строки уже спето — от этого идёт заливка. */
+	private static int sungChars(double position, int current) {
+		return (int) Math.round(lines.get(current).text().length() * lineProgress(position, current));
+	}
+
+	/** Экранные строки строк с {@code from} по {@code to}: один расчёт на кадр. */
+	private static Piece[][] pieces(Font font, int from, int to, int textWidth) {
+		Piece[][] parts = new Piece[to - from + 1][];
+		for (int index = 0; index < parts.length; index++) {
 			parts[index] = pieces(font, lines.get(from + index).text(), textWidth);
 		}
-		// текущая строка по центру области, соседние — вокруг неё
-		int cur = current - from;
-		int centerY = y + height / 2;
-		int[] tops = new int[count];
+		return parts;
+	}
+
+	/** Верх каждой строки: текущая по центру, остальные — стопкой над и под ней. */
+	private static int[] rowTops(Piece[][] parts, int cur, int centerY) {
+		int[] tops = new int[parts.length];
 		tops[cur] = centerY - parts[cur].length * ROW_H / 2;
-		for (int index = cur + 1; index < count; index++) {
+		for (int index = cur + 1; index < parts.length; index++) {
 			tops[index] = tops[index - 1] + parts[index - 1].length * ROW_H;
 		}
 		for (int index = cur - 1; index >= 0; index--) {
 			tops[index] = tops[index + 1] - parts[index].length * ROW_H;
 		}
+		return tops;
+	}
 
-		graphics.enableScissor(left, y + 2, left + textWidth, y + height - 2);
-		for (int index = 0; index < count; index++) {
-			Piece[] line = parts[index];
+	/**
+	 * Рисует готовые экранные строки. Соседние идут с прозрачностью из
+	 * {@code alphas} ({@code null} — целиком), текущая заливается по спетым символам.
+	 */
+	private static void drawRows(GuiGraphicsExtractor graphics, Font font, Piece[][] parts, int[] tops,
+			int from, int current, int left, int textWidth, int sungChars, float currentAlpha,
+			float[] alphas) {
+		for (int index = 0; index < parts.length; index++) {
+			float rowAlpha = alphas == null ? 1f : alphas[index];
+			if (rowAlpha <= 0f) {
+				continue;
+			}
 			boolean isCurrent = from + index == current;
-			int color = from + index <= current ? Theme.caption(Theme.TEXT_DIM)
-					: Theme.caption(Theme.TEXT_FAINT);
+			// прошедшие строки чуть темнее будущих: видно, где идёт песня
+			int color = from + index < current
+					? Theme.caption(Theme.TEXT_DIM) : Theme.caption(Theme.TEXT_FAINT);
+			Piece[] line = parts[index];
 			for (int row = 0; row < line.length; row++) {
 				Piece piece = line[row];
 				int textY = tops[index] + row * ROW_H + ROW_H / 2 - 4;
 				int textX = left + Math.max(0, (textWidth - font.width(piece.text())) / 2);
 				if (!isCurrent) {
-					graphics.text(font, piece.text(), textX, textY, color);
+					graphics.text(font, piece.text(), textX, textY, Theme.alpha(color, rowAlpha));
 					continue;
 				}
-				graphics.text(font, piece.text(), textX, textY, Theme.alpha(color, currentAlpha));
+				// у текущей строки от соседей отличается только заливка
+				graphics.text(font, piece.text(), textX, textY,
+						Theme.alpha(Theme.caption(Theme.TEXT_DIM), rowAlpha * currentAlpha));
 				int filled = sungWidth(font, piece, sungChars);
 				if (filled > 0) {
 					graphics.enableScissor(textX, textY - 1, textX + filled, textY + ROW_H - 2);
 					graphics.text(font, piece.text(), textX, textY,
-							Theme.alpha(Theme.ACCENT, currentAlpha), Theme.shadow());
+							Theme.alpha(Theme.ACCENT, rowAlpha * currentAlpha), Theme.shadow());
 					graphics.disableScissor();
 				}
 			}
 		}
-		graphics.disableScissor();
 	}
 
 	/**
