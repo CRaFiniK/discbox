@@ -92,6 +92,7 @@ public final class MusicPanel {
 		// очередь: строки, прокрутка и попадания — из общего списка плеера
 		int listY = y + HEADER_H;
 		list.setWell(false);
+		list.setFrame(true);
 		list.layout(x, listY, w, Math.max(TrackList.ROW_H * 2, contentBottom - listY - 4));
 		list.draw(graphics, font, queue, player.displayTrack(), mouseX, mouseY,
 				Text.tr("discbox.queue.empty"));

@@ -28,7 +28,11 @@ public final class IntegrationChat {
 	private static final int SIDEBAR_W = 142;
 	private static final int INPUT_BOX_H = 28;
 	private static final int POPUP_W = 170;
-	private static final int ITEM_H = 20;
+	/** Их выпадающий список: верх на 66 px выше поля, кнопки в 4 px от краёв. */
+	private static final int POPUP_TOP = 66;
+	private static final int POPUP_PAD = 4;
+	/** Высота кнопки в их списке. */
+	private static final int ITEM_H = 16;
 	/** Сколько последних сообщений смотреть и сколько живёт приглашение. */
 	private static final int SCAN = 8;
 	private static final long INVITE_TTL_MS = 10 * 60 * 1000L;
@@ -67,10 +71,10 @@ public final class IntegrationChat {
 		int mx = x + SIDEBAR_W + 1;
 		int bx = mx + 10;
 		int fy = y + h - INPUT_BOX_H;
-		boxX = bx;
-		// наш пункт стоит над их плашкой, а не поверх её кнопок
-		boxY = fy - 66 - ITEM_H - 1;
-		boxW = POPUP_W;
+		// наш пункт — первая кнопка их списка: те же поля, высота и ширина
+		boxX = bx + POPUP_PAD;
+		boxY = fy - POPUP_TOP - POPUP_PAD - ITEM_H;
+		boxW = POPUP_W - POPUP_PAD * 2;
 		boxH = ITEM_H;
 		// на узком окне плашка залезает на переписку — тогда не рисуем
 		if (boxY < y + 37) {
@@ -83,15 +87,25 @@ public final class IntegrationChat {
 			return;
 		}
 		Font font = Minecraft.getInstance().font;
+		int px = boxX - POPUP_PAD;
+		int py = boxY + boxH + POPUP_PAD;
+		// продолжаем их плашку вверх: та же карточка и рамка, без щели между ними
+		graphics.fill(px, py - POPUP_PAD - ITEM_H - POPUP_PAD, px + POPUP_W, py, Theme.HEADER);
+		graphics.fill(px, py - POPUP_PAD - ITEM_H - POPUP_PAD,
+				px + POPUP_W, py - POPUP_PAD - ITEM_H - POPUP_PAD + 1, Theme.BORDER);
+		graphics.fill(px, py - POPUP_PAD - ITEM_H - POPUP_PAD, px + 1, py, Theme.BORDER);
+		graphics.fill(px + POPUP_W - 1, py - POPUP_PAD - ITEM_H - POPUP_PAD,
+				px + POPUP_W, py, Theme.BORDER);
 		boolean hover = over(mouseX, mouseY);
-		Theme.panel(graphics, boxX, boxY, boxW, boxH, hover ? Theme.BTN_HOVER : Theme.HEADER,
+		Theme.panel(graphics, boxX, boxY, boxW, boxH, hover ? Theme.BTN_HOVER : Theme.BTN,
 				hover ? Theme.ACCENT : Theme.BORDER);
 		if (hover) {
 			graphics.fill(boxX + 1, boxY + 1, boxX + boxW - 1, boxY + boxH - 1,
 					Theme.alpha(Theme.ACCENT, 0.14f));
 		}
-		String label = Text.fit(font, Text.tr("discbox.party.chat.invite"), boxW - 10);
-		graphics.text(font, label, boxX + 5, boxY + (boxH - 8) / 2, Theme.TEXT, Theme.shadow());
+		String label = Text.fit(font, Text.tr("discbox.party.chat.invite"), boxW - 6);
+		graphics.text(font, label, boxX + (boxW - font.width(label)) / 2,
+				boxY + (boxH - 8) / 2, Theme.TEXT, false);
 	}
 
 	/** Клик по нашему пункту: начинаем раздачу и отправляем код в переписку. */

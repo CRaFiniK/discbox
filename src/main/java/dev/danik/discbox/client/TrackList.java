@@ -43,10 +43,16 @@ final class TrackList {
 	private boolean footer;
 	/** Тёмная подложка списка: в меню IntegrationMod её нет, строки лежат на фоне. */
 	private boolean well = true;
+	/** Тонкая рамка вокруг списка без заливки: держит треки в общем блоке. */
+	private boolean frame;
 
 	/** Подложка включается и выключается без пересоздания списка. */
 	void setWell(boolean value) {
 		this.well = value;
+	}
+
+	void setFrame(boolean value) {
+		this.frame = value;
 	}
 
 	/** Раскладывает список в заданном прямоугольнике и подгоняет число строк. */
@@ -130,6 +136,12 @@ final class TrackList {
 		// тёмный «слот» пака: тело списка утоплено в панель
 		if (well) {
 			Theme.well(graphics, x, y, w, h);
+		} else if (frame) {
+			// только контур: фон остаётся фоном меню, без чёрной заливки
+			graphics.fill(x, y, x + w, y + 1, Theme.BORDER);
+			graphics.fill(x, y + h - 1, x + w, y + h, Theme.BORDER);
+			graphics.fill(x, y, x + 1, y + h, Theme.BORDER);
+			graphics.fill(x + w - 1, y, x + w, y + h, Theme.BORDER);
 		}
 		boolean scrollable = tracks.size() > visibleRows;
 		// справа оставляем полосу под бегунок: иначе он ложится на время и сердечко

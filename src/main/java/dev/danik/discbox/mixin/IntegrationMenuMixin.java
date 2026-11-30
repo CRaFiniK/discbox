@@ -40,7 +40,7 @@ abstract class IntegrationMenuMixin {
 	/** Сколько пикселей снизу панели занято аватаром: под ним кнопку не ставим. */
 	private static final int AVATAR_H = 28;
 
-	private static final String[] FIELD_NAMES = {"ox", "oy", "pw", "ph", "zoom"};
+	private static final String[] FIELD_NAMES = {"ox", "oy", "pw", "ph", "zoom", "pointerX", "pointerY"};
 	private static Field[] fields;
 	private static boolean failed;
 	private static boolean warned;
@@ -52,6 +52,9 @@ abstract class IntegrationMenuMixin {
 	private int dw;
 	private int dh;
 	private float dzoom = 1f;
+	/** Мышь в их координатах: они сами переводят её в отрисовке. */
+	private double dmx;
+	private double dmy;
 
 	private final MusicPanel music = new MusicPanel();
 	private int tabLeft = Integer.MIN_VALUE;
@@ -82,17 +85,24 @@ abstract class IntegrationMenuMixin {
 		tabHeight = y2 - y1;
 	}
 
-	/** Рисуем внутри их матрицы: иначе при их масштабе кнопка уедет и уменьшится. */
-	@Inject(method = "extractRenderState", at = @At(value = "INVOKE",
-			target = "Lorg/joml/Matrix3x2fStack;popMatrix()Lorg/joml/Matrix3x2fStack;",
-			shift = At.Shift.BEFORE), require = 0)
+	/**
+	 * Рисуем после их кадра: хук на каждый {@code popMatrix} повторял панель в чужих
+	 * матрицах — отсюда чёрные прямоугольники и уехавшая кнопка. Масштаб применяем
+	 * сами, а мышь их метод уже перевёл в свои координаты.
+	 */
+	@Inject(method = "extractRenderState", at = @At("RETURN"), require = 0)
 	private void discbox$drawMusic(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta,
 			CallbackInfo info) {
 		if (!read()) {
 			return;
 		}
-		double mx = mouseX / dzoom;
-		double my = mouseY / dzoom;
+		graphics.pose().pushMatrix();
+		graphics.pose().scale(dzoom, dzoom);
+		discbox$musicOverlay(graphics, dmx, dmy);
+		graphics.pose().popMatrix();
+	}
+
+	private void discbox$musicOverlay(GuiGraphicsExtractor graphics, double mx, double my) {
 		boolean selected = IntegrationLook.tabIs(IntegrationLook.MUSIC_TAB);
 		int top = tabTop();
 		if (top != Integer.MIN_VALUE) {
@@ -261,6 +271,8 @@ abstract class IntegrationMenuMixin {
 			dw = fields[2].getInt(this);
 			dh = fields[3].getInt(this);
 			dzoom = fields[4].getFloat(this);
+			dmx = fields[5].getInt(this);
+			dmy = fields[6].getInt(this);
 			return true;
 		} catch (IllegalAccessException | RuntimeException error) {
 			failed = true;
