@@ -47,6 +47,8 @@ public final class DiscboxScreen extends Screen {
 	private static final String[][] TAB_ICONS = {
 			MenuShell.ICON_LIST, MenuShell.ICON_NOTE, MenuShell.ICON_QUEUE, MenuShell.ICON_GEAR};
 	private static final int PAD = 8;
+	/** Сколько едет плашка выделения при переключении вкладки. */
+	private static final long TAB_SLIDE_NS = 140_000_000L;
 	/** Обложка в блоке «сейчас играет». */
 	private static final int NOW_COVER = 38;
 	/** В 26.3 кнопки мыши нумеруются с единицы: левая — 1 (так же проверяет AbstractWidget). */
@@ -99,9 +101,8 @@ public final class DiscboxScreen extends Screen {
 	private final ContextMenu providerMenu = new ContextMenu();
 	private final ContextMenu settingsMenu = new ContextMenu();
 	private final ContextMenu trackMenu = new ContextMenu();
-	/** Настройки за одной кнопкой: эквалайзер, очередь, цвета мода, токен или папка. */
+	/** Настройки за одной кнопкой: эквалайзер, очередь и цвета мода. */
 	private List<ContextMenu.Item> settingsItems = List.of();
-	/** Строка токена спрятана, пока сервис уже настроен; открывается кнопкой с ключом. */
 	private List<MusicProvider> providerChoices = List.of();
 
 	/** Список треков живёт в своём классе: строки, прокрутка, попадания мыши. */
@@ -157,8 +158,7 @@ public final class DiscboxScreen extends Screen {
 	private boolean draggingVolume;
 	/** init() уже отработал: при пересборке виджетов прокрутку не сбрасываем. */
 	private boolean laidOut;
-	/** Положение плашки выбранной вкладки: при переключении плавно едет. */
-	private float tabSlide = TAB_LIST;
+	/** Откуда плашка вкладки едет и когда тронулась; -1 — уже стоит на месте. */
 	private float tabSlideFrom = -1f;
 	private long tabSlideAt;
 	private static boolean open;
@@ -285,12 +285,11 @@ public final class DiscboxScreen extends Screen {
 
 		// --- токен живёт на вкладке настроек, поэтому поиск начинается сразу под шапкой
 		tokenField = null;
-		int rowY = panelY + 30;
 
 		// --- строка поиска: [поле] [×] [лупа] [Моя волна] [библиотека]
 		// на узкой панели «Волна» становится иконкой, а «×» убирается: иначе поле
 		// поиска сжимается до нечитаемых 20 px
-		searchFieldY = rowY;
+		searchFieldY = panelY + 30;
 		// одно место для избранного, «мне нравится» и плейлистов — кнопка «Библиотека»
 		libX = contentX + contentW - 26;
 		boolean compact = contentW < 300;
@@ -473,7 +472,6 @@ public final class DiscboxScreen extends Screen {
 			case TAB_SETTINGS -> paintSettings(graphics, mouseX, mouseY);
 			default -> paintList(graphics, player, mouseX, mouseY);
 		}
-		drawTabFade(graphics);
 		drawNowPlaying(graphics, player);
 		drawVolume(graphics, mouseX, mouseY, player);
 
@@ -558,8 +556,8 @@ public final class DiscboxScreen extends Screen {
 		if (index < 0 || index >= TAB_COUNT || index == tab) {
 			return;
 		}
-		// плашка выделения стартует от текущего положения, а не прыгает
-		tabSlideFrom = tabSlide;
+		// плашка едет от текущего положения, даже если прошлый переезд не закончен
+		tabSlideFrom = tabSlide();
 		tabSlideAt = System.nanoTime();
 		tab = index;
 		closeMenus();
@@ -571,34 +569,19 @@ public final class DiscboxScreen extends Screen {
 		rebuildWidgets();
 	}
 
-	/** Положение плашки выделения между вкладками: 140 мс с замедлением. */
+	/** Положение плашки выделения между вкладками; -1 от старта — стоит на месте. */
 	private float tabSlide() {
 		if (tabSlideFrom < 0f) {
 			return tab;
 		}
-		float p = Math.min(1f, (System.nanoTime() - tabSlideAt) / 140_000_000f);
-		float eased = 1f - (1f - p) * (1f - p) * (1f - p);
-		tabSlide = tabSlideFrom + (tab - tabSlideFrom) * eased;
-		if (p >= 1f) {
+		float t = Math.min(1f, (System.nanoTime() - tabSlideAt) / (float) TAB_SLIDE_NS);
+		if (t >= 1f) {
 			tabSlideFrom = -1f;
-			tabSlide = tab;
+			return tab;
 		}
-		return tabSlide;
-	}
-
-	/** Короткое проявление содержимого новой вкладки из фона панели. */
-	private void drawTabFade(GuiGraphicsExtractor graphics) {
-		if (tabSlideFrom < 0f) {
-			return;
-		}
-		float p = Math.min(1f, (System.nanoTime() - tabSlideAt) / 140_000_000f);
-		float alpha = (1f - p) * (1f - p) * 0.85f;
-		if (alpha <= 0f) {
-			return;
-		}
-		int contentX = MenuShell.contentX(panelX);
-		graphics.fill(contentX, panelY + 28, contentX + MenuShell.contentW(panelW), nowTitleY - 6,
-				Theme.alpha(Theme.BG, alpha));
+		// ease-out: трогается быстро и мягко встаёт на новое место
+		float left = 1f - t;
+		return tabSlideFrom + (tab - tabSlideFrom) * (1f - left * left * left);
 	}
 
 	/** Проявление и уход текста: четверть секунды, чтобы подмен не был рывком. */

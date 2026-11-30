@@ -146,7 +146,7 @@ final class MenuShell {
 		// тела вкладок без выделения: плашка рисуется одна, поверх них
 		for (int i = 0; i < labels.length; i++) {
 			tab(graphics, font, panelX + TAB_X, panelY + TAB_Y + i * TAB_STEP, labels[i], icons[i],
-					false, i == hovered);
+					i == hovered);
 		}
 		int plateY = panelY + TAB_Y + Math.round(slide * TAB_STEP);
 		Theme.panel(graphics, panelX + TAB_X, plateY, TAB_W, TAB_H, Theme.BTN, Theme.ACCENT);
@@ -159,17 +159,13 @@ final class MenuShell {
 				panelY + TAB_Y + selected * TAB_STEP + (TAB_H - 8) / 2, Theme.ACCENT, false);
 	}
 
+	/** Тело вкладки: выделение рисует {@link #sidebar} отдельной плашкой. */
 	static void tab(GuiGraphicsExtractor graphics, Font font, int x, int y, String label, String[] icon,
-			boolean selected, boolean hover) {
-		// как их вкладка: плашка btn в рамке line, выбранная — рамка акцента и подсветка
-		int body = hover && !selected ? Theme.BTN_HOVER : Theme.BTN;
-		Theme.panel(graphics, x, y, TAB_W, TAB_H, body, selected ? Theme.ACCENT : Theme.EDGE);
-		if (selected) {
-			graphics.fill(x + 1, y + 1, x + TAB_W - 1, y + TAB_H - 1, Theme.alpha(Theme.ACCENT, 0.45f));
-		}
-		int tint = selected ? Theme.ACCENT : Theme.TEXT_DIM;
-		icon(graphics, icon, x + 6, y + 6, tint);
-		graphics.text(font, Text.fit(font, label, TAB_W - 30), x + 22, y + (TAB_H - 8) / 2, tint, false);
+			boolean hover) {
+		Theme.panel(graphics, x, y, TAB_W, TAB_H, hover ? Theme.BTN_HOVER : Theme.BTN, Theme.EDGE);
+		icon(graphics, icon, x + 6, y + 6, Theme.TEXT_DIM);
+		graphics.text(font, Text.fit(font, label, TAB_W - 30), x + 22, y + (TAB_H - 8) / 2,
+				Theme.TEXT_DIM, false);
 	}
 
 	/** Иконка из строк: '#' — пиксель, '.' — пусто. */

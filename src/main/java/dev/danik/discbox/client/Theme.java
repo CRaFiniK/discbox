@@ -68,6 +68,12 @@ final class Theme {
 			{0x44519B, 0xC6C6C6, 0xC9C9C9, 0x2E2E2E, 0xD2D2D2},
 			{0x44519B, 0xC6C6C6, 0x6F6F6F, 0x3F3F3F, 0xC6C6C6},
 	};
+	/** Куда переезжает каждая из старых палитр: {старая, новая}. */
+	private static final int[][][] LEGACY_WAYS = {
+			{LEGACY_DARK, FENNI}, {LEGACY_INDIGO, FENNI}, {LEGACY, FENNI},
+			{LEGACY_LIGHT_VALUES, SNOW}, {LEGACY_GTA_VALUES, GRAPHITE},
+			{LEGACY_LIGHT[0], SNOW}, {LEGACY_LIGHT[1], SNOW}, {LEGACY_LIGHT[2], SNOW},
+	};
 
 	private static final Map<String, Integer> VALUES = new LinkedHashMap<>();
 	/** Свои цвета: к ним плеер вернётся, когда IntegrationMod выключен. */
@@ -251,41 +257,42 @@ final class Theme {
 		for (int i = 0; i < NAMES.length; i++) {
 			Integer stored = saved == null ? null : saved.get(NAMES[i]);
 			int value = stored == null ? FENNI[i] : (stored & 0xFFFFFF);
-			// старое значение по умолчанию — значит, цвет не меняли: после смены
-			// стиля он должен перейти на новый, иначе у игрока останется прежняя палитра
-			if (value == LEGACY[i] || value == LEGACY_DARK[i] || value == LEGACY_INDIGO[i]) {
-				value = FENNI[i];
-			} else if (value == LEGACY_LIGHT_VALUES[i] || value == LEGACY_GTA_VALUES[i]) {
-				value = value == LEGACY_LIGHT_VALUES[i] ? SNOW[i] : GRAPHITE[i];
-			} else {
-				for (int[] preset : LEGACY_LIGHT) {
-					if (value == preset[i]) {
-						value = SNOW[i];
-						break;
-					}
-				}
-			}
-			VALUES.put(NAMES[i], value);
+			VALUES.put(NAMES[i], migrated(i, value));
 		}
 		apply();
 		presetId = detectPreset();
 	}
 
+	/**
+	 * Цвет, совпавший со старым значением, пользователь не выбирал: он уходит на
+	 * соответствующий цвет нового пресета. Подобранный вручную остаётся как есть.
+	 */
+	private static int migrated(int index, int value) {
+		for (int[][] way : LEGACY_WAYS) {
+			if (value == way[0][index]) {
+				return way[1][index];
+			}
+		}
+		return value;
+	}
+
 	/** Совпадают ли текущие цвета с одним из пресетов; иначе {@code null}. */
 	private static String detectPreset() {
 		for (int preset = 0; preset < PRESETS.length; preset++) {
-			boolean same = true;
-			for (int i = 0; i < NAMES.length; i++) {
-				if (get(NAMES[i]) != PRESETS[preset][i]) {
-					same = false;
-					break;
-				}
-			}
-			if (same) {
+			if (samePalette(PRESETS[preset])) {
 				return PRESET_IDS[preset];
 			}
 		}
 		return null;
+	}
+
+	private static boolean samePalette(int[] palette) {
+		for (int i = 0; i < NAMES.length; i++) {
+			if (get(NAMES[i]) != palette[i]) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** Текущая палитра для сохранения в конфиг. */
