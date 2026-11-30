@@ -67,6 +67,10 @@ final class Theme {
 	};
 
 	private static final Map<String, Integer> VALUES = new LinkedHashMap<>();
+	/** Свои цвета: к ним плеер вернётся, когда IntegrationMod выключен. */
+	private static final Map<String, Integer> OWN = new LinkedHashMap<>();
+	/** На экране чужая палитра — в конфиг она не попадает. */
+	private static boolean foreign;
 
 	/** Акцент — индиго отделки пака (меняется в теме). */
 	static int ACCENT;
@@ -159,27 +163,39 @@ final class Theme {
 			return;
 		}
 		VALUES.put(name, rgb & 0xFFFFFF);
+		if (foreign) {
+			// правка поверх чужой палитры — это снова свой цвет, его и сохраняем
+			OWN.put(name, rgb & 0xFFFFFF);
+		}
 		apply();
 	}
 
 	/** Сбрасывает палитру к исходной тёмной. */
 	static void reset() {
+		foreign = false;
 		applyValues(DARK_VALUES);
 	}
 
 	/** Готовая палитра целиком: тёмная или светлая. */
 	static void preset(boolean light) {
+		foreign = false;
 		applyValues(light ? LIGHT_VALUES : DARK_VALUES);
 	}
 
 	/** Палитра IntegrationMod: акцент, фон, кнопка, текст и подложка карточки. */
 	static void adopt(int accent, int bg, int button, int text, int hud) {
+		if (!foreign) {
+			OWN.clear();
+			OWN.putAll(VALUES);
+		}
+		foreign = true;
 		applyValues(new int[]{accent & 0xFFFFFF, bg & 0xFFFFFF, button & 0xFFFFFF,
 				text & 0xFFFFFF, hud & 0xFFFFFF});
 	}
 
 	/** Готовая палитра GTA. */
 	static void gta() {
+		foreign = false;
 		applyValues(GTA_VALUES);
 	}
 
@@ -189,10 +205,15 @@ final class Theme {
 			VALUES.put(NAMES[i], values[i]);
 		}
 		apply();
+		if (!foreign) {
+			OWN.clear();
+			OWN.putAll(VALUES);
+		}
 	}
 
 	/** Подхватывает сохранённые цвета из конфига (неизвестные ключи игнорируются). */
 	static void load(Map<String, Integer> saved) {
+		foreign = false;
 		VALUES.clear();
 		for (int i = 0; i < NAMES.length; i++) {
 			Integer stored = saved == null ? null : saved.get(NAMES[i]);
@@ -216,7 +237,8 @@ final class Theme {
 
 	/** Текущая палитра для сохранения в конфиг. */
 	static Map<String, Integer> snapshot() {
-		return new LinkedHashMap<>(VALUES);
+		// чужая палитра — только для показа: в discbox.json уходят свои цвета
+		return new LinkedHashMap<>(foreign ? OWN : VALUES);
 	}
 
 	static boolean light() {

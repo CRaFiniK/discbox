@@ -162,11 +162,17 @@ final class LyricsWindow {
 	 *                   чтобы окно встало к краю экрана
 	 */
 	static void render(GuiGraphicsExtractor graphics, int panelRight) {
+		render(graphics, panelRight, graphics.guiWidth(), graphics.guiHeight());
+	}
+
+	/**
+	 * Окно в координатах панели: при масштабе окна плеера размеры экрана тоже
+	 * делятся на него, иначе окно уезжало бы вправо за край.
+	 */
+	static void render(GuiGraphicsExtractor graphics, int panelRight, int guiWidth, int guiHeight) {
 		if (visibility <= 0.02f || lines.isEmpty()) {
 			return;
 		}
-		int guiWidth = graphics.guiWidth();
-		int guiHeight = graphics.guiHeight();
 		int width = width(guiWidth, panelRight);
 		int rows = rows(guiHeight);
 		int height = PAD * 2 + rows * ROW_H;
