@@ -351,10 +351,10 @@ final class LyricsWindow {
 			return 0; // спето всё до конца
 		}
 		double remaining = lines.get(next).seconds() - position;
-		if (remaining <= 0 || remaining > COUNTDOWN_MIN) {
+		if (remaining > COUNTDOWN_MIN) {
 			return 0;
 		}
-		return Math.max(1, (int) Math.ceil(remaining));
+		return (int) Math.ceil(remaining);
 	}
 
 	/**

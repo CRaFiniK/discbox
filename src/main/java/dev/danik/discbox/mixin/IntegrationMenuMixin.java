@@ -124,7 +124,7 @@ abstract class IntegrationMenuMixin {
 		double mx = event.x() / dzoom;
 		double my = event.y() / dzoom;
 		// пункт приглашения в их чате лежит над плашкой «плюса»
-		if (IntegrationChat.bind(this) && IntegrationChat.click(this, mx, my)) {
+		if (IntegrationChat.click(this, mx, my)) {
 			result.setReturnValue(true);
 			return;
 		}
@@ -144,21 +144,17 @@ abstract class IntegrationMenuMixin {
 		}
 	}
 
-	/** Геометрия их чата: по ней ставим приглашение над «плюсом» и ловим код. */
-	@Inject(method = "chat", at = @At("HEAD"), require = 0)
-	private void discbox$chatLayout(GuiGraphicsExtractor graphics, int x, int y, int w, int h,
-			int mouseX, int mouseY, float partial, CallbackInfo info) {
-		IntegrationChat.layout(x, y, w, h);
-		IntegrationChat.poll();
-	}
-
-	/** Рисуем приглашение после их плашки, чтобы оно легло сверху. */
+	/**
+	 * Рисуем приглашение после их плашки, чтобы оно легло сверху; геометрия
+	 * берётся из этого же вызова — клик ловит её на следующем кадре.
+	 */
 	@Inject(method = "chat", at = @At("RETURN"), require = 0)
 	private void discbox$chatDraw(GuiGraphicsExtractor graphics, int x, int y, int w, int h,
 			int mouseX, int mouseY, float partial, CallbackInfo info) {
 		if (!read()) {
 			return;
 		}
+		IntegrationChat.layout(x, y, w, h);
 		IntegrationChat.draw(graphics, this, mouseX / dzoom, mouseY / dzoom);
 	}
 

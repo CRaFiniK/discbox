@@ -169,12 +169,11 @@ public final class MusicPanel {
 		// полоса и значок — на одной осевой линии транспорта
 		volumeY = transportY + BTN_H / 2 - 1;
 		volumeW = Math.max(24, shuffleX - 12 - volumeX);
-		boolean volumeHover = overVolume(mouseX, mouseY);
+		boolean active = overVolume(mouseX, mouseY) || draggingVolume;
 		Icons.speaker(graphics, volumeIconX, transportY + BTN_H / 2 - 6, player.volume(),
-				volumeHover || draggingVolume ? Theme.ACCENT : Theme.TEXT_DIM);
+				active ? Theme.ACCENT : Theme.TEXT_DIM);
 		Theme.bar(graphics, volumeX, volumeY, volumeW, 3, player.volume(),
-				volumeHover || draggingVolume ? Theme.ACCENT : Theme.TEXT_DIM, Theme.TRACK,
-				volumeHover || draggingVolume);
+				active ? Theme.ACCENT : Theme.TEXT_DIM, Theme.TRACK, active);
 	}
 
 	private void button(GuiGraphicsExtractor graphics, int bx, int by, int bw, int bh, double mouseX, double mouseY) {
@@ -189,7 +188,7 @@ public final class MusicPanel {
 		// плашка у режима есть всегда: без неё значки висели в воздухе
 		boolean hover = inside(mouseX, mouseY, mx, my, 18, 18);
 		Theme.panel(graphics, mx, my, 18, 18, hover ? Theme.BTN_HOVER : Theme.BTN,
-				on ? Theme.ACCENT : (hover ? Theme.ACCENT : Theme.EDGE));
+				on || hover ? Theme.ACCENT : Theme.EDGE);
 		int color = on ? Theme.ACCENT : (hover ? Theme.TEXT : Theme.TEXT_DIM);
 		icon.draw(graphics, mx + 9, my + 9, color);
 	}

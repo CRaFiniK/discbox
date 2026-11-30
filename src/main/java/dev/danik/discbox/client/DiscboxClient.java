@@ -192,6 +192,7 @@ public final class DiscboxClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			nowPlayingHud.tick();
 			IntegrationLook.tick();
+			IntegrationChat.tick();
 			LyricsWindow.tick();
 			while (openKey.consumeClick()) {
 				openPlayer();
