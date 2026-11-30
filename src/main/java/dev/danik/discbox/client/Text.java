@@ -25,9 +25,18 @@ final class Text {
 	 * Масштаб тот же, поэтому шапки наших экранов читаются их шапками.
 	 */
 	static void title(GuiGraphicsExtractor graphics, Font font, String text, int x, int y, int color) {
+		scaled(graphics, font, text, x, y, 1.5f, color);
+	}
+
+	/**
+	 * Текст в заданном масштабе от левого верхнего угла. Ширина строки тоже
+	 * растёт, поэтому обрезать её надо по {@code maxWidth / scale}.
+	 */
+	static void scaled(GuiGraphicsExtractor graphics, Font font, String text, int x, int y,
+			float scale, int color) {
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x, y);
-		graphics.pose().scale(1.5f, 1.5f);
+		graphics.pose().scale(scale, scale);
 		graphics.text(font, text, 0, 0, color, false);
 		graphics.pose().popMatrix();
 	}

@@ -128,19 +128,35 @@ final class MenuShell {
 		return -1;
 	}
 
-	/** Сайдбар: подложка, вкладки и вертикальная линия от контента. */
+	/**
+	 * Сайдбар: подложка, вкладки и вертикальная линия от контента.
+	 *
+	 * <p>{@code slide} — положение выбранной вкладки в долях шага: при
+	 * переключении оно плавно едет от старой вкладки к новой, а плашка акцента
+	 * скользит вместе с ним. В покое оно равно номеру вкладки.</p>
+	 */
 	static void sidebar(GuiGraphicsExtractor graphics, Font font, int panelX, int panelY, int panelH,
-			int selected, int hovered, String[] labels, String[][] icons) {
+			int selected, float slide, int hovered, String[] labels, String[][] icons) {
 		int x = panelX + 1;
 		int y = panelY + 1;
 		int w = SIDEBAR - 1;
 		int h = panelH - 2;
 		graphics.fill(x, y, x + w, y + h, Theme.HEADER);
 		graphics.fill(x + w, y, x + w + 1, y + h, Theme.EDGE);
+		// тела вкладок без выделения: плашка рисуется одна, поверх них
 		for (int i = 0; i < labels.length; i++) {
 			tab(graphics, font, panelX + TAB_X, panelY + TAB_Y + i * TAB_STEP, labels[i], icons[i],
-					i == selected, i == hovered);
+					false, i == hovered);
 		}
+		int plateY = panelY + TAB_Y + Math.round(slide * TAB_STEP);
+		Theme.panel(graphics, panelX + TAB_X, plateY, TAB_W, TAB_H, Theme.BTN, Theme.ACCENT);
+		graphics.fill(panelX + TAB_X + 1, plateY + 1, panelX + TAB_X + TAB_W - 1, plateY + TAB_H - 1,
+				Theme.alpha(Theme.ACCENT, 0.45f));
+		// содержимое выбранной вкладки — поверх плашки, чтобы буквы не тонировались
+		icon(graphics, icons[selected], panelX + TAB_X + 6, panelY + TAB_Y + selected * TAB_STEP + 6,
+				Theme.ACCENT);
+		graphics.text(font, Text.fit(font, labels[selected], TAB_W - 30), panelX + TAB_X + 22,
+				panelY + TAB_Y + selected * TAB_STEP + (TAB_H - 8) / 2, Theme.ACCENT, false);
 	}
 
 	static void tab(GuiGraphicsExtractor graphics, Font font, int x, int y, String label, String[] icon,

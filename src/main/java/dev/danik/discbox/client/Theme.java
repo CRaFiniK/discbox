@@ -35,18 +35,21 @@ final class Theme {
 	private static final String[] NAMES = {ACCENT_KEY, BG_KEY, BUTTON_KEY, TEXT_KEY, HUD_KEY};
 
 	/**
-	 * Тёмная — тёмная тема IntegrationMod: индиго на сине-чёрном, кнопки на шаг
-	 * светлее фона, почти белый текст.
+	 * Четыре готовые темы IntegrationMod — ровно их палитры и их порядок:
+	 * «Фенни», «Графит», «Снег», «Туман». Пять значений: акцент, фон, кнопка,
+	 * текст и подложка карточки HUD; остальные оттенки выводятся правилами.
 	 */
-	private static final int[] DARK_VALUES = {0x6366F1, 0x0B1120, 0x1F2B47, 0xE8ECF6, 0x101828};
-	/**
-	 * Светлая — светлая тема IntegrationMod: насыщенный индиго на почти белом.
-	 * Кнопка тёмно-серая: палитра выводит подпись кнопки из фона, поэтому почти
-	 * белая кнопка дала бы нечитаемую белую подпись.
-	 */
-	private static final int[] LIGHT_VALUES = {0x4F46E5, 0xEEF1F9, 0x57617A, 0x0E1729, 0xFFFFFF};
-	/** GTA — третья тема IntegrationMod: розовый акцент на тёмно-сливовом фоне. */
-	private static final int[] GTA_VALUES = {0xFFB2C6, 0x111114, 0x2A2233, 0xFFF6F8, 0x15151F};
+	private static final int[] FENNI = {0x4FC3F7, 0x161A22, 0x222935, 0xEEF6FD, 0x0F1319};
+	private static final int[] GRAPHITE = {0x8AB4F8, 0x18181A, 0x27272B, 0xF2F2F0, 0x111113};
+	private static final int[] SNOW = {0x1477B8, 0xF6F9FC, 0xD3DDE8, 0x0F1B2A, 0xF0F4F9};
+	private static final int[] MIST = {0x156A9F, 0xE4EBF2, 0xBCCADA, 0x0E1A29, 0xE7EEF5};
+	private static final String[] PRESET_IDS = {"fenni", "graphite", "snow", "mist"};
+	private static final int[][] PRESETS = {FENNI, GRAPHITE, SNOW, MIST};
+
+	/** Прежние палитры: при загрузке переезжают на ближайший новый пресет. */
+	private static final int[] LEGACY_INDIGO = {0x6366F1, 0x0B1120, 0x1F2B47, 0xE8ECF6, 0x101828};
+	private static final int[] LEGACY_LIGHT_VALUES = {0x4F46E5, 0xEEF1F9, 0x57617A, 0x0E1729, 0xFFFFFF};
+	private static final int[] LEGACY_GTA_VALUES = {0xFFB2C6, 0x111114, 0x2A2233, 0xFFF6F8, 0x15151F};
 	/** Прежняя тёмная палитра: значения по умолчанию прошлых версий. */
 	private static final int[] LEGACY_DARK = {0xACADD4, 0x0E1117, 0x424751, 0xE9ECF2, 0x0E1117};
 	/**
@@ -71,6 +74,8 @@ final class Theme {
 	private static final Map<String, Integer> OWN = new LinkedHashMap<>();
 	/** На экране чужая палитра — в конфиг она не попадает. */
 	private static boolean foreign;
+	/** Идентификатор выбранного пресета или {@code null}, если цвета свои. */
+	private static String presetId;
 
 	/** Акцент — индиго отделки пака (меняется в теме). */
 	static int ACCENT;
@@ -165,6 +170,8 @@ final class Theme {
 			return;
 		}
 		VALUES.put(name, rgb & 0xFFFFFF);
+		// подобрали вручную — это уже не готовый пресет
+		presetId = null;
 		if (foreign) {
 			// правка поверх чужой палитры — это снова свой цвет, его и сохраняем
 			OWN.put(name, rgb & 0xFFFFFF);
@@ -172,16 +179,45 @@ final class Theme {
 		apply();
 	}
 
-	/** Сбрасывает палитру к исходной тёмной. */
+	/** Сбрасывает палитру к пресету по умолчанию — «Фенни», как в их настройках. */
 	static void reset() {
-		foreign = false;
-		applyValues(DARK_VALUES);
+		usePreset(PRESET_IDS[0]);
 	}
 
-	/** Готовая палитра целиком: тёмная или светлая. */
-	static void preset(boolean light) {
+	/** Идентификаторы готовых тем в их порядке. */
+	static List<String> presets() {
+		return List.of(PRESET_IDS);
+	}
+
+	/** Выбранный пресет или {@code null}, если цвета подобраны вручную. */
+	static String presetId() {
+		return presetId;
+	}
+
+	/** Цвета пресета без применения: акцент, фон, кнопка, текст, карточка HUD. */
+	static int[] presetColors(String id) {
+		int index = indexOfPreset(id);
+		return PRESETS[index < 0 ? 0 : index].clone();
+	}
+
+	/** Готовая тема IntegrationMod целиком. */
+	static void usePreset(String id) {
+		int index = indexOfPreset(id);
+		if (index < 0) {
+			return;
+		}
 		foreign = false;
-		applyValues(light ? LIGHT_VALUES : DARK_VALUES);
+		applyValues(PRESETS[index]);
+		presetId = PRESET_IDS[index];
+	}
+
+	private static int indexOfPreset(String id) {
+		for (int i = 0; i < PRESET_IDS.length; i++) {
+			if (PRESET_IDS[i].equals(id)) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	/** Палитра IntegrationMod: акцент, фон, кнопка, текст и подложка карточки. */
@@ -191,14 +227,9 @@ final class Theme {
 			OWN.putAll(VALUES);
 		}
 		foreign = true;
+		presetId = null;
 		applyValues(new int[]{accent & 0xFFFFFF, bg & 0xFFFFFF, button & 0xFFFFFF,
 				text & 0xFFFFFF, hud & 0xFFFFFF});
-	}
-
-	/** Готовая палитра GTA. */
-	static void gta() {
-		foreign = false;
-		applyValues(GTA_VALUES);
 	}
 
 	private static void applyValues(int[] values) {
@@ -219,15 +250,17 @@ final class Theme {
 		VALUES.clear();
 		for (int i = 0; i < NAMES.length; i++) {
 			Integer stored = saved == null ? null : saved.get(NAMES[i]);
-			int value = stored == null ? DARK_VALUES[i] : (stored & 0xFFFFFF);
+			int value = stored == null ? FENNI[i] : (stored & 0xFFFFFF);
 			// старое значение по умолчанию — значит, цвет не меняли: после смены
 			// стиля он должен перейти на новый, иначе у игрока останется прежняя палитра
-			if (value == LEGACY[i] || value == LEGACY_DARK[i]) {
-				value = DARK_VALUES[i];
+			if (value == LEGACY[i] || value == LEGACY_DARK[i] || value == LEGACY_INDIGO[i]) {
+				value = FENNI[i];
+			} else if (value == LEGACY_LIGHT_VALUES[i] || value == LEGACY_GTA_VALUES[i]) {
+				value = value == LEGACY_LIGHT_VALUES[i] ? SNOW[i] : GRAPHITE[i];
 			} else {
 				for (int[] preset : LEGACY_LIGHT) {
 					if (value == preset[i]) {
-						value = LIGHT_VALUES[i];
+						value = SNOW[i];
 						break;
 					}
 				}
@@ -235,6 +268,24 @@ final class Theme {
 			VALUES.put(NAMES[i], value);
 		}
 		apply();
+		presetId = detectPreset();
+	}
+
+	/** Совпадают ли текущие цвета с одним из пресетов; иначе {@code null}. */
+	private static String detectPreset() {
+		for (int preset = 0; preset < PRESETS.length; preset++) {
+			boolean same = true;
+			for (int i = 0; i < NAMES.length; i++) {
+				if (get(NAMES[i]) != PRESETS[preset][i]) {
+					same = false;
+					break;
+				}
+			}
+			if (same) {
+				return PRESET_IDS[preset];
+			}
+		}
+		return null;
 	}
 
 	/** Текущая палитра для сохранения в конфиг. */
@@ -317,13 +368,15 @@ final class Theme {
 		WELL_EDGE = BORDER;
 		ROW_HOVER = alpha(TEXT, LIGHT ? 0.10f : 0.08f);
 		ROW_PLAYING = alpha(ACCENT, 0.14f);
-		// значок главной кнопки в светлой теме — белый, как у соседних кнопок:
-		// серый #BF на тёмной плашке выглядел бледнее их
-		ON_ACCENT = LIGHT ? 0xFFFFFFFF : mix(BG, TEXT, 0.05f);
-		ON_BUTTON = LIGHT ? 0xFFFFFFFF : TEXT;
+		// подписи выводим от яркости той плашки, на которой они лежат: у «Снега»
+		// кнопка почти белая, и белый текст на ней пропадал
+		boolean lightAccent = brightness(ACCENT) > 0.62f;
+		ON_ACCENT = lightAccent ? mix(BG, 0x000000, 0.2f) : 0xFFFFFFFF;
+		boolean lightButton = brightness(BTN) > 0.6f;
+		ON_BUTTON = lightButton ? mix(BG, 0x000000, 0.1f) : TEXT;
 		ON_BUTTON_DIM = mix(ON_BUTTON, BTN, 0.45f);
-		// тёмно-синий акцент на тёмном теле светлой кнопки не читался
-		ON_BUTTON_ACCENT = LIGHT ? lighten(ACCENT, 0.60f) : ACCENT;
+		// акцент на светлой кнопке темним, на тёмной оставляем как есть
+		ON_BUTTON_ACCENT = lightButton ? shade(ACCENT, 0.78f) : ACCENT;
 	}
 
 	private static int opaque(String name) {

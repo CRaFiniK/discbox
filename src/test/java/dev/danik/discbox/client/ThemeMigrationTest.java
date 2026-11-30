@@ -22,24 +22,26 @@ class ThemeMigrationTest {
 	}
 
 	@Test
-	void previousDarkDefaultsMoveToNewDark() {
+	void previousDarkDefaultsMoveToFenni() {
 		Theme.load(palette(0xACADD4, 0x0E1117, 0x424751, 0xE9ECF2, 0x0E1117));
-		assertEquals(0x6366F1, Theme.get(Theme.ACCENT_KEY));
-		assertEquals(0x0B1120, Theme.get(Theme.BG_KEY));
-		assertEquals(0x1F2B47, Theme.get(Theme.BUTTON_KEY));
-		assertEquals(0xE8ECF6, Theme.get(Theme.TEXT_KEY));
-		assertEquals(0x101828, Theme.get(Theme.HUD_KEY));
+		assertEquals(0x4FC3F7, Theme.get(Theme.ACCENT_KEY));
+		assertEquals(0x161A22, Theme.get(Theme.BG_KEY));
+		assertEquals(0x222935, Theme.get(Theme.BUTTON_KEY));
+		assertEquals(0xEEF6FD, Theme.get(Theme.TEXT_KEY));
+		assertEquals(0x0F1319, Theme.get(Theme.HUD_KEY));
+		assertEquals("fenni", Theme.presetId());
 		assertFalse(Theme.light());
 	}
 
 	@Test
-	void previousLightDefaultsMoveToNewLight() {
+	void previousLightDefaultsMoveToSnow() {
 		Theme.load(palette(0x44519B, 0xC6C6C6, 0x6F6F6F, 0x3F3F3F, 0xC6C6C6));
-		assertEquals(0x4F46E5, Theme.get(Theme.ACCENT_KEY));
-		assertEquals(0xEEF1F9, Theme.get(Theme.BG_KEY));
-		assertEquals(0x57617A, Theme.get(Theme.BUTTON_KEY));
-		assertEquals(0x0E1729, Theme.get(Theme.TEXT_KEY));
-		assertEquals(0xFFFFFF, Theme.get(Theme.HUD_KEY));
+		assertEquals(0x1477B8, Theme.get(Theme.ACCENT_KEY));
+		assertEquals(0xF6F9FC, Theme.get(Theme.BG_KEY));
+		assertEquals(0xD3DDE8, Theme.get(Theme.BUTTON_KEY));
+		assertEquals(0x0F1B2A, Theme.get(Theme.TEXT_KEY));
+		assertEquals(0xF0F4F9, Theme.get(Theme.HUD_KEY));
+		assertEquals("snow", Theme.presetId());
 		assertTrue(Theme.light());
 	}
 
@@ -50,24 +52,27 @@ class ThemeMigrationTest {
 	}
 
 	@Test
-	void gtaSurvivesReload() {
+	void gtaMovesToGraphite() {
 		Theme.load(palette(0xFFB2C6, 0x111114, 0x2A2233, 0xFFF6F8, 0x15151F));
-		assertEquals(0xFFB2C6, Theme.get(Theme.ACCENT_KEY));
-		assertEquals(0x111114, Theme.get(Theme.BG_KEY));
+		assertEquals(0x8AB4F8, Theme.get(Theme.ACCENT_KEY));
+		assertEquals(0x18181A, Theme.get(Theme.BG_KEY));
+		assertEquals("graphite", Theme.presetId());
 		assertFalse(Theme.light());
 	}
 
 	@Test
-	void emptyConfigStartsOnNewDark() {
+	void emptyConfigStartsOnFenni() {
 		Theme.load(new HashMap<>());
-		assertEquals(0x6366F1, Theme.get(Theme.ACCENT_KEY));
+		assertEquals(0x4FC3F7, Theme.get(Theme.ACCENT_KEY));
+		assertEquals("fenni", Theme.presetId());
 		assertFalse(Theme.light());
 	}
 
 	@Test
-	void newLightStaysLight() {
-		Theme.load(palette(0x4F46E5, 0xEEF1F9, 0x57617A, 0x0E1729, 0xFFFFFF));
-		assertEquals(0x4F46E5, Theme.get(Theme.ACCENT_KEY));
+	void savedSnowPaletteStaysSnow() {
+		Theme.load(palette(0x1477B8, 0xF6F9FC, 0xD3DDE8, 0x0F1B2A, 0xF0F4F9));
+		assertEquals(0x1477B8, Theme.get(Theme.ACCENT_KEY));
+		assertEquals("snow", Theme.presetId());
 		assertTrue(Theme.light());
 	}
 }

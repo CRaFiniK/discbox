@@ -25,11 +25,14 @@ import java.util.List;
  * сами, а фон светлее середины включает светлую палитру.</p>
  */
 final class ThemeScreen extends Screen {
-	private static final int PANEL_W = 400;
-	private static final int PANEL_H = 262;
+	private static final int PANEL_W = 470;
+	private static final int PANEL_H = 300;
 	private static final int PAD = 8;
 	private static final int ROW_H = 16;
-	/** Ширина колонки со списком цветов и палитрами. */
+	/** Плитка темы — как в их настройках: образец интерфейса и название. */
+	private static final int TILE_H = 40;
+	private static final int TILE_GAP = 6;
+	/** Ширина колонки со списком цветов. */
 	private static final int LEFT_W = 146;
 	private static final int SLIDER_H = 6;
 	private static final int SLIDER_STEP = 20;
@@ -80,27 +83,18 @@ final class ThemeScreen extends Screen {
 
 		addRenderableOnly(this::paint);
 
-		// --- слева: готовые палитры и список настраиваемых цветов
+		// --- сверху: четыре темы IntegrationMod во всю ширину, как у них
 		listX = panelX + PAD;
 		listW = Math.min(LEFT_W, (panelW - PAD * 3) / 2);
-		int presetW = (listW - 4) / 2;
-		addRenderableWidget(IconButton.of(listX, top, presetW, 16, IconButton.Glyph.NONE,
-				Component.translatable("discbox.theme.dark"), IconButton.Tone.SECONDARY,
-				button -> applyPreset(false)));
-		addRenderableWidget(IconButton.of(listX + presetW + 4, top, presetW, 16, IconButton.Glyph.NONE,
-				Component.translatable("discbox.theme.light"), IconButton.Tone.SECONDARY,
-				button -> applyPreset(true)));
-		addRenderableWidget(IconButton.of(listX, top + 20, listW, 16, IconButton.Glyph.NONE,
-				Component.translatable("discbox.theme.gta"), IconButton.Tone.SECONDARY,
-				button -> applyGta()));
-		listY = top + 16 + 4 + 16 + 8;
+		// под плитками — список настраиваемых цветов
+		listY = top + TILE_H + 10;
 
 		// --- справа: образец и HEX выбранного цвета, под ним — каналы
 		editorX = listX + listW + 12;
 		editorW = panelX + panelW - PAD - editorX;
-		int hexX = editorX + 26 + 8;
+		int hexX = editorX + 22 + 8;
 		int hexW = Math.max(50, Math.min(80, panelX + panelW - PAD - hexX));
-		hexField = new EditBox(font, hexX, top + 7, hexW, 16,
+		hexField = new EditBox(font, hexX, listY + 6, hexW, 16,
 				Component.translatable("discbox.theme.hex"));
 		hexField.setMaxLength(7);
 		hexField.setValue(Theme.hex(Theme.get(Theme.names().get(selected))));
@@ -113,9 +107,9 @@ final class ThemeScreen extends Screen {
 
 		sliderX = editorX + 9;
 		sliderW = Math.max(40, editorW - 9 - 24);
-		sliderTop = top + 42;
+		sliderTop = listY + 34;
 		// предпросмотр занимает остаток правой колонки, но не больше высоты мини-карточки
-		previewY = sliderTop + 3 * SLIDER_STEP + 12;
+		previewY = sliderTop + 3 * SLIDER_STEP + 10;
 		previewH = Math.max(24, Math.min(56, contentBottom - previewY));
 
 		// --- низ: сброс, кэш и выход
@@ -141,8 +135,54 @@ final class ThemeScreen extends Screen {
 		Text.title(graphics, font, Text.tr("discbox.theme.title"), panelX + PAD, panelY + 6, Theme.TITLE);
 		graphics.text(font, Text.tr("discbox.theme.hint"), panelX + PAD + 44, panelY + 11, Theme.TEXT_FAINT);
 
+		drawPresets(graphics);
 		drawList(graphics, mouseX, mouseY);
 		drawEditor(graphics);
+	}
+
+	/** Ширина одной плитки темы. */
+	private int tileW() {
+		return (panelW - PAD * 2 - TILE_GAP * 3) / 4;
+	}
+
+	private int tileX(int index) {
+		return panelX + PAD + index * (tileW() + TILE_GAP);
+	}
+
+	private int tileAt(double mouseX, double mouseY) {
+		if (mouseY < top || mouseY >= top + TILE_H) {
+			return -1;
+		}
+		for (int i = 0; i < Theme.presets().size(); i++) {
+			if (mouseX >= tileX(i) && mouseX < tileX(i) + tileW()) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/**
+	 * Плитки тем — по образцу их настроек: полоса шапки, фон, акцентная
+	 * полоска, подложка карточки и название цветом текста самой темы.
+	 */
+	private void drawPresets(GuiGraphicsExtractor graphics) {
+		List<String> ids = Theme.presets();
+		String active = Theme.presetId();
+		for (int i = 0; i < ids.size(); i++) {
+			String id = ids.get(i);
+			int[] colors = Theme.presetColors(id);
+			int tx = tileX(i);
+			int tw = tileW();
+			boolean on = id.equals(active);
+			// рамка выбранной — акцентом её же темы, как у них
+			Theme.panel(graphics, tx, top, tw, TILE_H, colors[1], on ? colors[0] : colors[4]);
+			graphics.fill(tx + 1, top + 1, tx + tw - 1, top + 12, colors[2]);
+			graphics.fill(tx + 1, top + 12, tx + tw - 1, top + 23, colors[1]);
+			graphics.fill(tx + 1, top + 23, tx + tw - 1, top + 26, colors[0]);
+			graphics.fill(tx + 1, top + 26, tx + tw - 1, top + TILE_H - 1, colors[4]);
+			graphics.text(font, Text.fit(font, Text.tr("discbox.theme." + id), tw - 10),
+					tx + 5, top + 28, colors[3]);
+		}
 	}
 
 	/** «Кэш треков: 12 файлов · 84.3 MB». */
@@ -190,9 +230,9 @@ final class ThemeScreen extends Screen {
 		int rgb = Theme.get(name);
 
 		// крупный образец цвета: видно, что именно настраивается
-		Theme.panel(graphics, editorX, top + 2, 26, 26, 0xFF000000 | rgb, Theme.BORDER);
+		Theme.panel(graphics, editorX, listY + 3, 22, 22, 0xFF000000 | rgb, Theme.BORDER);
 		graphics.text(font, Text.fit(font, Text.tr("discbox.theme." + name), editorW),
-				editorX, top + 31, Theme.TEXT_DIM);
+				editorX, listY + 30, Theme.TEXT_DIM);
 
 		String[] labels = {"R", "G", "B"};
 		int[] colors = {0xFFD05A5A, 0xFF62C462, 0xFF5A8AD0};
@@ -238,6 +278,12 @@ final class ThemeScreen extends Screen {
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
 		if (event.button() != LEFT_BUTTON) {
 			return super.mouseClicked(event, doubleClick);
+		}
+
+		int tile = tileAt(event.x(), event.y());
+		if (tile >= 0) {
+			applyPreset(Theme.presets().get(tile));
+			return true;
 		}
 
 		List<String> names = Theme.names();
@@ -333,16 +379,9 @@ final class ThemeScreen extends Screen {
 		}
 	}
 
-	/** Готовая палитра: тёмная или светлая, с сохранением. */
-	private void applyPreset(boolean light) {
-		Theme.preset(light);
-		syncHex();
-		save();
-	}
-
-	/** Готовая палитра GTA, с сохранением. */
-	private void applyGta() {
-		Theme.gta();
+	/** Готовая тема IntegrationMod целиком, с сохранением. */
+	private void applyPreset(String id) {
+		Theme.usePreset(id);
 		syncHex();
 		save();
 	}

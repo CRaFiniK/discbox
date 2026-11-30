@@ -48,7 +48,7 @@ public final class DiscboxScreen extends Screen {
 			MenuShell.ICON_LIST, MenuShell.ICON_NOTE, MenuShell.ICON_QUEUE, MenuShell.ICON_GEAR};
 	private static final int PAD = 8;
 	/** Обложка в блоке «сейчас играет». */
-	private static final int NOW_COVER = 30;
+	private static final int NOW_COVER = 38;
 	/** В 26.3 кнопки мыши нумеруются с единицы: левая — 1 (так же проверяет AbstractWidget). */
 	private static final int LEFT_BUTTON = 1;
 	/** Правая кнопка: по ней открывается меню действий с треком. */
@@ -75,7 +75,6 @@ public final class DiscboxScreen extends Screen {
 	private float zoom = 1f;
 	private String[] tabLabels = new String[0];
 
-	private int loginX;
 	private int searchFieldX;
 	private int searchFieldY;
 	private int searchFieldW;
@@ -103,7 +102,6 @@ public final class DiscboxScreen extends Screen {
 	/** Настройки за одной кнопкой: эквалайзер, очередь, цвета мода, токен или папка. */
 	private List<ContextMenu.Item> settingsItems = List.of();
 	/** Строка токена спрятана, пока сервис уже настроен; открывается кнопкой с ключом. */
-	private boolean tokenRowOpen;
 	private List<MusicProvider> providerChoices = List.of();
 
 	/** Список треков живёт в своём классе: строки, прокрутка, попадания мыши. */
@@ -159,6 +157,10 @@ public final class DiscboxScreen extends Screen {
 	private boolean draggingVolume;
 	/** init() уже отработал: при пересборке виджетов прокрутку не сбрасываем. */
 	private boolean laidOut;
+	/** Положение плашки выбранной вкладки: при переключении плавно едет. */
+	private float tabSlide = TAB_LIST;
+	private float tabSlideFrom = -1f;
+	private long tabSlideAt;
 	private static boolean open;
 
 	/**
@@ -260,15 +262,15 @@ public final class DiscboxScreen extends Screen {
 		settingsItems = List.of(
 				new ContextMenu.Item(Text.tr("discbox.button.equalizer"), this::openEqualizer),
 				new ContextMenu.Item(Text.tr("discbox.button.queue"), () -> selectTab(TAB_QUEUE)),
-				new ContextMenu.Item(Text.tr("discbox.button.theme"), this::openTheme),
-				new ContextMenu.Item(Text.tr(providerKey("discbox.button.credentials", MusicProvider::credentialKey)),
-						this::toggleTokenRow));
+				new ContextMenu.Item(Text.tr("discbox.button.theme"), this::openTheme));
 		String providerName = Text.provider(provider);
 		providerButtonY = panelY + 5;
 		// подпись прижата влево, справа остаётся место только под шеврон:
 		// с центрированием кнопка выходила на 10 px шире и перевешивала шапку
 		providerButtonW = font.width(providerName) + 24;
-		providerButtonX = panelX + panelW - PAD - providerButtonW;
+		// правый край — по колонке контента, как у остальных кнопок: от края
+		// панели кнопка сервиса выпирала на 4 px за общий край
+		providerButtonX = contentX + contentW - providerButtonW;
 		settingsButtonX = providerButtonX - ROW_GAP - 18;
 		partyButtonX = settingsButtonX - ROW_GAP - 18;
 		addRenderableWidget(IconButton.icon(partyButtonX, providerButtonY, 18, 16,
@@ -281,28 +283,9 @@ public final class DiscboxScreen extends Screen {
 				IconButton.Glyph.NONE, Component.literal(providerName), IconButton.Tone.SECONDARY,
 				button -> toggleProviderMenu()).labelLeft());
 
-		// --- строка токена: только пока сервис не настроен (или её открыли ключом)
-		String providerId = provider == null ? "" : provider.id();
-		boolean localFiles = "local".equals(providerId);
-		boolean showToken = provider != null && (!provider.isAuthorized() || tokenRowOpen);
-		loginX = panelX + panelW - PAD - 26;
-		int rowY = panelY + 30;
+		// --- токен живёт на вкладке настроек, поэтому поиск начинается сразу под шапкой
 		tokenField = null;
-		if (showToken) {
-			tokenField = new EditBox(font, contentX, rowY, loginX - ROW_GAP - contentX, rowHeight,
-					Component.translatable(providerKey("discbox.field.token", MusicProvider::credentialFieldKey)));
-			tokenField.setMaxLength(4096);
-			tokenField.setHint(Component.translatable(localFiles
-					? "discbox.field.folder.hint"
-					: "discbox.credential." + providerId));
-			tokenField.setValue(provider.credential());
-			addListWidget(tokenField);
-			addListWidget(IconButton.icon(loginX, rowY, 26, rowHeight,
-					localFiles ? IconButton.Glyph.FOLDER : IconButton.Glyph.ENTER, IconButton.Tone.SECONDARY,
-					Component.translatable(localFiles ? "discbox.button.scan" : "discbox.button.login"),
-					button -> login()));
-			rowY += 22;
-		}
+		int rowY = panelY + 30;
 
 		// --- строка поиска: [поле] [×] [лупа] [Моя волна] [библиотека]
 		// на узкой панели «Волна» становится иконкой, а «×» убирается: иначе поле
@@ -322,39 +305,46 @@ public final class DiscboxScreen extends Screen {
 		searchFieldX = contentX;
 		searchFieldW = Math.max(40, (compact ? searchX : clearX) - 2 - contentX);
 
-		// при пересоздании виджетов (например, при смене размера окна) сохраняем ввод
-		String query = searchField == null ? SESSION.query : searchField.getValue();
-		searchField = new EditBox(font, searchFieldX, searchFieldY, searchFieldW, rowHeight,
-				Component.translatable("discbox.field.search"));
-		searchField.setMaxLength(120);
-		searchField.setHint(Component.translatable("discbox.field.search.hint"));
-		searchField.setValue(query);
-		// поиск по мере ввода: responder только запоминает текст, запрос уходит из tick()
-		searchField.setResponder(this::onQueryTyped);
-		typedQuery = query;
-		addListWidget(searchField);
+		if (tab != TAB_QUEUE) {
+			// при пересоздании виджетов (например, при смене размера окна) сохраняем ввод
+			String query = searchField == null ? SESSION.query : searchField.getValue();
+			searchField = new EditBox(font, searchFieldX, searchFieldY, searchFieldW, rowHeight,
+					Component.translatable("discbox.field.search"));
+			searchField.setMaxLength(120);
+			searchField.setHint(Component.translatable("discbox.field.search.hint"));
+			searchField.setValue(query);
+			// поиск по мере ввода: responder только запоминает текст, запрос уходит из tick()
+			searchField.setResponder(this::onQueryTyped);
+			typedQuery = query;
+			addListWidget(searchField);
 
-		// кнопки строк ввода — тоже ванильные Button
-		if (!compact) {
-			addListWidget(IconButton.icon(clearX, searchFieldY, 16, rowHeight,
-					IconButton.Glyph.CLOSE, IconButton.Tone.SECONDARY,
-					Component.translatable("discbox.button.clear"), button -> clearSearch()));
+			// кнопки строк ввода — тоже ванильные Button
+			if (!compact) {
+				addListWidget(IconButton.icon(clearX, searchFieldY, 16, rowHeight,
+						IconButton.Glyph.CLOSE, IconButton.Tone.SECONDARY,
+						Component.translatable("discbox.button.clear"), button -> clearSearch()));
+			}
+			addListWidget(IconButton.icon(searchX, searchFieldY, 26, rowHeight,
+					IconButton.Glyph.SEARCH, IconButton.Tone.SECONDARY,
+					Component.translatable("discbox.button.search"), button -> doSearch()));
+			addListWidget(IconButton.of(waveX, searchFieldY, waveW, rowHeight,
+					IconButton.Glyph.EQUALIZER, Component.literal(waveLabel), !compact,
+					IconButton.Tone.SECONDARY, button -> loadWave()));
+			addListWidget(IconButton.icon(libX, searchFieldY, 26, rowHeight,
+					IconButton.Glyph.LIST, IconButton.Tone.SECONDARY,
+					Component.translatable(providerKey("discbox.button.library", MusicProvider::libraryKey)),
+					button -> openLibrary()));
 		}
-		addListWidget(IconButton.icon(searchX, searchFieldY, 26, rowHeight,
-				IconButton.Glyph.SEARCH, IconButton.Tone.SECONDARY,
-				Component.translatable("discbox.button.search"), button -> doSearch()));
-		addListWidget(IconButton.of(waveX, searchFieldY, waveW, rowHeight,
-				IconButton.Glyph.EQUALIZER, Component.literal(waveLabel), !compact,
-				IconButton.Tone.SECONDARY, button -> loadWave()));
-		addListWidget(IconButton.icon(libX, searchFieldY, 26, rowHeight,
-				IconButton.Glyph.LIST, IconButton.Tone.SECONDARY,
-				Component.translatable(providerKey("discbox.button.library", MusicProvider::libraryKey)),
-				button -> openLibrary()));
+		else {
+			// в очереди поля поиска нет, и ссылка на старое поле не нужна
+			searchField = null;
+		}
 
 		// --- список: всё место между поиском и блоком «сейчас играет»
 
-		nowTitleY = bottom - 92;
-		nowArtistY = bottom - 80;
+		// блок «сейчас играет» выше: обложка стала 38 px, а название — крупнее
+		nowTitleY = bottom - 100;
+		nowArtistY = nowTitleY + 13;
 		progressX = contentX;
 		progressW = contentW;
 		progressY = bottom - 60;
@@ -381,7 +371,8 @@ public final class DiscboxScreen extends Screen {
 		int shuffleX = modes ? prevX - 10 - 18 : 0;
 		int repeatX = modes ? nextX + nextW + 10 : 0;
 		volumeBarW = Math.max(30, (modes ? shuffleX - 12 : prevX - 10) - volumeBarX);
-		volumeY = transportY + (transportH - 3) / 2;
+		// шкала по центру транспортной кнопки: иконка и полоса на одной линии
+		volumeY = transportY + transportH / 2 - 1;
 
 		// транспорт — ванильные Button: клики, звук и клавиатуру обрабатывает игра.
 		// У гостя совместной прослушки он выключен: управляет хост, и кнопки не
@@ -413,15 +404,36 @@ public final class DiscboxScreen extends Screen {
 				IconButton.Glyph.CARD, IconButton.Tone.SECONDARY,
 				Component.translatable("discbox.button.hud"), button -> toggleHud()));
 
-		int listY = searchFieldY + rowHeight + 6;
+		// в очереди над списком нет строки поиска: список начинается сразу под
+		// заголовком и забирает освободившееся место, а «Показать ещё» ей не нужно
+		int listY = tab == TAB_QUEUE ? panelY + 30 : searchFieldY + rowHeight + 6;
 		int listSpace = Math.max(2 * TrackList.ROW_H, nowTitleY - 8 - listY);
 		// место под «Показать ещё» резервируем всегда: иначе строка появлялась бы
 		// только после пересборки экрана, потому что раскладка считается здесь
-		trackList.layout(contentX, listY, contentW, listSpace, true);
+		trackList.layout(contentX, listY, contentW, listSpace, tab != TAB_QUEUE);
 		// позиция с момента открытия нужна только на первой раскладке: при
 		// пересборке виджетов (HUD, смена сервиса, ресайз) сохраняем текущую
 		trackList.scrollTo(laidOut ? trackList.scroll() : SESSION.scroll, currentTracks().size());
 		laidOut = true;
+
+		// токен и папка сервиса — в настройках: вводить их здесь, а не поверх списка
+		if (tab == TAB_SETTINGS && provider != null) {
+			boolean localFiles = "local".equals(provider.id());
+			int tokenY = settingsTokenY() + 12;
+			int tokenW = Math.max(60, contentW - ROW_GAP - 26);
+			tokenField = new EditBox(font, contentX, tokenY, tokenW, rowHeight,
+					Component.translatable(providerKey("discbox.field.token", MusicProvider::credentialFieldKey)));
+			tokenField.setMaxLength(4096);
+			tokenField.setHint(Component.translatable(localFiles
+					? "discbox.field.folder.hint"
+					: "discbox.credential." + provider.id()));
+			tokenField.setValue(provider.credential());
+			addRenderableWidget(tokenField);
+			addRenderableWidget(IconButton.icon(contentX + contentW - 26, tokenY, 26, rowHeight,
+					localFiles ? IconButton.Glyph.FOLDER : IconButton.Glyph.ENTER, IconButton.Tone.SECONDARY,
+					Component.translatable(localFiles ? "discbox.button.scan" : "discbox.button.login"),
+					button -> login()));
+		}
 
 		// список сервисов рисуется последним, поэтому поля ввода его не перекрывают
 		addRenderableOnly(this::paintOverlay);
@@ -449,7 +461,7 @@ public final class DiscboxScreen extends Screen {
 		int contentW = MenuShell.contentW(panelW);
 		Theme.panel(graphics, x, y, panelW, panelH, Theme.BG, Theme.BORDER);
 		// левая колонка с вкладками, как в меню IntegrationMod
-		MenuShell.sidebar(graphics, font, x, y, panelH, tab,
+		MenuShell.sidebar(graphics, font, x, y, panelH, tab, tabSlide(),
 				MenuShell.tabAt(mouseX, mouseY, x, y, TAB_COUNT), tabLabels, TAB_ICONS);
 		// шапка как у них: заголовок в 1.5× и линия под ним
 		Text.title(graphics, font, "discbox", contentX, y + 7, Theme.TITLE);
@@ -461,6 +473,7 @@ public final class DiscboxScreen extends Screen {
 			case TAB_SETTINGS -> paintSettings(graphics, mouseX, mouseY);
 			default -> paintList(graphics, player, mouseX, mouseY);
 		}
+		drawTabFade(graphics);
 		drawNowPlaying(graphics, player);
 		drawVolume(graphics, mouseX, mouseY, player);
 
@@ -510,6 +523,15 @@ public final class DiscboxScreen extends Screen {
 			graphics.text(font, Text.fit(font, settingsItems.get(i).label(), w - 16), x + 8, rowY + 7,
 					hover ? Theme.TEXT : Theme.TEXT_DIM, false);
 		}
+		// вход в сервис — здесь, а не строкой над списком: токен меняют редко,
+		// и он не должен отнимать место у поиска
+		graphics.text(font, Text.fit(font, providerKey("discbox.button.credentials",
+				MusicProvider::credentialKey), w), x, settingsTokenY(), Theme.TEXT_DIM, false);
+	}
+
+	/** Верх блока токена: сразу под строками настроек. */
+	private int settingsTokenY() {
+		return panelY + 32 + settingsItems.size() * 25 + 8;
 	}
 
 	private static final int SETTINGS_ROW_H = 22;
@@ -536,6 +558,9 @@ public final class DiscboxScreen extends Screen {
 		if (index < 0 || index >= TAB_COUNT || index == tab) {
 			return;
 		}
+		// плашка выделения стартует от текущего положения, а не прыгает
+		tabSlideFrom = tabSlide;
+		tabSlideAt = System.nanoTime();
 		tab = index;
 		closeMenus();
 		if (index == TAB_QUEUE) {
@@ -544,6 +569,36 @@ public final class DiscboxScreen extends Screen {
 			queueMode = false;
 		}
 		rebuildWidgets();
+	}
+
+	/** Положение плашки выделения между вкладками: 140 мс с замедлением. */
+	private float tabSlide() {
+		if (tabSlideFrom < 0f) {
+			return tab;
+		}
+		float p = Math.min(1f, (System.nanoTime() - tabSlideAt) / 140_000_000f);
+		float eased = 1f - (1f - p) * (1f - p) * (1f - p);
+		tabSlide = tabSlideFrom + (tab - tabSlideFrom) * eased;
+		if (p >= 1f) {
+			tabSlideFrom = -1f;
+			tabSlide = tab;
+		}
+		return tabSlide;
+	}
+
+	/** Короткое проявление содержимого новой вкладки из фона панели. */
+	private void drawTabFade(GuiGraphicsExtractor graphics) {
+		if (tabSlideFrom < 0f) {
+			return;
+		}
+		float p = Math.min(1f, (System.nanoTime() - tabSlideAt) / 140_000_000f);
+		float alpha = (1f - p) * (1f - p) * 0.85f;
+		if (alpha <= 0f) {
+			return;
+		}
+		int contentX = MenuShell.contentX(panelX);
+		graphics.fill(contentX, panelY + 28, contentX + MenuShell.contentW(panelW), nowTitleY - 6,
+				Theme.alpha(Theme.BG, alpha));
 	}
 
 	/** Проявление и уход текста: четверть секунды, чтобы подмен не был рывком. */
@@ -601,8 +656,12 @@ public final class DiscboxScreen extends Screen {
 		if (current == null) {
 			graphics.text(font, Text.tr("discbox.now.nothing"), coverX, nowTitleY, Theme.TEXT_FAINT);
 		} else {
-			int textWidth = Math.max(30, panelX + panelW - PAD - textX);
-			graphics.text(font, Text.fit(font, current.title(), textWidth), textX, nowTitleY, Theme.TEXT);
+			// ширина — по колонке контента, как у остальных элементов шапки
+			int textWidth = Math.max(30,
+					MenuShell.contentX(panelX) + MenuShell.contentW(panelW) - textX);
+			// название крупнее на четверть: это главная строка экрана
+			Text.scaled(graphics, font, Text.fit(font, current.title(), (int) (textWidth / 1.25f)),
+					textX, nowTitleY, 1.25f, Theme.TEXT);
 			graphics.text(font, Text.fit(font, current.artists(), textWidth), textX, nowArtistY,
 					Theme.caption(Theme.TEXT_DIM));
 		}
@@ -636,7 +695,8 @@ public final class DiscboxScreen extends Screen {
 		// шкала видна всегда, а не только под курсором: иначе громкость «спрятана»
 		Theme.bar(graphics, volumeBarX, volumeY, volumeBarW, 3, volume,
 				active ? Theme.ACCENT : Theme.TEXT_DIM, Theme.TRACK, active);
-		Icons.speaker(graphics, volumeIconX, transportY + 6, volume,
+		// значок центрируется по той же линии, что и полоса, — иначе он висел ниже
+		Icons.speaker(graphics, volumeIconX, transportY + transportH / 2 - 6, volume,
 				hovered || player.muted() ? Theme.ACCENT : Theme.TEXT_DIM);
 	}
 
@@ -785,10 +845,6 @@ public final class DiscboxScreen extends Screen {
 				closeMenus();
 				return true;
 			}
-		}
-
-		if (event.key() == InputConstants.KEY_TAB) {
-			return focusOtherField();
 		}
 
 		if (searchField != null && searchField.isFocused()) {
@@ -994,18 +1050,6 @@ public final class DiscboxScreen extends Screen {
 		search(typedQuery, 0, false);
 	}
 
-	/** Tab переключает фокус между полем поиска и строкой доступа. */
-	private boolean focusOtherField() {
-		if (tokenField == null || searchField == null) {
-			return false;
-		}
-		boolean toSearch = tokenField.isFocused() || !searchField.isFocused();
-		tokenField.setFocused(!toSearch);
-		searchField.setFocused(toSearch);
-		setFocused(toSearch ? searchField : tokenField);
-		return true;
-	}
-
 	/** Колбэк сети приходит не в клиентском потоке: экран меняем только в игре. */
 	private static void runOnClient(Runnable task) {
 		Minecraft.getInstance().execute(task);
@@ -1106,8 +1150,6 @@ public final class DiscboxScreen extends Screen {
 		}
 		LOGGER.info("discbox: сервис переключён на {}", candidate.id());
 		provider = candidate;
-		// у другого сервиса свой токен/папка — строку доступа показываем заново
-		tokenRowOpen = false;
 		waveMode = false;
 		queueMode = false;
 		paged = false;
@@ -1139,12 +1181,6 @@ public final class DiscboxScreen extends Screen {
 
 	private void openParty() {
 		Minecraft.getInstance().setScreenAndShow(new PartyScreen());
-	}
-
-	/** Строка токена прячется за кнопкой с ключом. */
-	private void toggleTokenRow() {
-		tokenRowOpen = !tokenRowOpen;
-		rebuildWidgets();
 	}
 
 	private void toggleShuffle() {
@@ -1193,7 +1229,8 @@ public final class DiscboxScreen extends Screen {
 		}
 		int y = providerButtonY + 16 + 2;
 		providerMenu.open(font, 0, y, items, highlight, providerButtonW, panelW - PAD * 2);
-		providerMenu.placeAt(panelX + panelW - PAD - providerMenu.width(), y);
+		providerMenu.placeAt(MenuShell.contentX(panelX) + MenuShell.contentW(panelW)
+				- providerMenu.width(), y);
 	}
 
 	private void toggleSettingsMenu() {

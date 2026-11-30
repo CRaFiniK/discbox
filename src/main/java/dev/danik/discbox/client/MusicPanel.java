@@ -20,7 +20,7 @@ import java.util.List;
 public final class MusicPanel {
 	private static final int HEADER_H = 22;
 	/** Нижний блок: трек, полоса, транспорт и громкость. */
-	private static final int BOTTOM_H = 78;
+	private static final int BOTTOM_H = 72;
 	private static final int BTN_H = 22;
 	private static final int GAP = 5;
 
@@ -88,12 +88,12 @@ public final class MusicPanel {
 	private void drawNowPlaying(GuiGraphicsExtractor graphics, Font font, PlayerController player,
 			double mouseX, double mouseY) {
 		MusicTrack current = player.displayTrack();
-		int coverSize = 24;
+		int coverSize = 28;
 		int textX = x;
 		if (current != null) {
 			Theme.cover(graphics, CoverArt.cover(current), x, contentBottom, coverSize,
 					Theme.BORDER, Theme.TRACK, Theme.TEXT_FAINT);
-			textX = x + coverSize + 6;
+			textX = x + coverSize + 8;
 		}
 		double duration = player.displayDurationSeconds();
 		double position = player.displayPositionSeconds();
@@ -106,19 +106,21 @@ public final class MusicPanel {
 		if (current == null) {
 			graphics.text(font, Text.tr("discbox.now.nothing"), textX, contentBottom + 2, Theme.TEXT_FAINT);
 		} else {
-			graphics.text(font, Text.fit(font, current.title(), textW), textX, contentBottom + 2, Theme.TEXT);
-			graphics.text(font, Text.fit(font, current.artists(), textW), textX, contentBottom + 12,
+			// название крупнее, автор — обычной строкой под ним, как в окне плеера
+			Text.scaled(graphics, font, Text.fit(font, current.title(), (int) (textW / 1.25f)),
+					textX, contentBottom + 2, 1.25f, Theme.TEXT);
+			graphics.text(font, Text.fit(font, current.artists(), textW), textX, contentBottom + 14,
 					Theme.caption(Theme.TEXT_DIM));
 		}
 
 		seekX = x;
-		seekY = contentBottom + 24;
+		seekY = contentBottom + 33;
 		seekW = w;
 		// дорожка тонкая, как у их ползунков
 		Theme.bar(graphics, seekX, seekY, seekW, 3, progress, Theme.ACCENT, Theme.TRACK, true);
 
 		// транспорт по центру, режимы слева, громкость справа
-		transportY = contentBottom + 34;
+		transportY = contentBottom + 42;
 		int prevW = 28;
 		int playW = 38;
 		int nextW = 28;
@@ -148,10 +150,11 @@ public final class MusicPanel {
 				mouseX, mouseY);
 
 		volumeX = x + w - 78;
-		volumeY = transportY + (BTN_H - 5) / 2;
+		// полоса и значок — на одной осевой линии транспорта
+		volumeY = transportY + BTN_H / 2 - 1;
 		volumeW = 60;
 		boolean volumeHover = inside(mouseX, mouseY, x + w - 100, transportY, 100, BTN_H);
-		Icons.speaker(graphics, x + w - 16, transportY + 6, player.volume(),
+		Icons.speaker(graphics, x + w - 16, transportY + BTN_H / 2 - 6, player.volume(),
 				volumeHover ? Theme.ACCENT : Theme.TEXT_DIM);
 		Theme.bar(graphics, volumeX, volumeY, volumeW, 3, player.volume(),
 				volumeHover ? Theme.ACCENT : Theme.TEXT_DIM, Theme.TRACK, volumeHover);

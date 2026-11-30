@@ -15,9 +15,12 @@ import java.util.List;
  * мыши, прокрутка) не трогали транспорт и шапку экрана.</p>
  */
 final class TrackList {
-	/** Строка 20 px — как строки их списков; было 15, текст почти касался краёв. */
-	static final int ROW_H = 20;
-	private static final int ROW_COVER = 11;
+	/**
+	 * Строка 24 px: обложка, название и автор в две строки. Было 20 px, и
+	 * подписи жались к краям, а исполнитель терялся в длинном названии.
+	 */
+	static final int ROW_H = 24;
+	private static final int ROW_COVER = 16;
 	/** Отступ контента строки от правого края, когда показан бегунок. */
 	private static final int SCROLLBAR_GUTTER = 10;
 	/** Обычный отступ контента строки от правого края списка. */
@@ -146,23 +149,29 @@ final class TrackList {
 			int durationX = contentRight - durationWidth;
 			int heartX = durationX - 10;
 
-			// мини-обложка трека внутри скруглённой подложки: картинка лежит на
-			// 1 px отступа, поэтому её квадратные углы не выходят на скругление.
-			// Левый край один для всех строк — иначе у играющего трека колонка рваная
+			// мини-обложка трека внутри подложки: картинка лежит на 1 px отступа,
+			// поэтому её квадратные углы не выходят на рамку. Левый край один для
+			// всех строк — иначе у играющего трека колонка рваная
 			int coverX = x + 5;
 			int coverY = rowY + (ROW_H - ROW_COVER) / 2;
-			// мини-обложка в такой же рамке, как слоты пака
 			Theme.cover(graphics, CoverArt.thumb(track), coverX, coverY, ROW_COVER,
 					Theme.alpha(Theme.BORDER, 0.4f), Theme.TRACK, 0);
 
-			int textX = coverX + ROW_COVER + 4;
+			int textX = coverX + ROW_COVER + 6;
 			// ширину считаем от сердечка, а не от края списка: иначе на узкой панели
 			// длинное название заезжало под сердечко
 			int textWidth = Math.max(20, heartX - 8 - textX);
-			int textY = rowY + (ROW_H - 8) / 2;
-			graphics.text(font, Text.fit(font, track.displayLine(), textWidth), textX, textY,
+			// название и автор — в две строки: на 24 px помещаются оба, и строка
+			// читается как карточка трека, а не как одна длинная подпись
+			boolean hasArtist = !track.artists().isBlank();
+			int titleY = rowY + (hasArtist ? 4 : (ROW_H - 8) / 2);
+			graphics.text(font, Text.fit(font, track.title(), textWidth), textX, titleY,
 					playing ? Theme.ACCENT : Theme.TEXT);
-			graphics.text(font, track.durationText(), durationX, textY, Theme.caption(Theme.TEXT_WELL));
+			if (hasArtist) {
+				graphics.text(font, Text.fit(font, track.artists(), textWidth), textX, rowY + 13,
+						Theme.caption(Theme.TEXT_DIM));
+			}
+			graphics.text(font, track.durationText(), durationX, titleY, Theme.caption(Theme.TEXT_WELL));
 			Icons.heart(graphics, heartX, rowY + ROW_H / 2 - 1,
 					liked ? Theme.ACCENT : (hovered ? Theme.TEXT_DIM : Theme.TEXT_FAINT));
 		}

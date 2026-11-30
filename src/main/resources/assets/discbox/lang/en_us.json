@@ -129,9 +129,10 @@
 	"discbox.library.loaded": "%s: %s tracks",
 	"discbox.library.tracks": "%s track(s)",
 	"discbox.theme.title": "Theme",
-	"discbox.theme.dark": "Dark",
-	"discbox.theme.light": "Light",
-	"discbox.theme.gta": "GTA",
+	"discbox.theme.fenni": "Fenni",
+	"discbox.theme.graphite": "Graphite",
+	"discbox.theme.snow": "Snow",
+	"discbox.theme.mist": "Mist",
 	"discbox.theme.hint": "interface and card colors",
 	"discbox.theme.accent": "Accent",
 	"discbox.theme.bg": "Panel background",
@@ -182,5 +183,6 @@
 	"discbox.eq.preset.vocal": "Vocal",
 	"discbox.eq.preset.treble": "Treble",
 	"discbox.menu.queued": "Queued: %s",
-	"key.discbox.lyrics": "Показывать текст песни"
+	"key.discbox.lyrics": "Показывать текст песни",
+	"discbox.lyrics.countdown": "Words in %s"
 }

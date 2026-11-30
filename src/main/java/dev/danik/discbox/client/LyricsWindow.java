@@ -50,6 +50,8 @@ final class LyricsWindow {
 	private static final double LINE_MAX_SPAN = 4.0;
 	/** Через сколько секунд тишины после строки её подсветку приглушать. */
 	private static final double SILENCE_AFTER = 2.5;
+	/** Отсчёт до слов включается, когда ждать три секунды и дольше. */
+	private static final double COUNTDOWN_MIN = 3.0;
 	/** Насколько приглушить строку в проигрыше. */
 	private static final float SILENCE_DIM = 0.45f;
 
@@ -215,6 +217,8 @@ final class LyricsWindow {
 		drawRows(graphics, font, parts, tops, from, current, left, textWidth, sungChars,
 				currentAlpha, alphas, false);
 		graphics.disableScissor();
+		// в долгом проигрыше видно, сколько ждать до первых слов
+		drawCountdown(graphics, font, x + width - PAD, y + height - 3, position);
 	}
 
 	/** Есть ли уже строки: по этому экран решает, показывать текст вместо списка. */
@@ -285,6 +289,7 @@ final class LyricsWindow {
 		drawRows(graphics, font, parts, tops, from, current, left, textWidth,
 				sungChars(position, current), inSilence(position, current) ? SILENCE_DIM : 1f, alphas, false);
 		graphics.disableScissor();
+		drawCountdown(graphics, font, x + width - 2, y + height - 2, position);
 	}
 
 	/**
@@ -319,6 +324,43 @@ final class LyricsWindow {
 		drawRows(graphics, font, parts, tops, from, current, left, width,
 				sungChars(position, current), inSilence(position, current) ? SILENCE_DIM : 1f, alphas, true);
 		graphics.disableScissor();
+	}
+
+	/**
+	 * Сколько секунд осталось до ближайшей ещё не спетой строки; 0 — ждать
+	 * меньше трёх секунд, и счётчик только мешал бы.
+	 */
+	private static int countdown(double position) {
+		if (lines.isEmpty() || lines.get(0).seconds() < 0) {
+			return 0; // текст без таймкодов: считать нечего
+		}
+		int next = -1;
+		for (int index = 0; index < lines.size(); index++) {
+			if (lines.get(index).seconds() > position) {
+				next = index;
+				break;
+			}
+		}
+		if (next < 0) {
+			return 0; // спето всё до конца
+		}
+		double remaining = lines.get(next).seconds() - position;
+		return remaining >= COUNTDOWN_MIN ? (int) Math.ceil(remaining) : 0;
+	}
+
+	/** Плашка отсчёта в правом нижнем углу караоке. */
+	private static void drawCountdown(GuiGraphicsExtractor graphics, Font font, int right, int bottom,
+			double position) {
+		int seconds = countdown(position);
+		if (seconds <= 0) {
+			return;
+		}
+		String label = Text.tr("discbox.lyrics.countdown", seconds);
+		int width = font.width(label) + 8;
+		int x = right - width;
+		int y = bottom - 11;
+		Theme.panel(graphics, x, y, width, 11, Theme.alpha(Theme.HUD_BG, 0.85f), Theme.BORDER);
+		graphics.text(font, label, x + 4, y + 2, Theme.ACCENT);
 	}
 
 	/** Сколько символов текущей строки уже спето — от этого идёт заливка. */
