@@ -19,8 +19,10 @@ public final class IntegrationTab {
 	public static void draw(GuiGraphicsExtractor graphics, int x, int y, int w, int h, boolean hover) {
 		Theme.panel(graphics, x, y, w, h, hover ? Theme.BTN_HOVER : Theme.BTN,
 				hover ? Theme.ACCENT : Theme.BORDER);
+		MenuShell.icon(graphics, MenuShell.ICON_NOTE, x + 5, y + 5,
+				hover ? Theme.ACCENT : Theme.TEXT_DIM);
 		Font font = Minecraft.getInstance().font;
-		graphics.text(font, Text.tr("discbox.integration.music"), x + 6, y + h / 3,
-				hover ? Theme.ACCENT : Theme.TEXT);
+		graphics.text(font, Text.fit(font, Text.tr("discbox.integration.music"), w - 26), x + 20, y + h / 3,
+				hover ? Theme.TEXT : Theme.TEXT_DIM, Theme.shadow());
 	}
 }

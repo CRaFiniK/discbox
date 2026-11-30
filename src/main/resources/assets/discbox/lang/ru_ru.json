@@ -1,5 +1,11 @@
 {
 	"discbox.integration.music": "Музыка",
+	"discbox.tab.list": "Список",
+	"discbox.tab.lyrics": "Текст",
+	"discbox.tab.queue": "Очередь",
+	"discbox.tab.settings": "Настройки",
+	"discbox.tab.lyrics.empty": "Текст появится, когда заиграет трек",
+	"discbox.tab.lyrics.hint": "Строка заливается по мере пения",
 	"key.discbox.open": "Плеер музыки",
 	"key.discbox.hud": "Скрыть / показать HUD",
 	"key.category.discbox.main": "Discbox",

@@ -36,8 +36,16 @@ import java.util.List;
 public final class DiscboxScreen extends Screen {
 	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
 
-	private static final int PANEL_W = 400;
-	private static final int PANEL_H = 270;
+	private static final int PANEL_W = MenuShell.PANEL_W;
+	private static final int PANEL_H = MenuShell.PANEL_H;
+	/** Вкладки сайдбара: список, текст песни, очередь и настройки. */
+	private static final int TAB_LIST = 0;
+	private static final int TAB_LYRICS = 1;
+	private static final int TAB_QUEUE = 2;
+	private static final int TAB_SETTINGS = 3;
+	private static final int TAB_COUNT = 4;
+	private static final String[][] TAB_ICONS = {
+			MenuShell.ICON_LIST, MenuShell.ICON_NOTE, MenuShell.ICON_QUEUE, MenuShell.ICON_GEAR};
 	private static final int PAD = 8;
 	/** Обложка в блоке «сейчас играет». */
 	private static final int NOW_COVER = 30;
@@ -62,6 +70,10 @@ public final class DiscboxScreen extends Screen {
 	private int panelY;
 	private int panelW;
 	private int panelH;
+	/** Открытая вкладка сайдбара, её подписи и масштаб их интерфейса. */
+	private int tab;
+	private float zoom = 1f;
+	private String[] tabLabels = new String[0];
 
 	private int loginX;
 	private int searchFieldX;
@@ -194,9 +206,33 @@ public final class DiscboxScreen extends Screen {
 		Minecraft.getInstance().setScreenAndShow(new DiscboxScreen());
 	}
 
+	/**
+	 * Их меню масштабируется целиком: панель рисуется в матрице, сжатой на
+	 * {@code zoom}, а курсор для попаданий делится на неё же. Поэтому при
+	 * маленьком окне плеер уменьшается, а не перекраивается.
+	 */
+	@Override
+	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+		if (zoom == 1f) {
+			super.extractRenderState(graphics, mouseX, mouseY, delta);
+			return;
+		}
+		graphics.pose().pushMatrix();
+		graphics.pose().scale(zoom, zoom);
+		super.extractRenderState(graphics, Math.round(mouseX / zoom), Math.round(mouseY / zoom), delta);
+		graphics.pose().popMatrix();
+	}
+
 	@Override
 	protected void init() {
 		open = true;
+		if (tab == TAB_LIST) {
+			// очередь — отдельная вкладка: со списком её режим не смешиваем
+			queueMode = false;
+		}
+		tabLabels = new String[]{
+				Text.tr("discbox.tab.list"), Text.tr("discbox.tab.lyrics"),
+				Text.tr("discbox.tab.queue"), Text.tr("discbox.tab.settings")};
 		mouseMovedAt = System.currentTimeMillis();
 		lyricsFade = 0f;
 		frameAt = 0;
@@ -206,21 +242,24 @@ public final class DiscboxScreen extends Screen {
 		// фон перекроет поля ввода.
 		addRenderableOnly(this::paint);
 
-		panelW = Layout.panelW(PANEL_W, width);
-		panelH = Layout.panelH(PANEL_H, height);
-		panelX = Layout.panelX(panelW, width);
-		panelY = Layout.panelY(panelH, height);
+		// панель их пропорций: при нехватке места она сжимается целиком,
+		// как у IntegrationMod, а не перекраивается в узкую
+		zoom = MenuShell.zoom(width, height);
+		panelW = PANEL_W;
+		panelH = PANEL_H;
+		panelX = Math.round((width / zoom - panelW) / 2f);
+		panelY = Math.round((height / zoom - panelH) / 2f);
 
 		int bottom = panelY + panelH;
-		int contentX = panelX + PAD;
-		int contentW = panelW - PAD * 2;
+		int contentX = MenuShell.contentX(panelX);
+		int contentW = MenuShell.contentW(panelW);
 
 		// --- шапка: название мода, справа — совместное прослушивание, одна кнопка
 		// настроек и название сервиса, открывающее список
 		providerChoices = List.copyOf(MusicProviders.all());
 		settingsItems = List.of(
 				new ContextMenu.Item(Text.tr("discbox.button.equalizer"), this::openEqualizer),
-				new ContextMenu.Item(Text.tr("discbox.button.queue"), this::showQueue),
+				new ContextMenu.Item(Text.tr("discbox.button.queue"), () -> selectTab(TAB_QUEUE)),
 				new ContextMenu.Item(Text.tr("discbox.button.theme"), this::openTheme),
 				new ContextMenu.Item(Text.tr(providerKey("discbox.button.credentials", MusicProvider::credentialKey)),
 						this::toggleTokenRow));
@@ -257,8 +296,8 @@ public final class DiscboxScreen extends Screen {
 					? "discbox.field.folder.hint"
 					: "discbox.credential." + providerId));
 			tokenField.setValue(provider.credential());
-			addRenderableWidget(tokenField);
-			addRenderableWidget(IconButton.icon(loginX, rowY, 26, rowHeight,
+			addListWidget(tokenField);
+			addListWidget(IconButton.icon(loginX, rowY, 26, rowHeight,
 					localFiles ? IconButton.Glyph.FOLDER : IconButton.Glyph.ENTER, IconButton.Tone.SECONDARY,
 					Component.translatable(localFiles ? "discbox.button.scan" : "discbox.button.login"),
 					button -> login()));
@@ -293,21 +332,21 @@ public final class DiscboxScreen extends Screen {
 		// поиск по мере ввода: responder только запоминает текст, запрос уходит из tick()
 		searchField.setResponder(this::onQueryTyped);
 		typedQuery = query;
-		addRenderableWidget(searchField);
+		addListWidget(searchField);
 
 		// кнопки строк ввода — тоже ванильные Button
 		if (!compact) {
-			addRenderableWidget(IconButton.icon(clearX, searchFieldY, 16, rowHeight,
+			addListWidget(IconButton.icon(clearX, searchFieldY, 16, rowHeight,
 					IconButton.Glyph.CLOSE, IconButton.Tone.SECONDARY,
 					Component.translatable("discbox.button.clear"), button -> clearSearch()));
 		}
-		addRenderableWidget(IconButton.icon(searchX, searchFieldY, 26, rowHeight,
+		addListWidget(IconButton.icon(searchX, searchFieldY, 26, rowHeight,
 				IconButton.Glyph.SEARCH, IconButton.Tone.SECONDARY,
 				Component.translatable("discbox.button.search"), button -> doSearch()));
-		addRenderableWidget(IconButton.of(waveX, searchFieldY, waveW, rowHeight,
+		addListWidget(IconButton.of(waveX, searchFieldY, waveW, rowHeight,
 				IconButton.Glyph.EQUALIZER, Component.literal(waveLabel), !compact,
 				IconButton.Tone.SECONDARY, button -> loadWave()));
-		addRenderableWidget(IconButton.icon(libX, searchFieldY, 26, rowHeight,
+		addListWidget(IconButton.icon(libX, searchFieldY, 26, rowHeight,
 				IconButton.Glyph.LIST, IconButton.Tone.SECONDARY,
 				Component.translatable(providerKey("discbox.button.library", MusicProvider::libraryKey)),
 				button -> openLibrary()));
@@ -388,6 +427,13 @@ public final class DiscboxScreen extends Screen {
 				width, height, panelW, panelH, panelX, panelY, trackList.height() / TrackList.ROW_H);
 	}
 
+	/** Строка поиска и поле доступа живут только на вкладке списка. */
+	private void addListWidget(net.minecraft.client.gui.components.AbstractWidget widget) {
+		if (tab == TAB_LIST) {
+			addRenderableWidget(widget);
+		}
+	}
+
 	// ---------------------------------------------------------------- отрисовка
 
 	private void paint(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
@@ -396,12 +442,41 @@ public final class DiscboxScreen extends Screen {
 		int y = panelY;
 		trackMouse(mouseX, mouseY);
 
+		int contentX = MenuShell.contentX(x);
+		int contentW = MenuShell.contentW(panelW);
 		Theme.panel(graphics, x, y, panelW, panelH, Theme.BG, Theme.BORDER);
-		// линия под шапкой, как индиго-отделка контейнеров пака: заголовок и
-		// кнопки сервиса отделены от контента
-		Theme.divider(graphics, x, y + 24, panelW);
-		graphics.text(font, "discbox", x + PAD, y + 9, Theme.TITLE, Theme.shadow());
+		// левая колонка с вкладками, как в меню IntegrationMod
+		MenuShell.sidebar(graphics, font, x, y, panelH, tab,
+				MenuShell.tabAt(mouseX, mouseY, x, y, TAB_COUNT), tabLabels, TAB_ICONS);
+		Theme.divider(graphics, contentX, y + 24, contentW);
+		graphics.text(font, "discbox", contentX, y + 9, Theme.TITLE, Theme.shadow());
 
+		switch (tab) {
+			case TAB_LYRICS -> LyricsWindow.renderTab(graphics, contentX, y + 30, contentW,
+					panelH - 30 - 104);
+			case TAB_SETTINGS -> paintSettings(graphics, mouseX, mouseY);
+			default -> paintList(graphics, player, mouseX, mouseY);
+		}
+		drawNowPlaying(graphics, player);
+		drawVolume(graphics, mouseX, mouseY, player);
+
+		// внизу слева — только сообщения о событиях; подсказку по управлению убрали
+		if (!status.isEmpty()) {
+			graphics.text(font, Text.fit(font, status, MenuShell.contentW(panelW) - 30),
+					MenuShell.contentX(x), statusY, Theme.TEXT_FAINT);
+		}
+	}
+
+	/**
+	 * Вкладка списка и очередь: одна таблица, разное содержимое. Текст вместо
+	 * списка появляется только на списке, очередь листается как обычно.
+	 */
+	private void paintList(GuiGraphicsExtractor graphics, PlayerController player, int mouseX, int mouseY) {
+		if (tab == TAB_QUEUE) {
+			trackList.draw(graphics, font, currentTracks(), player.displayTrack(), mouseX, mouseY,
+					providerKey("discbox.list.empty", MusicProvider::emptyKey));
+			return;
+		}
 		tickLyricsFade();
 		if (lyricsFade < 1f) {
 			trackList.draw(graphics, font, currentTracks(), player.displayTrack(), mouseX, mouseY,
@@ -417,13 +492,53 @@ public final class DiscboxScreen extends Screen {
 			LyricsWindow.renderList(graphics, trackList.x(), trackList.y(), trackList.width(),
 					trackList.height(), lyricsFade);
 		}
-		drawNowPlaying(graphics, player);
-		drawVolume(graphics, mouseX, mouseY, player);
+	}
 
-		// внизу слева — только сообщения о событиях; подсказку по управлению убрали
-		if (!status.isEmpty()) {
-			graphics.text(font, Text.fit(font, status, panelW - PAD * 2 - 30), x + PAD, statusY, Theme.TEXT_FAINT);
+	/** Вкладка настроек: те же действия, что в меню-гамбургере, но строками. */
+	private void paintSettings(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		int x = MenuShell.contentX(panelX);
+		int w = MenuShell.contentW(panelW);
+		for (int i = 0; i < settingsItems.size(); i++) {
+			int rowY = settingsRowY(i);
+			boolean hover = inside(mouseX, mouseY, x, rowY, w, SETTINGS_ROW_H);
+			Theme.panel(graphics, x, rowY, w, SETTINGS_ROW_H, hover ? Theme.BTN_HOVER : Theme.BTN,
+					hover ? Theme.ACCENT : Theme.BORDER);
+			graphics.text(font, Text.fit(font, settingsItems.get(i).label(), w - 16), x + 8, rowY + 8,
+					hover ? Theme.TEXT : Theme.TEXT_DIM, Theme.shadow());
 		}
+	}
+
+	private static final int SETTINGS_ROW_H = 24;
+
+	private int settingsRowY(int index) {
+		return panelY + 32 + index * (SETTINGS_ROW_H + 2);
+	}
+
+	/** Строка настроек под курсором или -1. */
+	private int settingsRowAt(double mouseX, double mouseY) {
+		int x = MenuShell.contentX(panelX);
+		int w = MenuShell.contentW(panelW);
+		for (int i = 0; i < settingsItems.size(); i++) {
+			if (inside(mouseX, mouseY, x, settingsRowY(i), w, SETTINGS_ROW_H)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/** Переключение вкладки: виджеты пересобираются, список и очередь не путаются. */
+	private void selectTab(int index) {
+		if (index < 0 || index >= TAB_COUNT || index == tab) {
+			return;
+		}
+		tab = index;
+		closeMenus();
+		if (index == TAB_QUEUE) {
+			showQueue();
+		} else if (index == TAB_LIST) {
+			queueMode = false;
+		}
+		rebuildWidgets();
 	}
 
 	/** Проявление и уход текста: четверть секунды, чтобы подмен не был рывком. */
@@ -468,7 +583,7 @@ public final class DiscboxScreen extends Screen {
 
 	private void drawNowPlaying(GuiGraphicsExtractor graphics, PlayerController player) {
 		MusicTrack current = player.displayTrack();
-		int coverX = panelX + PAD;
+		int coverX = MenuShell.contentX(panelX);
 		int coverY = nowTitleY - 4;
 		int textX = coverX;
 		if (current != null) {
@@ -524,6 +639,21 @@ public final class DiscboxScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		event = scaled(event);
+		int hitTab = MenuShell.tabAt(event.x(), event.y(), panelX, panelY, TAB_COUNT);
+		if (hitTab >= 0) {
+			selectTab(hitTab);
+			return true;
+		}
+		if (tab == TAB_SETTINGS) {
+			int row = settingsRowAt(event.x(), event.y());
+			if (row >= 0) {
+				closeMenus();
+				settingsItems.get(row).action().run();
+				return true;
+			}
+			return super.mouseClicked(event, doubleClick);
+		}
 		if (event.button() == RIGHT_BUTTON) {
 			return openTrackMenu(event.x(), event.y());
 		}
@@ -605,6 +735,7 @@ public final class DiscboxScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+		event = scaled(event);
 		if (draggingProgress) {
 			seekTo(event.x());
 			return true;
@@ -625,6 +756,8 @@ public final class DiscboxScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+		mouseX /= zoom;
+		mouseY /= zoom;
 		if (overVolume(mouseX, mouseY)) {
 			applyVolume(PlayerController.get().volume() + (float) Math.signum(vertical) * 0.05f);
 			return true;
@@ -1168,7 +1301,7 @@ public final class DiscboxScreen extends Screen {
 		// меню трека последним: оно открывается поверх остальных
 		trackMenu.paint(graphics, font, mouseX, mouseY);
 		// текст песни — отдельным окном справа, если оно не наезжает на панель
-		if (LyricsWindow.fits(panelX + panelW, width)) {
+		if (LyricsWindow.fits(panelX + panelW, Math.round(width / zoom))) {
 			LyricsWindow.render(graphics, panelX + panelW);
 		}
 	}
@@ -1204,6 +1337,14 @@ public final class DiscboxScreen extends Screen {
 	}
 
 	// ---------------------------------------------------------------- утилиты
+
+	/** Курсор в координатах панели: их меню тоже делит его на свой масштаб. */
+	private MouseButtonEvent scaled(MouseButtonEvent event) {
+		if (zoom == 1f) {
+			return event;
+		}
+		return new MouseButtonEvent(event.x() / zoom, event.y() / zoom, event.buttonInfo());
+	}
 
 	/** Зона громкости целиком: иконка и шкала — наведение, клик и колесо. */
 	private boolean overVolume(double mouseX, double mouseY) {

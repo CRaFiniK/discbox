@@ -172,6 +172,12 @@ final class Theme {
 		applyValues(light ? LIGHT_VALUES : DARK_VALUES);
 	}
 
+	/** Палитра IntegrationMod: акцент, фон, кнопка, текст и подложка карточки. */
+	static void adopt(int accent, int bg, int button, int text, int hud) {
+		applyValues(new int[]{accent & 0xFFFFFF, bg & 0xFFFFFF, button & 0xFFFFFF,
+				text & 0xFFFFFF, hud & 0xFFFFFF});
+	}
+
 	/** Готовая палитра GTA. */
 	static void gta() {
 		applyValues(GTA_VALUES);

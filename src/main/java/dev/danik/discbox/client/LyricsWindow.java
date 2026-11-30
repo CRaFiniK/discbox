@@ -246,6 +246,42 @@ final class LyricsWindow {
 	}
 
 	/**
+	 * Вкладка «Текст» в плеере: тот же караоке, но на всю область списка —
+	 * крупнее, с названием трека сверху и подсказкой, когда петь нечего.
+	 */
+	static void renderTab(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
+		Font font = Minecraft.getInstance().font;
+		PlayerController player = PlayerController.get();
+		MusicTrack track = player.displayTrack();
+		if (track == null || lines.isEmpty()) {
+			String hint = Text.tr("discbox.tab.lyrics.empty");
+			graphics.text(font, Text.fit(font, hint, width), x + Math.max(0, (width - font.width(hint)) / 2),
+					y + height / 2 - 4, Theme.caption(Theme.TEXT_FAINT));
+			return;
+		}
+		graphics.text(font, Text.fit(font, track.displayLine(), width), x, y, Theme.TEXT, Theme.shadow());
+		graphics.text(font, Text.tr("discbox.tab.lyrics.hint"), x, y + 12, Theme.caption(Theme.TEXT_FAINT));
+		int top = y + 28;
+		int body = Math.max(ROW_H * 2, height - 28);
+		int textWidth = Math.max(40, width - PAD * 2);
+		int left = x + PAD;
+		int rows = Math.max(1, (body - PAD) / ROW_H);
+		double position = player.displayPositionSeconds();
+		int current = currentIndex(position);
+		int from = Math.max(0, current - rows / 2);
+		int to = Math.min(lines.size() - 1, from + rows - 1);
+		from = Math.max(0, to - rows + 1);
+		Piece[][] parts = pieces(font, from, to, textWidth);
+		int[] tops = rowTops(parts, current - from, top + body / 2);
+		float[] alphas = new float[parts.length];
+		Arrays.fill(alphas, 1f);
+		graphics.enableScissor(left, top, left + textWidth, top + body);
+		drawRows(graphics, font, parts, tops, from, current, left, textWidth,
+				sungChars(position, current), inSilence(position, current) ? SILENCE_DIM : 1f, alphas, false);
+		graphics.disableScissor();
+	}
+
+	/**
 	 * Текст песни поверх мира: без плашки, по правому краю прямо над хотбаром —
 	 * текущая строка и по одной соседней, чтобы видеть, что поётся дальше.
 	 */

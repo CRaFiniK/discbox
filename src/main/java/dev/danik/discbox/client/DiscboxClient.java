@@ -132,7 +132,7 @@ public final class DiscboxClient implements ClientModInitializer {
 		MusicProviders.register(new LocalFilesProvider());
 		Theme.load(config.theme);
 		// рядом IntegrationMod — берём его тему, она задаёт палитру плеера
-		IntegrationTheme.load();
+		IntegrationLook.load();
 		PlayerController player = PlayerController.get();
 		player.setVolume(config.volume);
 		// очередь и режимы из прошлого запуска: трек виден, но сам не играет
@@ -178,7 +178,7 @@ public final class DiscboxClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			nowPlayingHud.tick();
-			IntegrationTheme.tick();
+			IntegrationLook.tick();
 			LyricsWindow.tick();
 			while (openKey.consumeClick()) {
 				openPlayer();
