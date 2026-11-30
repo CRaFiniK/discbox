@@ -1,6 +1,8 @@
 package dev.danik.discbox.client;
 
 import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,6 +18,7 @@ import java.util.Properties;
  * включаем свою палитру с тем же характером: наши цвета сняты с его тем.</p>
  */
 final class IntegrationTheme {
+	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
 	private static final String MOD_ID = "integrationmod";
 	private static final String FILE = "integrationmod-menu.properties";
 	/** Тему меняют редко: перечитывать файл чаще раза в секунду незачем. */
@@ -79,6 +82,7 @@ final class IntegrationTheme {
 
 	/** Наши палитры сняты с его тем: снег и туман светлые, остальное тёмное. */
 	private static void apply(String name) {
+		LOGGER.info("discbox: тема IntegrationMod — {}", name);
 		switch (name) {
 			case "snow", "mist" -> Theme.preset(true);
 			case "gta" -> Theme.gta();

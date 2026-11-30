@@ -4,6 +4,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -14,39 +16,70 @@ import java.lang.reflect.Field;
 
 /**
  * Кнопка «Музыка» в меню IntegrationMod: публичного API для своих вкладок у
- * мода нет, поэтому встаём седьмым пунктом в его левое меню — под
- * «Настройками». Левый край панели читаем из его же полей {@code ox/oy} через
- * отражение: если мод обновится и поля переименуют, кнопка просто не появится,
- * а не уронит игру.
+ * мода нет, поэтому встаём следующим пунктом в его левое меню.
+ *
+ * <p>Место не задано числами: мод сам регистрирует вкладки через свой
+ * {@code click(x1, y1, x2, y2, действие)}, и мы запоминаем их прямоугольники,
+ * а на отрисовке продолжаем ту же колонку под последней вкладкой. Если вкладок
+ * не увидели (другая версия меню) — кнопка просто не рисуется.</p>
  */
 @Mixin(targets = "com.fennecdevteam.integrationmod.ModMenu$MenuScreen")
 abstract class IntegrationMenuMixin {
-	/** Геометрия вкладок IntegrationMod: колонка 116 px, шаг 25, высота 22. */
-	private static final int SIDEBAR_W = 116;
+	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
+	/** Отступ вкладок от левого края панели: по нему и узнаём колонку меню. */
 	private static final int SIDEBAR_PAD = 6;
-	private static final int TAB_H = 22;
-	private static final int TAB_STEP = 25;
-	/** Сколько вкладок у мода: наша идёт следующей. */
-	private static final int TABS = 6;
 
 	/** Поля панели меню; null — другая версия мода. */
 	private static Field[] origin;
 	private static boolean unsupported;
+	private static boolean noTabsLogged;
+
+	/** Прямоугольник последней вкладки и шаг между вкладками этого кадра. */
+	private int tabLeft = Integer.MIN_VALUE;
+	private int tabRight;
+	private int tabBottom;
+	private int tabHeight;
+	private int tabStep;
+	private int lastTop = Integer.MIN_VALUE;
+
+	@Inject(method = "extractRenderState", at = @At("HEAD"), require = 0)
+	private void discbox$resetTabs(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta,
+			CallbackInfo info) {
+		lastTop = Integer.MIN_VALUE;
+		tabStep = 0;
+	}
+
+	/** Вкладки мод регистрирует этим же методом: ловим их прямоугольники. */
+	@Inject(method = "click", at = @At("HEAD"), require = 0)
+	private void discbox$rememberTab(int x1, int y1, int x2, int y2, Runnable action, CallbackInfo info) {
+		int ox = origin(0);
+		if (ox == Integer.MIN_VALUE || x1 != ox + SIDEBAR_PAD || y2 <= y1) {
+			return;
+		}
+		// вкладки идут одна под другой — разница верхних краёв и есть шаг
+		if (lastTop != Integer.MIN_VALUE && y1 > lastTop) {
+			tabStep = y1 - lastTop;
+		}
+		lastTop = y1;
+		tabLeft = x1;
+		tabRight = x2;
+		tabBottom = y2;
+		tabHeight = y2 - y1;
+	}
 
 	@Inject(method = "extractRenderState", at = @At("TAIL"), require = 0)
 	private void discbox$drawMusicTab(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta,
 			CallbackInfo info) {
-		int left = tabLeft();
 		int top = tabTop();
-		if (left == Integer.MIN_VALUE || top == Integer.MIN_VALUE) {
+		if (top == Integer.MIN_VALUE) {
 			return;
 		}
-		int width = SIDEBAR_W - SIDEBAR_PAD * 2;
-		boolean hover = inside(mouseX, mouseY, left, top, width, TAB_H);
-		Theme.panel(graphics, left, top, width, TAB_H, hover ? Theme.BTN_HOVER : Theme.BTN,
+		int width = tabRight - tabLeft;
+		boolean hover = inside(mouseX, mouseY, tabLeft, top, width, tabHeight);
+		Theme.panel(graphics, tabLeft, top, width, tabHeight, hover ? Theme.BTN_HOVER : Theme.BTN,
 				hover ? Theme.ACCENT : Theme.BORDER);
 		Font font = Minecraft.getInstance().font;
-		graphics.text(font, Text.tr("discbox.integration.music"), left + SIDEBAR_PAD, top + 7,
+		graphics.text(font, Text.tr("discbox.integration.music"), tabLeft + SIDEBAR_PAD, top + tabHeight / 3,
 				hover ? Theme.ACCENT : Theme.TEXT);
 	}
 
@@ -56,26 +89,27 @@ abstract class IntegrationMenuMixin {
 		if (event.button() != 1) {
 			return;
 		}
-		int left = tabLeft();
 		int top = tabTop();
-		if (left == Integer.MIN_VALUE || top == Integer.MIN_VALUE) {
+		if (top == Integer.MIN_VALUE) {
 			return;
 		}
-		if (!inside(event.x(), event.y(), left, top, SIDEBAR_W - SIDEBAR_PAD * 2, TAB_H)) {
+		if (!inside(event.x(), event.y(), tabLeft, top, tabRight - tabLeft, tabHeight)) {
 			return;
 		}
 		DiscboxClient.openPlayer();
 		result.setReturnValue(true);
 	}
 
-	private int tabLeft() {
-		int ox = origin(0);
-		return ox == Integer.MIN_VALUE ? ox : ox + SIDEBAR_PAD;
-	}
-
+	/** Верх кнопки: сразу под последней вкладкой, с тем же зазором. */
 	private int tabTop() {
-		int oy = origin(1);
-		return oy == Integer.MIN_VALUE ? oy : oy + 8 + TABS * TAB_STEP;
+		if (lastTop == Integer.MIN_VALUE || tabStep <= 0) {
+			if (!noTabsLogged) {
+				noTabsLogged = true;
+				LOGGER.info("discbox: вкладки IntegrationMod не найдены — кнопки «Музыка» не будет");
+			}
+			return Integer.MIN_VALUE;
+		}
+		return tabBottom + Math.max(0, tabStep - tabHeight);
 	}
 
 	/** Левый верхний угол панели меню IntegrationMod. */
@@ -91,6 +125,7 @@ abstract class IntegrationMenuMixin {
 				origin = fields;
 			} catch (ReflectiveOperationException | RuntimeException error) {
 				unsupported = true;
+				LOGGER.warn("discbox: у меню IntegrationMod нет полей ox/oy — интеграция отключена", error);
 				return Integer.MIN_VALUE;
 			}
 		}

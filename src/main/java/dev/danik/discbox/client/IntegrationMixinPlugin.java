@@ -1,6 +1,8 @@
 package dev.danik.discbox.client;
 
 import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
@@ -13,6 +15,10 @@ import java.util.Set;
  * без него целевого класса нет, и трогать его нельзя.
  */
 public final class IntegrationMixinPlugin implements IMixinConfigPlugin {
+	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
+	/** Найден ли IntegrationMod: спрашиваем загрузчик один раз. */
+	private static Boolean present;
+
 	@Override
 	public void onLoad(String mixinPackage) {
 	}
@@ -24,7 +30,13 @@ public final class IntegrationMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-		return FabricLoader.getInstance().isModLoaded("integrationmod");
+		if (present == null) {
+			present = FabricLoader.getInstance().isModLoaded("integrationmod");
+			LOGGER.info("discbox: IntegrationMod {}", present
+					? "найден — в меню появится вкладка «Музыка»"
+					: "не найден — миксин меню пропущен");
+		}
+		return present;
 	}
 
 	@Override
