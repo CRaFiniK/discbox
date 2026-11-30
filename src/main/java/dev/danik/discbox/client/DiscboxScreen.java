@@ -363,7 +363,8 @@ public final class DiscboxScreen extends Screen {
 
 		// --- транспорт: три кнопки по центру панели, громкость — слева от них
 		transportY = bottom - 42;
-		transportH = 24;
+		// высота управляющих кнопок — как у них
+		transportH = 22;
 		prevW = 30;
 		playW = 46;
 		nextW = 30;
@@ -380,7 +381,7 @@ public final class DiscboxScreen extends Screen {
 		int shuffleX = modes ? prevX - 10 - 18 : 0;
 		int repeatX = modes ? nextX + nextW + 10 : 0;
 		volumeBarW = Math.max(30, (modes ? shuffleX - 12 : prevX - 10) - volumeBarX);
-		volumeY = transportY + (transportH - 5) / 2;
+		volumeY = transportY + (transportH - 3) / 2;
 
 		// транспорт — ванильные Button: клики, звук и клавиатуру обрабатывает игра.
 		// У гостя совместной прослушки он выключен: управляет хост, и кнопки не
@@ -450,8 +451,9 @@ public final class DiscboxScreen extends Screen {
 		// левая колонка с вкладками, как в меню IntegrationMod
 		MenuShell.sidebar(graphics, font, x, y, panelH, tab,
 				MenuShell.tabAt(mouseX, mouseY, x, y, TAB_COUNT), tabLabels, TAB_ICONS);
-		Theme.divider(graphics, contentX, y + 24, contentW);
-		graphics.text(font, "discbox", contentX, y + 9, Theme.TITLE, Theme.shadow());
+		// шапка как у них: заголовок в 1.5× и линия под ним
+		Text.title(graphics, font, "discbox", contentX, y + 7, Theme.TITLE);
+		Theme.divider(graphics, contentX, y + 26, contentW);
 
 		switch (tab) {
 			case TAB_LYRICS -> LyricsWindow.renderTab(graphics, contentX, y + 30, contentW,
@@ -505,15 +507,16 @@ public final class DiscboxScreen extends Screen {
 			boolean hover = inside(mouseX, mouseY, x, rowY, w, SETTINGS_ROW_H);
 			Theme.panel(graphics, x, rowY, w, SETTINGS_ROW_H, hover ? Theme.BTN_HOVER : Theme.BTN,
 					hover ? Theme.ACCENT : Theme.BORDER);
-			graphics.text(font, Text.fit(font, settingsItems.get(i).label(), w - 16), x + 8, rowY + 8,
-					hover ? Theme.TEXT : Theme.TEXT_DIM, Theme.shadow());
+			graphics.text(font, Text.fit(font, settingsItems.get(i).label(), w - 16), x + 8, rowY + 7,
+					hover ? Theme.TEXT : Theme.TEXT_DIM, false);
 		}
 	}
 
-	private static final int SETTINGS_ROW_H = 24;
+	private static final int SETTINGS_ROW_H = 22;
 
 	private int settingsRowY(int index) {
-		return panelY + 32 + index * (SETTINGS_ROW_H + 2);
+		// шаг 25 — как у их списков и вкладок
+		return panelY + 32 + index * 25;
 	}
 
 	/** Строка настроек под курсором или -1. */
@@ -599,8 +602,7 @@ public final class DiscboxScreen extends Screen {
 			graphics.text(font, Text.tr("discbox.now.nothing"), coverX, nowTitleY, Theme.TEXT_FAINT);
 		} else {
 			int textWidth = Math.max(30, panelX + panelW - PAD - textX);
-			graphics.text(font, Text.fit(font, current.title(), textWidth), textX, nowTitleY, Theme.TEXT,
-					Theme.shadow());
+			graphics.text(font, Text.fit(font, current.title(), textWidth), textX, nowTitleY, Theme.TEXT);
 			graphics.text(font, Text.fit(font, current.artists(), textWidth), textX, nowArtistY,
 					Theme.caption(Theme.TEXT_DIM));
 		}
@@ -609,7 +611,8 @@ public final class DiscboxScreen extends Screen {
 		double position = player.displayPositionSeconds();
 		float progress = duration <= 0 ? 0f : (float) Math.min(1.0, position / duration);
 
-		graphics.text(font, Text.time(position) + " / " + Text.time(duration), panelX + PAD, timeY,
+		// время — по левому краю полосы, а не панели: иначе оно уезжало под сайдбар
+		graphics.text(font, Text.time(position) + " / " + Text.time(duration), progressX, timeY,
 				Theme.caption(Theme.TEXT_FAINT));
 		if (Party.guest()) {
 			// сразу видно, почему транспорт не работает
@@ -619,7 +622,7 @@ public final class DiscboxScreen extends Screen {
 					progressX + progressW - ownerW, timeY, Theme.TEXT_FAINT);
 		}
 
-		Theme.bar(graphics, progressX, progressY, progressW, 5, progress, Theme.ACCENT, Theme.TRACK, true);
+		Theme.bar(graphics, progressX, progressY, progressW, 3, progress, Theme.ACCENT, Theme.TRACK, true);
 	}
 
 	/**
@@ -631,7 +634,7 @@ public final class DiscboxScreen extends Screen {
 		boolean hovered = overVolume(mouseX, mouseY);
 		boolean active = hovered || draggingVolume;
 		// шкала видна всегда, а не только под курсором: иначе громкость «спрятана»
-		Theme.bar(graphics, volumeBarX, volumeY, volumeBarW, 5, volume,
+		Theme.bar(graphics, volumeBarX, volumeY, volumeBarW, 3, volume,
 				active ? Theme.ACCENT : Theme.TEXT_DIM, Theme.TRACK, active);
 		Icons.speaker(graphics, volumeIconX, transportY + 6, volume,
 				hovered || player.muted() ? Theme.ACCENT : Theme.TEXT_DIM);

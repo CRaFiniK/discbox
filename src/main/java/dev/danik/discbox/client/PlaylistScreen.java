@@ -118,7 +118,7 @@ public final class PlaylistScreen extends Screen {
 		Theme.panel(graphics, x, y, panelW, panelH, Theme.BG, Theme.BORDER);
 		// линия под шапкой — как отделка контейнеров пака
 		Theme.divider(graphics, x, y + 26, panelW);
-		graphics.text(font, Text.tr("discbox.library.title"), x + PAD, y + 10, Theme.TITLE, Theme.shadow());
+		Text.title(graphics, font, Text.tr("discbox.library.title"), x + PAD, y + 7, Theme.TITLE);
 
 		List<Playlist> entries = filtered();
 		scroll = Math.max(0, Math.min(scroll, Math.max(0, entries.size() - visibleRows)));

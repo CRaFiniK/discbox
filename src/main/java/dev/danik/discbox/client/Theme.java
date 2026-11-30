@@ -133,6 +133,8 @@ final class Theme {
 	/** Акцентный значок на тёмном теле кнопки: в светлой теме акцент светлее. */
 	static int ON_BUTTON_ACCENT;
 
+	/** Рамка вкладок и кнопок — заметнее обычной, как их line. */
+	static int EDGE;
 	/** Линия-разделитель в шапке и между блоками. */
 	static int DIVIDER;
 	/** Рамка утопленного поля списка. */
@@ -276,7 +278,9 @@ final class Theme {
 		// поле списка в светлой теме темнее панели: светлое на светлом читалось
 		// как «ничего», и утопленность поля терялась
 		TRACK = mix(BG, TEXT, LIGHT ? 0.18f : 0.055f);
-		BORDER = LIGHT ? 0xFF000000 : mix(BG, TEXT, 0.42f);
+		// рамка тонкая и в тёмной, и в светлой теме: как line2 у IntegrationMod
+		BORDER = mix(BG, TEXT, LIGHT ? 0.22f : 0.14f);
+		EDGE = mix(BG, TEXT, LIGHT ? 0.34f : 0.24f);
 		// в светлой теме приглушённый текст держим ближе к основному: серая
 		// подложка съедает половину контраста и подписи пропадали совсем
 		TEXT_DIM = mix(TEXT, BG, LIGHT ? 0.20f : 0.32f);
@@ -292,23 +296,25 @@ final class Theme {
 		// сверху #AAAAAA, тень снизу #565656 и чёрная рамка; на наведении рамка
 		// белеет, а тело светлеет на пару шагов — ровно как button_highlighted
 		BTN_HOVER = lighten(BTN, LIGHT ? 0.04f : 0.07f);
-		BAND = lighten(BTN, LIGHT ? 0.41f : 0.20f);
-		SIDE = shade(BTN, LIGHT ? 0.78f : 0.80f);
-		SHADOW = LIGHT ? shade(BTN, 0.78f) : shade(BTN, 0.57f);
-		OUTLINE = LIGHT ? 0xFF000000 : shade(BG, 0.55f);
-		OUTLINE_HOVER = LIGHT ? 0xFFFFFFFF : lighten(BG, 0.93f);
+		// ни фаски, ни полосы, ни тени: кнопка — плашка в 1 px рамке
+		BAND = BTN;
+		SIDE = BTN;
+		SHADOW = BORDER;
+		OUTLINE = BORDER;
+		OUTLINE_HOVER = ACCENT;
 		EDGE_OFF = mix(BG, BORDER, 0.55f);
 		// ручка слайдера повторяет ванильный slider_handle: тело #6D, светлая грань
 		// сверху, чёрная рамка — это ровно цвета кнопки; в тёмной теме прежняя плашка
-		KNOB = LIGHT ? BTN : TEXT;
-		KNOB_BAND = LIGHT ? BAND : TEXT;
-		KNOB_SHADOW = LIGHT ? SHADOW : shade(TEXT, 0.73f);
-		KNOB_EDGE = OUTLINE;
+		// ручки ползунков — акцентные квадраты, как у них
+		KNOB = ACCENT;
+		KNOB_BAND = ACCENT;
+		KNOB_SHADOW = ACCENT;
+		KNOB_EDGE = ACCENT;
 
 		// в светлой теме линия под шапкой — нейтральная канавка, как у ванильных окон:
 		// индиговая полоса рядом с чёрными рамками выглядела чужой
-		DIVIDER = LIGHT ? mix(BG, TEXT, 0.28f) : mix(BG, ACCENT, 0.35f);
-		WELL_EDGE = LIGHT ? mix(TRACK, BORDER, 0.55f) : SHADOW;
+		DIVIDER = EDGE;
+		WELL_EDGE = BORDER;
 		ROW_HOVER = alpha(TEXT, LIGHT ? 0.10f : 0.08f);
 		ROW_PLAYING = alpha(ACCENT, 0.14f);
 		// значок главной кнопки в светлой теме — белый, как у соседних кнопок:
@@ -391,7 +397,7 @@ final class Theme {
 	 * Выводится из палитры, поэтому тема перекрашивает и транспорт.
 	 */
 	static int primaryFace() {
-		return mix(BORDER, TEXT, 0.77f);
+		return ACCENT;
 	}
 
 	// ---------------------------------------------------------------- примитивы
@@ -446,31 +452,18 @@ final class Theme {
 			graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, background);
 			return;
 		}
-		if (LIGHT) {
-			// ванильное окно: белая грань сверху-слева и тень снизу-справа,
-			// у утопленного поля — наоборот, как у слота в инвентаре
-			int light = lighten(background, 0.85f);
-			int dark = shade(background, 0.42f);
-			graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, inset ? light : dark);
-			int topLeft = inset ? dark : light;
-			graphics.fill(x + 1, y + 1, x + w - 1, y + 2, topLeft);
-			graphics.fill(x + 1, y + 1, x + 2, y + h - 1, topLeft);
-			graphics.fill(x + 2, y + 2, x + w - 2, y + h - 2, background);
-			return;
-		}
-		// внутренняя грань: в тёмной теме — заметная тень пака
-		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, shade(background, 0.55f));
-		graphics.fill(x + 2, y + 2, x + w - 2, y + h - 2, background);
+		// как в IntegrationMod: ровная рамка в 1 px и плоское тело, без фаск
+		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, background);
 	}
 
 	/** Линия отделки под шапкой панели; рамку панели не задевает. */
 	static void divider(GuiGraphicsExtractor graphics, int x, int y, int w) {
-		graphics.fill(x + 2, y, x + w - 2, y + 1, DIVIDER);
+		graphics.fill(x, y, x + w, y + 1, DIVIDER);
 	}
 
 	/** Подсветка строки списка: на 1 px внутрь от краёв строки. */
 	static void row(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int color) {
-		graphics.fill(x + 2, y + 1, x + w - 2, y + h - 2, color);
+		graphics.fill(x, y, x + w, y + h, color);
 	}
 
 	/**
@@ -483,26 +476,9 @@ final class Theme {
 		if (w <= 0 || h <= 0) {
 			return;
 		}
-		graphics.fill(x, y, x + w, y + h, BG);
-		graphics.fill(x, y, x + w, y + h, outline);
-		int innerW = w - 2;
-		int innerH = h - 2;
-		if (innerW <= 0 || innerH <= 0) {
-			return;
-		}
-		int left = x + 1;
-		int top = y + 1;
-		graphics.fill(left, top, left + innerW, top + innerH, body);
-		if (innerW > 2) {
-			graphics.fill(left, top, left + 1, top + innerH, side);
-			graphics.fill(left + innerW - 1, top, left + innerW, top + innerH, side);
-			left++;
-			innerW -= 2;
-		}
-		int bandH = Math.min(3, Math.max(1, innerH / 5));
-		int shadowH = Math.min(2, Math.max(1, innerH / 8));
-		graphics.fill(left, top, left + innerW, top + bandH, band);
-		graphics.fill(left, top + innerH - shadowH, left + innerW, top + innerH, shadow);
+		// плоская кнопка как у них: рамка и одно тело, без полосы и тени;
+		// band/shadow/side остались в подписи, чтобы не трогать все вызовы
+		panel(graphics, x, y, w, h, body, outline);
 	}
 
 	/**
@@ -545,24 +521,15 @@ final class Theme {
 		}
 
 		if (knob) {
-			// ручка как у ванильного слайдера: плашка в чёрной рамке, выше полосы
+			// ручка-квадрат в цвете акцента, как у их ползунков
 			int kx = Math.max(x + 2, Math.min(x + w - 2, x + filled));
-			graphics.fill(kx - 4, y - 4, kx + 3, y + h + 4, KNOB_EDGE);
-			graphics.fill(kx - 3, y - 3, kx + 2, y + h + 3, KNOB);
-			graphics.fill(kx - 3, y - 3, kx + 2, y - 2, KNOB_BAND);
-			graphics.fill(kx - 3, y + h, kx + 2, y + h + 3, KNOB_SHADOW);
+			graphics.fill(kx - 2, y - 3, kx + 3, y + h + 3, fill);
 		}
 	}
 
 	/** Вертикальный бегунок слайдера: в светлой теме тоже плашка в чёрной рамке. */
 	static void marker(GuiGraphicsExtractor graphics, int centerX, int top, int bottom, int face) {
-		if (!LIGHT) {
-			graphics.fill(centerX - 1, top, centerX + 2, bottom, face);
-			return;
-		}
-		graphics.fill(centerX - 2, top, centerX + 3, bottom, KNOB_EDGE);
-		graphics.fill(centerX - 1, top + 1, centerX + 2, bottom - 1, face);
-		graphics.fill(centerX - 1, top + 1, centerX + 2, top + 2, KNOB_BAND);
+		graphics.fill(centerX - 1, top, centerX + 2, bottom, face);
 	}
 
 	/** Цвет с заданной прозрачностью (0..1). */

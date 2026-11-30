@@ -15,7 +15,8 @@ import java.util.List;
  * мыши, прокрутка) не трогали транспорт и шапку экрана.</p>
  */
 final class TrackList {
-	static final int ROW_H = 15;
+	/** Строка 20 px — как строки их списков; было 15, текст почти касался краёв. */
+	static final int ROW_H = 20;
 	private static final int ROW_COVER = 11;
 	/** Отступ контента строки от правого края, когда показан бегунок. */
 	private static final int SCROLLBAR_GUTTER = 10;
@@ -128,11 +129,10 @@ final class TrackList {
 			}
 			MusicTrack track = tracks.get(index);
 			int rowY = rowY(index);
-			boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= rowY && mouseY < rowY + ROW_H - 2;
+			boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= rowY && mouseY < rowY + ROW_H;
 			boolean playing = track.equals(current);
 
-			// подсветка строки — тоже со скруглением и отступом от края списка: прямоугольная
-			// плашка на первой/последней строке вылезала углами за скруглённый фон
+			// подсветка от края до края: у IntegrationMod строки плоские
 			if (playing) {
 				Theme.row(graphics, x, rowY, w, ROW_H, Theme.ROW_PLAYING);
 				// метка играющего трека — короткая полоска целиком внутри подсветки
@@ -150,7 +150,7 @@ final class TrackList {
 			// 1 px отступа, поэтому её квадратные углы не выходят на скругление.
 			// Левый край один для всех строк — иначе у играющего трека колонка рваная
 			int coverX = x + 5;
-			int coverY = rowY + 1;
+			int coverY = rowY + (ROW_H - ROW_COVER) / 2;
 			// мини-обложка в такой же рамке, как слоты пака
 			Theme.cover(graphics, CoverArt.thumb(track), coverX, coverY, ROW_COVER,
 					Theme.alpha(Theme.BORDER, 0.4f), Theme.TRACK, 0);
@@ -159,20 +159,21 @@ final class TrackList {
 			// ширину считаем от сердечка, а не от края списка: иначе на узкой панели
 			// длинное название заезжало под сердечко
 			int textWidth = Math.max(20, heartX - 8 - textX);
-			graphics.text(font, Text.fit(font, track.displayLine(), textWidth), textX, rowY + 3,
+			int textY = rowY + (ROW_H - 8) / 2;
+			graphics.text(font, Text.fit(font, track.displayLine(), textWidth), textX, textY,
 					playing ? Theme.ACCENT : Theme.TEXT);
-			graphics.text(font, track.durationText(), durationX, rowY + 3, Theme.caption(Theme.TEXT_WELL));
+			graphics.text(font, track.durationText(), durationX, textY, Theme.caption(Theme.TEXT_WELL));
 			Icons.heart(graphics, heartX, rowY + ROW_H / 2 - 1,
 					liked ? Theme.ACCENT : (hovered ? Theme.TEXT_DIM : Theme.TEXT_FAINT));
 		}
 		graphics.disableScissor();
 
 		if (tracks.isEmpty()) {
-			graphics.text(font, emptyText, x + 6, contentTop() + 1, Theme.TEXT_WELL);
+			graphics.text(font, emptyText, x + 6, contentTop() + (ROW_H - 8) / 2, Theme.TEXT_WELL);
 		}
 
 		if (scrollable) {
-			// бегунок держим внутри скруглённого фона списка, а не у самого края
+			// бегунок держим внутри поля списка, а не у самого края
 			int barHeight = Math.max(12, (h - INSET * 3) * visibleRows / tracks.size());
 			int barY = contentTop() + 1 + (int) Math.round((h - INSET * 3 - barHeight)
 					* scroll / (double) Math.max(1, tracks.size() - visibleRows));
@@ -189,7 +190,7 @@ final class TrackList {
 		if (hovered) {
 			Theme.row(graphics, x, footerY, w, ROW_H, Theme.ROW_HOVER);
 		}
-		graphics.text(font, Text.fit(font, label, w - 12), x + 6, footerY + 4,
+		graphics.text(font, Text.fit(font, label, w - 12), x + 6, footerY + (ROW_H - 8) / 2,
 				hovered ? Theme.TEXT : Theme.TEXT_WELL);
 	}
 

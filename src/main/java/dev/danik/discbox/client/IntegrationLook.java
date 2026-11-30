@@ -132,7 +132,8 @@ public final class IntegrationLook {
 		try {
 			Class<?> screen = Class.forName(MENU + "$MenuScreen", false, menuClass.getClassLoader());
 			for (Method method : screen.getDeclaredMethods()) {
-				if (method.getName().startsWith("discbox$")) {
+				// Mixin может переименовать обработчик в handler$hash$discbox$...
+				if (method.getName().contains("discbox$")) {
 					mixinChecked = Boolean.TRUE;
 					return true;
 				}

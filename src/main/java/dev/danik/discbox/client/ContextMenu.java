@@ -13,7 +13,8 @@ import java.util.List;
  * геометрия, попадание мыши и отрисовка больше не дублируются по экрану.</p>
  */
 final class ContextMenu {
-	private static final int ROW_H = 15;
+	/** Пункт 20 px — как строки их списков. */
+	private static final int ROW_H = 20;
 	/** Отступ пунктов от рамки меню: текст не лежит на контуре. */
 	private static final int PAD = 2;
 	private static final int MIN_W = 96;
@@ -83,15 +84,16 @@ final class ContextMenu {
 		if (!open) {
 			return;
 		}
-		Theme.panel(graphics, x, y, w, h, Theme.HEADER, Theme.BORDER);
+		// как их выпадашка: ровная рамка и плоское тело
+		Theme.panel(graphics, x, y, w, h, Theme.HEADER, Theme.EDGE);
 		for (int i = 0; i < items.size(); i++) {
 			int rowY = y + PAD + i * ROW_H;
 			boolean hovered = inside(mouseX, mouseY, x + 2, rowY, w - 4, ROW_H);
 			if (hovered) {
-				Theme.row(graphics, x, rowY, w, ROW_H, Theme.ROW_HOVER);
+				Theme.row(graphics, x + 1, rowY, w - 2, ROW_H, Theme.ROW_HOVER);
 			}
 			int color = i == highlight ? Theme.ACCENT : (hovered ? Theme.TEXT : Theme.TEXT_DIM);
-			graphics.text(font, Text.fit(font, items.get(i).label(), w - 12), x + 7, rowY + 4, color);
+			graphics.text(font, Text.fit(font, items.get(i).label(), w - 14), x + 7, rowY + (ROW_H - 8) / 2, color);
 		}
 	}
 

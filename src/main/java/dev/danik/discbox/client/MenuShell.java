@@ -136,7 +136,7 @@ final class MenuShell {
 		int w = SIDEBAR - 1;
 		int h = panelH - 2;
 		graphics.fill(x, y, x + w, y + h, Theme.HEADER);
-		graphics.fill(x + w, y, x + w + 1, y + h, Theme.BORDER);
+		graphics.fill(x + w, y, x + w + 1, y + h, Theme.EDGE);
 		for (int i = 0; i < labels.length; i++) {
 			tab(graphics, font, panelX + TAB_X, panelY + TAB_Y + i * TAB_STEP, labels[i], icons[i],
 					i == selected, i == hovered);
@@ -145,13 +145,15 @@ final class MenuShell {
 
 	static void tab(GuiGraphicsExtractor graphics, Font font, int x, int y, String label, String[] icon,
 			boolean selected, boolean hover) {
-		int body = selected ? Theme.BTN : (hover ? Theme.BTN_HOVER : Theme.HEADER);
-		int border = selected ? Theme.ACCENT : (hover ? Theme.BORDER : Theme.TRACK);
-		Theme.panel(graphics, x, y, TAB_W, TAB_H, body, border);
-		int tint = selected ? Theme.ACCENT : (hover ? Theme.TEXT : Theme.TEXT_DIM);
-		icon(graphics, icon, x + 5, y + 5, tint);
-		graphics.text(font, Text.fit(font, label, TAB_W - 30), x + 20, y + (TAB_H - 8) / 2,
-				selected ? Theme.TEXT : (hover ? Theme.TEXT : Theme.TEXT_DIM), Theme.shadow());
+		// как их вкладка: плашка btn в рамке line, выбранная — рамка акцента и подсветка
+		int body = hover && !selected ? Theme.BTN_HOVER : Theme.BTN;
+		Theme.panel(graphics, x, y, TAB_W, TAB_H, body, selected ? Theme.ACCENT : Theme.EDGE);
+		if (selected) {
+			graphics.fill(x + 1, y + 1, x + TAB_W - 1, y + TAB_H - 1, Theme.alpha(Theme.ACCENT, 0.45f));
+		}
+		int tint = selected ? Theme.ACCENT : Theme.TEXT_DIM;
+		icon(graphics, icon, x + 6, y + 6, tint);
+		graphics.text(font, Text.fit(font, label, TAB_W - 30), x + 22, y + (TAB_H - 8) / 2, tint, false);
 	}
 
 	/** Иконка из строк: '#' — пиксель, '.' — пусто. */

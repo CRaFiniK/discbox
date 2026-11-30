@@ -2,6 +2,7 @@ package dev.danik.discbox.client;
 
 import dev.danik.discbox.provider.MusicProvider;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.language.I18n;
 
 /** Общие мелочи текста: локализация, обрезка по ширине и время трека. */
@@ -17,6 +18,18 @@ final class Text {
 	/** Локализованное название сервиса для шапки и списка выбора. */
 	static String provider(MusicProvider provider) {
 		return provider == null ? "" : tr(provider.displayKey());
+	}
+
+	/**
+	 * Заголовок блока как у IntegrationMod: тот же шрифт в 1.5×, без тени.
+	 * Масштаб тот же, поэтому шапки наших экранов читаются их шапками.
+	 */
+	static void title(GuiGraphicsExtractor graphics, Font font, String text, int x, int y, int color) {
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(x, y);
+		graphics.pose().scale(1.5f, 1.5f);
+		graphics.text(font, text, 0, 0, color, false);
+		graphics.pose().popMatrix();
 	}
 
 	/** Обрезает строку по ширине и добавляет «…», если она не влезла. */

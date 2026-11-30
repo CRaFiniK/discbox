@@ -138,7 +138,7 @@ final class ThemeScreen extends Screen {
 	private void paint(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		Theme.panel(graphics, panelX, panelY, panelW, panelH, Theme.BG, Theme.BORDER);
 		Theme.divider(graphics, panelX, panelY + 24, panelW);
-		graphics.text(font, Text.tr("discbox.theme.title"), panelX + PAD, panelY + 9, Theme.TITLE, Theme.shadow());
+		Text.title(graphics, font, Text.tr("discbox.theme.title"), panelX + PAD, panelY + 6, Theme.TITLE);
 		graphics.text(font, Text.tr("discbox.theme.hint"), panelX + PAD + 44, panelY + 11, Theme.TEXT_FAINT);
 
 		drawList(graphics, mouseX, mouseY);
@@ -213,7 +213,7 @@ final class ThemeScreen extends Screen {
 	/** Мини-карточка «сейчас играет»: подсказка, как палитра выглядит в плеере. */
 	private void drawPreview(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
 		Theme.panel(graphics, x, y, w, h, Theme.BG, Theme.BORDER);
-		graphics.text(font, "discbox", x + 5, y + 4, Theme.TITLE, Theme.shadow());
+		Text.title(graphics, font, "discbox", x + 5, y + 3, Theme.TITLE);
 
 		// под заголовком «discbox» нужен воздух: обложка начиналась вплотную к буквам
 		int cover = Math.min(18, Math.max(10, h - 30));

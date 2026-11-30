@@ -18,7 +18,7 @@ import java.util.List;
  * поиском и настройками.</p>
  */
 public final class MusicPanel {
-	private static final int HEADER_H = 20;
+	private static final int HEADER_H = 22;
 	/** Нижний блок: трек, полоса, транспорт и громкость. */
 	private static final int BOTTOM_H = 78;
 	private static final int BTN_H = 22;
@@ -60,19 +60,21 @@ public final class MusicPanel {
 		contentBottom = y + h - BOTTOM_H;
 
 		// шапка: заголовок, счётчик очереди и кнопка полного окна
-		graphics.text(font, Text.tr("discbox.integration.music"), x, y + 2, Theme.TEXT, Theme.shadow());
-		String count = Text.tr("discbox.integration.count", queue.size());
-		int countX = x + w - 92 - font.width(count);
-		graphics.text(font, count, countX, y + 2, Theme.caption(Theme.TEXT_FAINT));
+		// шапка как у их разделов: заголовок в 1.5×, счётчик и кнопка справа
+		Text.title(graphics, font, Text.tr("discbox.integration.music"), x, y + 2, Theme.TEXT);
 		openW = 84;
-		openH = 16;
+		openH = 18;
 		openX = x + w - openW;
-		openY = y;
+		openY = y + 1;
+		String count = Text.tr("discbox.integration.count", queue.size());
+		int countX = openX - 10 - font.width(count);
+		graphics.text(font, count, countX, y + 6, Theme.caption(Theme.TEXT_FAINT));
 		boolean openHover = inside(mouseX, mouseY, openX, openY, openW, openH);
 		Theme.panel(graphics, openX, openY, openW, openH, openHover ? Theme.BTN_HOVER : Theme.BTN,
-				openHover ? Theme.ACCENT : Theme.BORDER);
-		graphics.text(font, Text.tr("discbox.integration.open"), openX + 6, openY + 4,
-				openHover ? Theme.TEXT : Theme.TEXT_DIM, Theme.shadow());
+				openHover ? Theme.ACCENT : Theme.EDGE);
+		String openLabel = Text.tr("discbox.integration.open");
+		graphics.text(font, openLabel, openX + (openW - font.width(openLabel)) / 2, openY + 5,
+				openHover ? Theme.TEXT : Theme.TEXT_DIM);
 
 		// очередь: строки, прокрутка и попадания — из общего списка плеера
 		int listY = y + HEADER_H;
@@ -104,8 +106,7 @@ public final class MusicPanel {
 		if (current == null) {
 			graphics.text(font, Text.tr("discbox.now.nothing"), textX, contentBottom + 2, Theme.TEXT_FAINT);
 		} else {
-			graphics.text(font, Text.fit(font, current.title(), textW), textX, contentBottom + 2,
-					Theme.TEXT, Theme.shadow());
+			graphics.text(font, Text.fit(font, current.title(), textW), textX, contentBottom + 2, Theme.TEXT);
 			graphics.text(font, Text.fit(font, current.artists(), textW), textX, contentBottom + 12,
 					Theme.caption(Theme.TEXT_DIM));
 		}
@@ -113,7 +114,8 @@ public final class MusicPanel {
 		seekX = x;
 		seekY = contentBottom + 24;
 		seekW = w;
-		Theme.bar(graphics, seekX, seekY, seekW, 5, progress, Theme.ACCENT, Theme.TRACK, true);
+		// дорожка тонкая, как у их ползунков
+		Theme.bar(graphics, seekX, seekY, seekW, 3, progress, Theme.ACCENT, Theme.TRACK, true);
 
 		// транспорт по центру, режимы слева, громкость справа
 		transportY = contentBottom + 34;
@@ -151,24 +153,23 @@ public final class MusicPanel {
 		boolean volumeHover = inside(mouseX, mouseY, x + w - 100, transportY, 100, BTN_H);
 		Icons.speaker(graphics, x + w - 16, transportY + 6, player.volume(),
 				volumeHover ? Theme.ACCENT : Theme.TEXT_DIM);
-		Theme.bar(graphics, volumeX, volumeY, volumeW, 5, player.volume(),
+		Theme.bar(graphics, volumeX, volumeY, volumeW, 3, player.volume(),
 				volumeHover ? Theme.ACCENT : Theme.TEXT_DIM, Theme.TRACK, volumeHover);
 	}
 
 	private void button(GuiGraphicsExtractor graphics, int bx, int by, int bw, int bh, double mouseX, double mouseY) {
 		boolean hover = inside(mouseX, mouseY, bx, by, bw, bh);
 		Theme.panel(graphics, bx, by, bw, bh, hover ? Theme.BTN_HOVER : Theme.BTN,
-				hover ? Theme.ACCENT : Theme.BORDER);
+				hover ? Theme.ACCENT : Theme.EDGE);
 	}
 
 	/** Мелкая кнопка режима: иконка без плашки, активная — акцентом. */
 	private void mode(GuiGraphicsExtractor graphics, int mx, int my, ModeIcon icon, boolean on,
 			double mouseX, double mouseY) {
+		// плашка у режима есть всегда: без неё значки висели в воздухе
 		boolean hover = inside(mouseX, mouseY, mx, my, 18, 18);
-		if (hover || on) {
-			Theme.panel(graphics, mx, my, 18, 18, hover ? Theme.BTN_HOVER : Theme.BTN,
-					hover ? Theme.ACCENT : Theme.BORDER);
-		}
+		Theme.panel(graphics, mx, my, 18, 18, hover ? Theme.BTN_HOVER : Theme.BTN,
+				on ? Theme.ACCENT : (hover ? Theme.ACCENT : Theme.EDGE));
 		int color = on ? Theme.ACCENT : (hover ? Theme.TEXT : Theme.TEXT_DIM);
 		icon.draw(graphics, mx + 9, my + 9, color);
 	}
