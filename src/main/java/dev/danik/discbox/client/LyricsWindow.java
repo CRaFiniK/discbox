@@ -17,16 +17,20 @@ import java.util.List;
  * гаснут. Окно проявляется при появлении текста и исчезает, когда текста нет,
  * плеер на паузе в простое или HUD скрыт.</p>
  *
- * <p>Размер окна подстраивается под экран: ширина берётся из свободного места
- * справа от панели (от {@value #MIN_WIDTH} до {@value #MAX_WIDTH} пикселей), а
- * число строк — из высоты, чтобы окно влезало при любом GUI scale.</p>
+ * <p>Ширина окна берётся по самой длинной строке трека (не уже
+ * {@value #MIN_WIDTH}, не шире {@value #MAX_WIDTH} и свободного места справа),
+ * поэтому короткие тексты не растягиваются на пустую карточку, а длинные не
+ * обрезаются, пока хватает места. Строки выровнены по центру. Заливка текущей
+ * строки считается по числу спетых символов, а не по доле ширины: на разных по
+ * длине строках подсветка идёт ровнее. В долгом проигрыше без слов текущая
+ * строка приглушается, чтобы не держать подсветку всю паузу.</p>
  *
  * <p>Окно можно убрать совсем — клавишей (см. {@code key.discbox.lyrics}) или
  * флагом {@code lyricsWindow} в {@code config/discbox.json}.</p>
  */
 final class LyricsWindow {
 	private static final int MIN_WIDTH = 120;
-	private static final int MAX_WIDTH = 240;
+	private static final int MAX_WIDTH = 320;
 	private static final int PAD = 7;
 	private static final int ROW_H = 12;
 	private static final int MIN_ROWS = 3;
@@ -37,6 +41,12 @@ final class LyricsWindow {
 	private static final float FADE_STEP = 0.08f;
 	/** Доля пути к текущей строке за тик — плавная прокрутка при смене строки. */
 	private static final float SLIDE_STEP = 0.25f;
+	/** Сколько строке «звучать» максимум: дальше считаем, что начался проигрыш. */
+	private static final double LINE_MAX_SPAN = 4.0;
+	/** Через сколько секунд тишины после строки её подсветку приглушать. */
+	private static final double SILENCE_AFTER = 2.5;
+	/** Насколько приглушить строку в проигрыше. */
+	private static final float SILENCE_DIM = 0.45f;
 
 	private static MusicTrack track;
 	private static List<LyricsProvider.Line> lines = List.of();
@@ -46,6 +56,8 @@ final class LyricsWindow {
 	private static boolean wanted;
 	/** Номер запроса: ответ по прошлому треку не должен подменить текст. */
 	private static int request;
+	/** Ширина самой длинной строки трека в пикселях — по ней выбирается окно. */
+	private static int contentWidth;
 
 	private LyricsWindow() {
 	}
@@ -64,6 +76,7 @@ final class LyricsWindow {
 		if (shown == null) {
 			track = null;
 			lines = List.of();
+			contentWidth = 0;
 		} else if (!shown.equals(track)) {
 			load(shown);
 		}
@@ -82,6 +95,7 @@ final class LyricsWindow {
 	private static void load(MusicTrack shown) {
 		track = shown;
 		lines = List.of();
+		contentWidth = 0;
 		linePosition = 0f;
 		int id = ++request;
 		LyricsProvider.fetch(shown).whenComplete((result, error) -> Minecraft.getInstance().execute(() -> {
@@ -89,6 +103,12 @@ final class LyricsWindow {
 				return; // трек уже сменился — результат не нужен
 			}
 			lines = result == null ? List.of() : result;
+			Font font = Minecraft.getInstance().font;
+			int widest = 0;
+			for (LyricsProvider.Line line : lines) {
+				widest = Math.max(widest, font.width(line.text()));
+			}
+			contentWidth = widest;
 			linePosition = currentIndex(PlayerController.get().displayPositionSeconds());
 			if (lines.isEmpty()) {
 				visibility = 0f; // слов нет — окно не показываем даже краем
@@ -107,8 +127,14 @@ final class LyricsWindow {
 		return guiWidth - MARGIN - from;
 	}
 
+	/**
+	 * Ширина окна: по самой длинной строке трека, но не уже {@value #MIN_WIDTH},
+	 * не шире {@value #MAX_WIDTH} и не шире свободного места справа.
+	 */
 	private static int width(int guiWidth, int panelRight) {
-		return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, space(panelRight, guiWidth)));
+		int wanted = contentWidth <= 0 ? MAX_WIDTH : contentWidth + PAD * 2;
+		int cap = Math.min(MAX_WIDTH, space(panelRight, guiWidth));
+		return Math.max(MIN_WIDTH, Math.min(cap, wanted));
 	}
 
 	/** Сколько строк влезает по высоте: 3 на низком экране, 7 на высоком. */
@@ -117,8 +143,8 @@ final class LyricsWindow {
 		return Math.max(MIN_ROWS, Math.min(MAX_ROWS, room));
 	}
 
-	private static int x(int guiWidth, int panelRight) {
-		return Math.max(MARGIN, guiWidth - width(guiWidth, panelRight) - MARGIN);
+	private static int x(int guiWidth, int width) {
+		return Math.max(MARGIN, guiWidth - width - MARGIN);
 	}
 
 	private static int y(int guiHeight, int height) {
@@ -143,7 +169,7 @@ final class LyricsWindow {
 		Font font = Minecraft.getInstance().font;
 		float alpha = visibility;
 		// появление — сдвиг от края к месту, уход — обратно
-		int x = x(guiWidth, panelRight) + Math.round((1f - visibility) * 10f);
+		int x = x(guiWidth, width) + Math.round((1f - visibility) * 10f);
 		int y = y(guiHeight, height);
 		Theme.panel(graphics, x, y, width, height,
 				Theme.alpha(Theme.HUD_BG, alpha), Theme.alpha(Theme.BORDER, alpha));
@@ -152,6 +178,7 @@ final class LyricsWindow {
 		int current = currentIndex(position);
 		linePosition += (current - linePosition) * SLIDE_STEP;
 		double sung = lineProgress(position, current);
+		boolean silence = inSilence(position, current);
 
 		int left = x + PAD;
 		int textWidth = width - PAD * 2;
@@ -167,21 +194,39 @@ final class LyricsWindow {
 			float rowAlpha = alpha * (1f - distance / (half + 1f));
 			int textY = Math.round(centerY + (index - linePosition) * ROW_H) - 4;
 			String text = Text.fit(font, lines.get(index).text(), textWidth);
+			// по центру окна: карточка читается ровнее, чем прижатая влево
+			int textX = left + Math.max(0, (textWidth - font.width(text)) / 2);
 			if (index != current) {
 				int color = index < current ? Theme.TEXT_DIM : Theme.TEXT_FAINT;
-				graphics.text(font, text, left, textY, Theme.alpha(color, rowAlpha));
+				graphics.text(font, text, textX, textY, Theme.alpha(color, rowAlpha));
 				continue;
 			}
-			// текущая строка: приглушённая основа, поверх — заливка по спетому
-			graphics.text(font, text, left, textY, Theme.alpha(Theme.TEXT_DIM, rowAlpha));
-			int sungWidth = Math.round(font.width(text) * (float) sung);
+			// в долгом проигрыше строка уже спета — гасим её, чтобы не «горела» в тишине
+			float currentAlpha = silence ? rowAlpha * SILENCE_DIM : rowAlpha;
+			graphics.text(font, text, textX, textY, Theme.alpha(Theme.TEXT_DIM, currentAlpha));
+			int sungWidth = sungWidth(font, text, sung);
 			if (sungWidth > 0) {
-				graphics.enableScissor(left, textY - 1, left + sungWidth, textY + 10);
-				graphics.text(font, text, left, textY, Theme.alpha(Theme.ACCENT, rowAlpha), Theme.shadow());
+				graphics.enableScissor(textX, textY - 1, textX + sungWidth, textY + 10);
+				graphics.text(font, text, textX, textY, Theme.alpha(Theme.ACCENT, currentAlpha), Theme.shadow());
 				graphics.disableScissor();
 			}
 		}
 		graphics.disableScissor();
+	}
+
+	/** Ширина спетой части по числу символов: ровнее, чем доля всей ширины. */
+	private static int sungWidth(Font font, String text, double sung) {
+		if (sung <= 0) {
+			return 0;
+		}
+		if (sung >= 1) {
+			return font.width(text);
+		}
+		int chars = (int) Math.round(text.length() * sung);
+		if (chars <= 0) {
+			return 0;
+		}
+		return font.width(text.substring(0, Math.min(chars, text.length())));
 	}
 
 	/** Строка, которая звучит сейчас; у текста без таймкодов — по доле трека. */
@@ -197,15 +242,27 @@ final class LyricsWindow {
 			int index = (int) (position / duration * lines.size());
 			return Math.max(0, Math.min(lines.size() - 1, index));
 		}
+		// строки отсортированы по времени: ищем последнюю, чей таймкод уже наступил
+		int low = 0;
+		int high = lines.size() - 1;
 		int found = 0;
-		for (int i = 0; i < lines.size(); i++) {
-			if (lines.get(i).seconds() <= position) {
-				found = i;
+		while (low <= high) {
+			int mid = (low + high) >>> 1;
+			if (lines.get(mid).seconds() <= position) {
+				found = mid;
+				low = mid + 1;
 			} else {
-				break;
+				high = mid - 1;
 			}
 		}
 		return found;
+	}
+
+	/** Сколько секунд отводим строке: не больше {@value #LINE_MAX_SPAN}. */
+	private static double lineSpan(int index) {
+		double from = lines.get(index).seconds();
+		double to = index + 1 < lines.size() ? lines.get(index + 1).seconds() : from + LINE_MAX_SPAN;
+		return Math.min(to - from, LINE_MAX_SPAN);
 	}
 
 	/** Какая доля текущей строки уже спета — от неё заливка текста. */
@@ -222,9 +279,19 @@ final class LyricsWindow {
 			double per = duration / lines.size();
 			return clamp01((position - index * per) / per);
 		}
-		// последняя строка звучит, пока трек не кончится: условные 4 секунды
-		double to = index + 1 < lines.size() ? lines.get(index + 1).seconds() : from + 4;
-		return to <= from ? 1 : clamp01((position - from) / (to - from));
+		double span = lineSpan(index);
+		// короткий промежуток до следующей строки заливка проходит целиком;
+		// долгий проигрыш не растягивает подсветку на всю паузу
+		return span <= 0 ? 1 : clamp01((position - from) / span);
+	}
+
+	/** Тишина после спетой строки: подсветку пора приглушить. */
+	private static boolean inSilence(double position, int index) {
+		if (index < 0 || index >= lines.size() || lines.get(index).seconds() < 0) {
+			return false;
+		}
+		double from = lines.get(index).seconds();
+		return position > from + lineSpan(index) + SILENCE_AFTER;
 	}
 
 	private static double clamp01(double value) {
