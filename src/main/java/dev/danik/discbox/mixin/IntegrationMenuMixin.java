@@ -40,7 +40,8 @@ abstract class IntegrationMenuMixin {
 	/** Сколько пикселей снизу панели занято аватаром: под ним кнопку не ставим. */
 	private static final int AVATAR_H = 28;
 
-	private static final String[] FIELD_NAMES = {"ox", "oy", "pw", "ph", "zoom", "pointerX", "pointerY"};
+	/** Только геометрия: мышь их метод уже переводит в свои координаты сам. */
+	private static final String[] FIELD_NAMES = {"ox", "oy", "pw", "ph", "zoom"};
 	private static Field[] fields;
 	private static boolean failed;
 	private static boolean warned;
@@ -52,9 +53,6 @@ abstract class IntegrationMenuMixin {
 	private int dw;
 	private int dh;
 	private float dzoom = 1f;
-	/** Мышь в их координатах: они сами переводят её в отрисовке. */
-	private double dmx;
-	private double dmy;
 
 	private final MusicPanel music = new MusicPanel();
 	private int tabLeft = Integer.MIN_VALUE;
@@ -88,7 +86,7 @@ abstract class IntegrationMenuMixin {
 	/**
 	 * Рисуем после их кадра: хук на каждый {@code popMatrix} повторял панель в чужих
 	 * матрицах — отсюда чёрные прямоугольники и уехавшая кнопка. Масштаб применяем
-	 * сами, а мышь их метод уже перевёл в свои координаты.
+	 * сами, а мышь их метод к этому месту уже перевёл в свои координаты.
 	 */
 	@Inject(method = "extractRenderState", at = @At("RETURN"), require = 0)
 	private void discbox$drawMusic(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta,
@@ -98,7 +96,7 @@ abstract class IntegrationMenuMixin {
 		}
 		graphics.pose().pushMatrix();
 		graphics.pose().scale(dzoom, dzoom);
-		discbox$musicOverlay(graphics, dmx, dmy);
+		discbox$musicOverlay(graphics, mouseX, mouseY);
 		graphics.pose().popMatrix();
 	}
 
@@ -115,13 +113,10 @@ abstract class IntegrationMenuMixin {
 			}
 		}
 		if (selected) {
-			int cx = dx + SIDEBAR_W + CONTENT_INSET;
-			int cy = dy + CONTENT_TOP;
-			int cw = dw - SIDEBAR_W - 25;
-			int ch = dh - CONTENT_TOP - CONTENT_BOTTOM;
 			// их меню на неизвестной вкладке рисует настройки: закрываем своим фоном
-			IntegrationTab.clear(graphics, cx, cy, cw, ch);
-			music.draw(graphics, Minecraft.getInstance().font, cx, cy, cw, ch, mx, my);
+			IntegrationTab.clear(graphics, contentX(), contentY(), contentW(), contentH());
+			music.draw(graphics, Minecraft.getInstance().font, contentX(), contentY(),
+					contentW(), contentH(), mx, my);
 		}
 	}
 
@@ -165,7 +160,8 @@ abstract class IntegrationMenuMixin {
 			return;
 		}
 		IntegrationChat.layout(x, y, w, h);
-		IntegrationChat.draw(graphics, this, mouseX / dzoom, mouseY / dzoom);
+		// их chat получает мышь уже пересчитанной в масштаб меню
+		IntegrationChat.draw(graphics, this, mouseX, mouseY);
 	}
 
 	/** Громкость в панели музыки тянется зажатой мышью. */
@@ -271,8 +267,6 @@ abstract class IntegrationMenuMixin {
 			dw = fields[2].getInt(this);
 			dh = fields[3].getInt(this);
 			dzoom = fields[4].getFloat(this);
-			dmx = fields[5].getInt(this);
-			dmy = fields[6].getInt(this);
 			return true;
 		} catch (IllegalAccessException | RuntimeException error) {
 			failed = true;
