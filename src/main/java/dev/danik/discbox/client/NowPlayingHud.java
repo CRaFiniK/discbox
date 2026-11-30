@@ -6,9 +6,9 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
- * «Сейчас играет» поверх мира: три строки текста у правого края над хотбаром.
+ * Карточка «сейчас играет» поверх мира: обложка, трек, транспорт и прогресс.
  * Появляется и исчезает плавно и не рисуется при открытом экране плеера —
- * там его заменяет сам экран (а в меню карточку рисует {@link ScreenHud}).
+ * там карточку заменяет сам экран (а в меню её рисует {@link ScreenHud}).
  */
 public final class NowPlayingHud implements HudElement {
 	/** Шаг затухания за тик: 0.08 — около 12 тиков (0.6 с) на появление и уход. */
@@ -29,6 +29,7 @@ public final class NowPlayingHud implements HudElement {
 		if (visibility <= 0.02f || DiscboxScreen.isOpen()) {
 			return;
 		}
-		HudCard.renderCompact(graphics, visibility);
+		HudCard.render(graphics, HudCard.x(graphics.guiWidth()), HudCard.y(graphics.guiHeight()),
+				-1, -1, visibility);
 	}
 }

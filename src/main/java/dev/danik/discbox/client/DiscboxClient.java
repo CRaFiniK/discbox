@@ -131,6 +131,8 @@ public final class DiscboxClient implements ClientModInitializer {
 		MusicProviders.register(new VkMusicProvider());
 		MusicProviders.register(new LocalFilesProvider());
 		Theme.load(config.theme);
+		// рядом IntegrationMod — берём его тему, она задаёт палитру плеера
+		IntegrationTheme.load();
 		PlayerController player = PlayerController.get();
 		player.setVolume(config.volume);
 		// очередь и режимы из прошлого запуска: трек виден, но сам не играет
@@ -162,9 +164,9 @@ public final class DiscboxClient implements ClientModInitializer {
 		// текст песни — отдельным окном справа от карточки
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "lyrics"),
 				(graphics, delta) -> {
-					// в плеере окно рисует сам экран — иначе оно ложилось бы под панель
-					if (!DiscboxScreen.isOpen()) {
-						LyricsWindow.render(graphics, 0);
+					// в мире — текст у хотбара; в плеере его рисует экран, в меню — ScreenHud
+					if (!DiscboxScreen.isOpen() && Minecraft.getInstance().gui.screen() == null) {
+						LyricsWindow.renderHud(graphics);
 					}
 				});
 
@@ -176,6 +178,7 @@ public final class DiscboxClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			nowPlayingHud.tick();
+			IntegrationTheme.tick();
 			LyricsWindow.tick();
 			while (openKey.consumeClick()) {
 				openPlayer();

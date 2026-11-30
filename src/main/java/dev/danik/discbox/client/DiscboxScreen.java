@@ -100,6 +100,9 @@ public final class DiscboxScreen extends Screen {
 	private double lastMouseX = Double.NaN;
 	private double lastMouseY = Double.NaN;
 	private long mouseMovedAt;
+	/** Проявление текста вместо списка: 0 — список, 1 — текст. */
+	private float lyricsFade;
+	private long frameAt;
 
 	private int nowTitleY;
 	private int nowArtistY;
@@ -195,6 +198,8 @@ public final class DiscboxScreen extends Screen {
 	protected void init() {
 		open = true;
 		mouseMovedAt = System.currentTimeMillis();
+		lyricsFade = 0f;
+		frameAt = 0;
 
 		// Важно: панель должна быть в списке renderables ПЕРВОЙ — в 26.3
 		// Screen.extractRenderState рисует их в порядке добавления, иначе
@@ -397,17 +402,20 @@ public final class DiscboxScreen extends Screen {
 		Theme.divider(graphics, x, y + 24, panelW);
 		graphics.text(font, "discbox", x + PAD, y + 9, Theme.TITLE, Theme.shadow());
 
-		if (lyricsInList()) {
-			// мышь давно стоит: вместо списка — текст песни, как было до отдельного окна
-			Theme.well(graphics, trackList.x(), trackList.y(), trackList.width(), trackList.height());
-			LyricsWindow.renderList(graphics, trackList.x(), trackList.y(), trackList.width(),
-					trackList.height());
-		} else {
+		tickLyricsFade();
+		if (lyricsFade < 1f) {
 			trackList.draw(graphics, font, currentTracks(), player.displayTrack(), mouseX, mouseY,
 					providerKey("discbox.list.empty", MusicProvider::emptyKey));
 			if (hasMoreResults()) {
 				trackList.drawFooter(graphics, font, Text.tr("discbox.list.more"), mouseX, mouseY);
 			}
+		}
+		if (lyricsFade > 0.02f) {
+			// мышь давно стоит: поверх списка проявляется текст, как было до отдельного окна
+			Theme.well(graphics, trackList.x(), trackList.y(), trackList.width(), trackList.height(),
+					lyricsFade);
+			LyricsWindow.renderList(graphics, trackList.x(), trackList.y(), trackList.width(),
+					trackList.height(), lyricsFade);
 		}
 		drawNowPlaying(graphics, player);
 		drawVolume(graphics, mouseX, mouseY, player);
@@ -416,6 +424,21 @@ public final class DiscboxScreen extends Screen {
 		if (!status.isEmpty()) {
 			graphics.text(font, Text.fit(font, status, panelW - PAD * 2 - 30), x + PAD, statusY, Theme.TEXT_FAINT);
 		}
+	}
+
+	/** Проявление и уход текста: четверть секунды, чтобы подмен не был рывком. */
+	private void tickLyricsFade() {
+		long now = System.nanoTime();
+		float step = frameAt == 0 ? 0f : Math.min(0.1f, (now - frameAt) / 1_000_000_000f) / 0.25f;
+		frameAt = now;
+		float target = lyricsInList() ? 1f : 0f;
+		lyricsFade = target > lyricsFade ? Math.min(target, lyricsFade + step)
+				: Math.max(target, lyricsFade - step);
+	}
+
+	/** Текст уже накрыл список (или ещё уходит): трогать строки под ним нельзя. */
+	private boolean lyricsCover() {
+		return lyricsFade > 0.05f;
 	}
 
 	/** Запоминает, когда курсор в последний раз сдвинулся. */
@@ -535,7 +558,7 @@ public final class DiscboxScreen extends Screen {
 			return true;
 		}
 
-		if (lyricsInList()
+		if (lyricsCover()
 				&& inside(mx, my, trackList.x(), trackList.y(), trackList.width(), trackList.height())) {
 			// список накрыт текстом: клик по невидимым строкам ничего не делает
 			return true;
@@ -606,7 +629,7 @@ public final class DiscboxScreen extends Screen {
 			applyVolume(PlayerController.get().volume() + (float) Math.signum(vertical) * 0.05f);
 			return true;
 		}
-		if (!lyricsInList()
+		if (!lyricsCover()
 				&& inside(mouseX, mouseY, trackList.x(), trackList.y(), trackList.width(), trackList.height())) {
 			trackList.scrollBy(-(int) Math.signum(vertical), currentTracks().size());
 			return true;
@@ -1049,7 +1072,7 @@ public final class DiscboxScreen extends Screen {
 	/** Правый клик по строке: меню действий, а не мгновенное действие. */
 	private boolean openTrackMenu(double mouseX, double mouseY) {
 		closeMenus();
-		if (lyricsInList()) {
+		if (lyricsCover()) {
 			return false; // вместо списка текст: меню трека открывать не от чего
 		}
 		List<MusicTrack> tracks = currentTracks();

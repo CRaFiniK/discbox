@@ -379,7 +379,12 @@ final class Theme {
 
 	/** Утопленное поле списка: фаска вывернута, как у ванильного слота. */
 	static void well(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
-		panel(graphics, x, y, w, h, TRACK, WELL_EDGE, true);
+		well(graphics, x, y, w, h, 1f);
+	}
+
+	/** Утопленное поле с прозрачностью: текст вместо списка проявляется плавно. */
+	static void well(GuiGraphicsExtractor graphics, int x, int y, int w, int h, float alpha) {
+		panel(graphics, x, y, w, h, alpha(TRACK, alpha), alpha(WELL_EDGE, alpha), true);
 	}
 
 	/**

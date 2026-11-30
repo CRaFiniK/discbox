@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -37,6 +38,8 @@ final class LyricsWindow {
 	private static final int ROW_H = 12;
 	private static final int MIN_ROWS = 3;
 	private static final int MAX_ROWS = 7;
+	/** Сколько пикселей оставить снизу экрана под хотбар и отступ от него. */
+	private static final int HOTBAR_GAP = 26;
 	/** Отступ от края экрана: окно не прижимается к самой кромке. */
 	private static final int MARGIN = 8;
 	/** Шаг проявления и ухода за тик: около 12 тиков (0.6 с), как у карточки HUD. */
@@ -204,7 +207,7 @@ final class LyricsWindow {
 
 		graphics.enableScissor(left, y + 2, left + textWidth, y + height - 2);
 		drawRows(graphics, font, parts, tops, from, current, left, textWidth, sungChars,
-				currentAlpha, alphas);
+				currentAlpha, alphas, false);
 		graphics.disableScissor();
 	}
 
@@ -217,7 +220,8 @@ final class LyricsWindow {
 	 * Текст песни в области списка плеера: тот же караоке, но без плашки и без
 	 * появления — экран зовёт его сам, когда мышь давно стоит на месте.
 	 */
-	static void renderList(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
+	static void renderList(GuiGraphicsExtractor graphics, int x, int y, int width, int height,
+			float alpha) {
 		if (lines.isEmpty()) {
 			return;
 		}
@@ -233,9 +237,45 @@ final class LyricsWindow {
 		from = Math.max(0, to - rows + 1);
 		Piece[][] parts = pieces(font, from, to, textWidth);
 		int[] tops = rowTops(parts, current - from, y + height / 2);
+		float[] alphas = new float[parts.length];
+		Arrays.fill(alphas, alpha);
 		graphics.enableScissor(left, y + 2, left + textWidth, y + height - 2);
 		drawRows(graphics, font, parts, tops, from, current, left, textWidth,
-				sungChars(position, current), inSilence(position, current) ? SILENCE_DIM : 1f, null);
+				sungChars(position, current), inSilence(position, current) ? SILENCE_DIM : 1f, alphas, false);
+		graphics.disableScissor();
+	}
+
+	/**
+	 * Текст песни поверх мира: без плашки, по правому краю прямо над хотбаром —
+	 * текущая строка и по одной соседней, чтобы видеть, что поётся дальше.
+	 */
+	static void renderHud(GuiGraphicsExtractor graphics) {
+		if (visibility <= 0.02f || lines.isEmpty()) {
+			return;
+		}
+		Font font = Minecraft.getInstance().font;
+		int guiWidth = graphics.guiWidth();
+		int guiHeight = graphics.guiHeight();
+		int width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, guiWidth / 2));
+		int left = Math.max(MARGIN, guiWidth - width - MARGIN);
+		double position = PlayerController.get().displayPositionSeconds();
+		int current = currentIndex(position);
+		int from = Math.max(0, current - 1);
+		int to = Math.min(lines.size() - 1, current + 1);
+		Piece[][] parts = pieces(font, from, to, width);
+		int[] tops = rowTops(parts, current - from, 0);
+		int bottom = tops[parts.length - 1] + parts[parts.length - 1].length * ROW_H;
+		// блок прижат к полосе инвентаря: выше неё, но не вровень с ней
+		int shift = guiHeight - HOTBAR_GAP - bottom;
+		float[] alphas = new float[parts.length];
+		for (int index = 0; index < parts.length; index++) {
+			tops[index] += shift;
+			// соседние строки видны, но не спорят с текущей
+			alphas[index] = visibility * (from + index == current ? 1f : 0.7f);
+		}
+		graphics.enableScissor(left, tops[0], left + width, bottom + shift);
+		drawRows(graphics, font, parts, tops, from, current, left, width,
+				sungChars(position, current), inSilence(position, current) ? SILENCE_DIM : 1f, alphas, true);
 		graphics.disableScissor();
 	}
 
@@ -272,7 +312,7 @@ final class LyricsWindow {
 	 */
 	private static void drawRows(GuiGraphicsExtractor graphics, Font font, Piece[][] parts, int[] tops,
 			int from, int current, int left, int textWidth, int sungChars, float currentAlpha,
-			float[] alphas) {
+			float[] alphas, boolean right) {
 		for (int index = 0; index < parts.length; index++) {
 			float rowAlpha = alphas == null ? 1f : alphas[index];
 			if (rowAlpha <= 0f) {
@@ -286,7 +326,8 @@ final class LyricsWindow {
 			for (int row = 0; row < line.length; row++) {
 				Piece piece = line[row];
 				int textY = tops[index] + row * ROW_H + ROW_H / 2 - 4;
-				int textX = left + Math.max(0, (textWidth - font.width(piece.text())) / 2);
+				int textX = right ? left + textWidth - font.width(piece.text())
+						: left + Math.max(0, (textWidth - font.width(piece.text())) / 2);
 				if (!isCurrent) {
 					graphics.text(font, piece.text(), textX, textY, Theme.alpha(color, rowAlpha));
 					continue;

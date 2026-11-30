@@ -10,10 +10,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 /**
  * Карточка «сейчас играет»: обложка, название, транспорт, перемотка и звук.
  *
- * <p>Рисуется на экранах меню — там же её можно таскать мышью в любое место
- * экрана; в мире вместо неё идёт текстовый HUD ({@link #renderCompact}).
- * Положение хранится долями экрана, поэтому не зависит от разрешения и GUI
- * scale.</p>
+ * <p>Рисуется и поверх мира, и на экранах меню — там же её можно таскать мышью
+ * в любое место экрана. Положение хранится долями экрана, поэтому не зависит
+ * от разрешения и GUI scale.</p>
  *
  * <p>Вся геометрия считается от одного отступа {@link #PAD}, а позиции кнопок
  * и полосы задаются теми же функциями, что и зоны нажатия: нарисованное
@@ -60,12 +59,6 @@ final class HudCard {
 	private static final int SPEAKER_ZONE_TOP = SPEAKER_Y - SPEAKER_ZONE_H / 2;
 	/** Минимальная ширина полосы, чтобы по ней можно было попасть. */
 	private static final int PROGRESS_MIN_W = 24;
-	/** Текстовый HUD в мире: строки по 10 px у правого края над хотбаром. */
-	private static final int HUD_LINE = 10;
-	private static final int HUD_RIGHT = 8;
-	/** Высота хотбара: текст стоит сразу над ним, а не в его полосе. */
-	private static final int HOTBAR_H = 22;
-	private static final int HUD_GAP = 4;
 
 	static final int NONE = 0;
 	static final int BODY = 1;
@@ -181,35 +174,6 @@ final class HudCard {
 				: (float) Math.max(0.0, Math.min(1.0, player.displayPositionSeconds() / duration));
 		Theme.bar(graphics, barLeft(x), y + PROGRESS_Y, barWidth(player, font), PROGRESS_H, progress,
 				Theme.alpha(Theme.ACCENT, alpha), Theme.alpha(Theme.TRACK, alpha), false);
-	}
-
-	/**
-	 * HUD в мире без плашки: только название, исполнитель и время по правому
-	 * краю, сразу над хотбаром. Обложка и кнопки остаются в карточке меню —
-	 * в мире по ним всё равно не попасть мышью.
-	 */
-	static void renderCompact(GuiGraphicsExtractor graphics, float alpha) {
-		PlayerController player = PlayerController.get();
-		MusicTrack track = player.displayTrack();
-		if (track == null || alpha <= 0.02f) {
-			return;
-		}
-		Font font = Minecraft.getInstance().font;
-		int right = graphics.guiWidth() - HUD_RIGHT;
-		int maxWidth = Math.max(60, Math.min(200, graphics.guiWidth() / 3));
-		String title = Text.fit(font, track.title(), maxWidth);
-		String artist = Text.fit(font,
-				track.artists().isBlank() ? track.durationText() : track.artists(), maxWidth);
-		String time = Text.time(player.displayPositionSeconds()) + " / "
-				+ Text.time(player.displayDurationSeconds());
-		int top = graphics.guiHeight() - HOTBAR_H - HUD_GAP - HUD_LINE * 3;
-		// тень — как у названия мода: в светлой теме её нет, там она грязнит буквы
-		graphics.text(font, title, right - font.width(title), top,
-				Theme.alpha(Theme.TEXT, alpha), Theme.shadow());
-		graphics.text(font, artist, right - font.width(artist), top + HUD_LINE,
-				Theme.alpha(Theme.caption(Theme.TEXT_DIM), alpha), Theme.shadow());
-		graphics.text(font, time, right - font.width(time), top + HUD_LINE * 2,
-				Theme.alpha(Theme.caption(Theme.TEXT_FAINT), alpha), Theme.shadow());
 	}
 
 	/** Перемотка по клику в карточке — по той же геометрии, что и отрисованная полоса. */
