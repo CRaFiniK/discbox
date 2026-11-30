@@ -33,6 +33,8 @@ public final class IntegrationLook {
 	public static final String MUSIC_TAB = "discbox.music";
 
 	private static boolean failed;
+	/** Применился ли наш миксин: null — ещё не проверяли. */
+	private static Boolean mixinChecked;
 	private static Field themeField;
 	private static Field themesField;
 	private static Field uiSizeField;
@@ -117,11 +119,39 @@ public final class IntegrationLook {
 	}
 
 	/**
+	 * Влился ли наш миксин в их экран: у чужих сборок дескрипторы могли смениться,
+	 * и тогда вкладки в меню не будет — плеер надо открыть своим окном.
+	 */
+	public static boolean mixinApplied() {
+		if (mixinChecked != null) {
+			return mixinChecked;
+		}
+		if (!present() || !ensureMenu()) {
+			return false;
+		}
+		try {
+			Class<?> screen = Class.forName(MENU + "$MenuScreen", false, menuClass.getClassLoader());
+			for (Method method : screen.getDeclaredMethods()) {
+				if (method.getName().startsWith("discbox$")) {
+					mixinChecked = Boolean.TRUE;
+					return true;
+				}
+			}
+			mixinChecked = Boolean.FALSE;
+			LOGGER.warn("discbox: миксин меню IntegrationMod не применился — плеер откроется своим окном");
+		} catch (ClassNotFoundException | RuntimeException error) {
+			mixinChecked = Boolean.FALSE;
+			LOGGER.warn("discbox: экран меню IntegrationMod недоступен — плеер откроется своим окном");
+		}
+		return false;
+	}
+
+	/**
 	 * Открывает их меню сразу на музыке: с IntegrationMod плеер живёт внутри
 	 * него, а не отдельным окном.
 	 */
 	public static boolean openMusicTab() {
-		if (!present() || !ensureMenu()) {
+		if (!mixinApplied()) {
 			return false;
 		}
 		try {

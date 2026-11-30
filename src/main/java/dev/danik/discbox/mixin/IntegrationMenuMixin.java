@@ -43,6 +43,7 @@ abstract class IntegrationMenuMixin {
 	private static Field[] fields;
 	private static boolean failed;
 	private static boolean warned;
+	private static boolean drawn;
 
 	/** Их поля этого кадра; имена с префиксом — миксин вливает их в чужой класс. */
 	private int dx;
@@ -82,7 +83,7 @@ abstract class IntegrationMenuMixin {
 
 	/** Рисуем внутри их матрицы: иначе при их масштабе кнопка уедет и уменьшится. */
 	@Inject(method = "extractRenderState", at = @At(value = "INVOKE",
-			target = "Lorg/joml/Matrix3x2fStack;popMatrix()Lorg/joml/Matrix3x2f;",
+			target = "Lorg/joml/Matrix3x2fStack;popMatrix()Lorg/joml/Matrix3x2fStack;",
 			shift = At.Shift.BEFORE), require = 0)
 	private void discbox$drawMusic(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta,
 			CallbackInfo info) {
@@ -97,6 +98,10 @@ abstract class IntegrationMenuMixin {
 			int width = tabRight - tabLeft;
 			IntegrationTab.draw(graphics, tabLeft, top, width, tabHeight,
 					inside(mx, my, tabLeft, top, width, tabHeight), selected);
+			if (!drawn) {
+				drawn = true;
+				LOGGER.info("discbox: вкладка «Музыка» нарисована в меню IntegrationMod");
+			}
 		}
 		if (selected) {
 			int cx = dx + SIDEBAR_W + CONTENT_INSET;
