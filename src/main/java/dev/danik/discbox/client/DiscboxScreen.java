@@ -50,6 +50,8 @@ public final class DiscboxScreen extends Screen {
 	private static final long TYPING_DELAY_MS = 600;
 	/** Зазор между соседними кнопками в строке: 3 px читается ровнее, чем 4. */
 	private static final int ROW_GAP = 3;
+	/** Мышь не двигалась столько — вместо списка показывается текст песни. */
+	private static final long LYRICS_IDLE_MS = 10_000;
 
 	private MusicProvider provider;
 
@@ -94,6 +96,10 @@ public final class DiscboxScreen extends Screen {
 
 	/** Список треков живёт в своём классе: строки, прокрутка, попадания мыши. */
 	private final TrackList trackList = new TrackList();
+	/** Где был курсор в прошлом кадре: по нему считается простой мыши. */
+	private double lastMouseX = Double.NaN;
+	private double lastMouseY = Double.NaN;
+	private long mouseMovedAt;
 
 	private int nowTitleY;
 	private int nowArtistY;
@@ -188,6 +194,7 @@ public final class DiscboxScreen extends Screen {
 	@Override
 	protected void init() {
 		open = true;
+		mouseMovedAt = System.currentTimeMillis();
 
 		// Важно: панель должна быть в списке renderables ПЕРВОЙ — в 26.3
 		// Screen.extractRenderState рисует их в порядке добавления, иначе
@@ -382,6 +389,7 @@ public final class DiscboxScreen extends Screen {
 		PlayerController player = PlayerController.get();
 		int x = panelX;
 		int y = panelY;
+		trackMouse(mouseX, mouseY);
 
 		Theme.panel(graphics, x, y, panelW, panelH, Theme.BG, Theme.BORDER);
 		// линия под шапкой, как индиго-отделка контейнеров пака: заголовок и
@@ -389,10 +397,17 @@ public final class DiscboxScreen extends Screen {
 		Theme.divider(graphics, x, y + 24, panelW);
 		graphics.text(font, "discbox", x + PAD, y + 9, Theme.TITLE, Theme.shadow());
 
-		trackList.draw(graphics, font, currentTracks(), player.displayTrack(), mouseX, mouseY,
-				providerKey("discbox.list.empty", MusicProvider::emptyKey));
-		if (hasMoreResults()) {
-			trackList.drawFooter(graphics, font, Text.tr("discbox.list.more"), mouseX, mouseY);
+		if (lyricsIdle()) {
+			// мышь давно стоит: вместо списка — текст песни, как было до отдельного окна
+			Theme.well(graphics, trackList.x(), trackList.y(), trackList.width(), trackList.height());
+			LyricsWindow.renderList(graphics, trackList.x(), trackList.y(), trackList.width(),
+					trackList.height());
+		} else {
+			trackList.draw(graphics, font, currentTracks(), player.displayTrack(), mouseX, mouseY,
+					providerKey("discbox.list.empty", MusicProvider::emptyKey));
+			if (hasMoreResults()) {
+				trackList.drawFooter(graphics, font, Text.tr("discbox.list.more"), mouseX, mouseY);
+			}
 		}
 		drawNowPlaying(graphics, player);
 		drawVolume(graphics, mouseX, mouseY, player);
@@ -401,6 +416,31 @@ public final class DiscboxScreen extends Screen {
 		if (!status.isEmpty()) {
 			graphics.text(font, Text.fit(font, status, panelW - PAD * 2 - 30), x + PAD, statusY, Theme.TEXT_FAINT);
 		}
+	}
+
+	/** Запоминает, когда курсор в последний раз сдвинулся. */
+	private void trackMouse(double mouseX, double mouseY) {
+		if (mouseX == lastMouseX && mouseY == lastMouseY) {
+			return;
+		}
+		lastMouseX = mouseX;
+		lastMouseY = mouseY;
+		mouseMovedAt = System.currentTimeMillis();
+	}
+
+	/**
+	 * Текст песни вместо списка: только если отдельного окна текста нет (его
+	 * выключили или скрыт весь HUD) и мышь давно не двигалась. Любое движение
+	 * мыши возвращает список — он важнее.
+	 */
+	private boolean lyricsIdle() {
+		DiscboxConfig config = DiscboxConfig.get();
+		if (config.lyricsWindow && !config.hudHidden) {
+			return false;
+		}
+		return System.currentTimeMillis() - mouseMovedAt >= LYRICS_IDLE_MS
+				&& LyricsWindow.hasLines()
+				&& PlayerController.get().state() != PlayerController.State.IDLE;
 	}
 
 	private void drawNowPlaying(GuiGraphicsExtractor graphics, PlayerController player) {
@@ -421,14 +461,16 @@ public final class DiscboxScreen extends Screen {
 			int textWidth = Math.max(30, panelX + panelW - PAD - textX);
 			graphics.text(font, Text.fit(font, current.title(), textWidth), textX, nowTitleY, Theme.TEXT,
 					Theme.shadow());
-			graphics.text(font, Text.fit(font, current.artists(), textWidth), textX, nowArtistY, Theme.TEXT_DIM);
+			graphics.text(font, Text.fit(font, current.artists(), textWidth), textX, nowArtistY,
+					Theme.caption(Theme.TEXT_DIM));
 		}
 
 		double duration = player.displayDurationSeconds();
 		double position = player.displayPositionSeconds();
 		float progress = duration <= 0 ? 0f : (float) Math.min(1.0, position / duration);
 
-		graphics.text(font, Text.time(position) + " / " + Text.time(duration), panelX + PAD, timeY, Theme.TEXT_FAINT);
+		graphics.text(font, Text.time(position) + " / " + Text.time(duration), panelX + PAD, timeY,
+				Theme.caption(Theme.TEXT_FAINT));
 		if (Party.guest()) {
 			// сразу видно, почему транспорт не работает
 			String owner = Text.tr("discbox.party.controlled", Party.hostName());

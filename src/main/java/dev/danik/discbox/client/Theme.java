@@ -226,6 +226,14 @@ final class Theme {
 		return !LIGHT;
 	}
 
+	/**
+	 * Второстепенный текст на панели: в светлой теме он идёт тем же цветом,
+	 * что и название мода в шапке, — серые подписи там читались хуже.
+	 */
+	static int caption(int color) {
+		return LIGHT ? TITLE : color;
+	}
+
 	private static void apply() {
 		ACCENT = opaque(ACCENT_KEY);
 		BG = opaque(BG_KEY);

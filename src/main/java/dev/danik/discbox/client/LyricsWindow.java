@@ -217,7 +217,7 @@ final class LyricsWindow {
 			// к краям строки гаснут: видно, что текст продолжается за рамкой
 			float rowAlpha = alpha * (1f - distance / (half + 1f));
 			boolean isCurrent = index == current;
-			int color = index < current ? Theme.TEXT_DIM : Theme.TEXT_FAINT;
+			int color = index < current ? Theme.caption(Theme.TEXT_DIM) : Theme.caption(Theme.TEXT_FAINT);
 			Piece[] line = parts[index - from];
 			for (int row = 0; row < line.length; row++) {
 				Piece piece = line[row];
@@ -230,12 +230,82 @@ final class LyricsWindow {
 				}
 				// у текущей строки от соседей отличается только заливка
 				graphics.text(font, piece.text(), textX, textY,
-						Theme.alpha(Theme.TEXT_DIM, rowAlpha * currentAlpha));
+						Theme.alpha(Theme.caption(Theme.TEXT_DIM), rowAlpha * currentAlpha));
 				int filled = sungWidth(font, piece, sungChars);
 				if (filled > 0) {
 					graphics.enableScissor(textX, textY - 1, textX + filled, textY + ROW_H - 2);
 					graphics.text(font, piece.text(), textX, textY,
 							Theme.alpha(Theme.ACCENT, rowAlpha * currentAlpha), Theme.shadow());
+					graphics.disableScissor();
+				}
+			}
+		}
+		graphics.disableScissor();
+	}
+
+	/** Есть ли уже строки: по этому экран решает, показывать текст вместо списка. */
+	static boolean hasLines() {
+		return !lines.isEmpty();
+	}
+
+	/**
+	 * Текст песни в области списка плеера: тот же караоке, но без плашки и без
+	 * появления — экран зовёт его сам, когда мышь давно стоит на месте.
+	 */
+	static void renderList(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
+		if (lines.isEmpty()) {
+			return;
+		}
+		Font font = Minecraft.getInstance().font;
+		int textWidth = Math.max(20, width - PAD * 2);
+		int left = x + PAD;
+		int rows = Math.max(1, Math.min(MAX_ROWS + 4, (height - PAD) / ROW_H));
+		double position = PlayerController.get().displayPositionSeconds();
+		int current = currentIndex(position);
+		int sungChars = (int) Math.round(lines.get(current).text().length()
+				* lineProgress(position, current));
+		float currentAlpha = inSilence(position, current) ? SILENCE_DIM : 1f;
+
+		int from = Math.max(0, current - rows / 2);
+		int to = Math.min(lines.size() - 1, from + rows - 1);
+		from = Math.max(0, to - rows + 1);
+		int count = to - from + 1;
+		Piece[][] parts = new Piece[count][];
+		for (int index = 0; index < count; index++) {
+			parts[index] = pieces(font, lines.get(from + index).text(), textWidth);
+		}
+		// текущая строка по центру области, соседние — вокруг неё
+		int cur = current - from;
+		int centerY = y + height / 2;
+		int[] tops = new int[count];
+		tops[cur] = centerY - parts[cur].length * ROW_H / 2;
+		for (int index = cur + 1; index < count; index++) {
+			tops[index] = tops[index - 1] + parts[index - 1].length * ROW_H;
+		}
+		for (int index = cur - 1; index >= 0; index--) {
+			tops[index] = tops[index + 1] - parts[index].length * ROW_H;
+		}
+
+		graphics.enableScissor(left, y + 2, left + textWidth, y + height - 2);
+		for (int index = 0; index < count; index++) {
+			Piece[] line = parts[index];
+			boolean isCurrent = from + index == current;
+			int color = from + index <= current ? Theme.caption(Theme.TEXT_DIM)
+					: Theme.caption(Theme.TEXT_FAINT);
+			for (int row = 0; row < line.length; row++) {
+				Piece piece = line[row];
+				int textY = tops[index] + row * ROW_H + ROW_H / 2 - 4;
+				int textX = left + Math.max(0, (textWidth - font.width(piece.text())) / 2);
+				if (!isCurrent) {
+					graphics.text(font, piece.text(), textX, textY, color);
+					continue;
+				}
+				graphics.text(font, piece.text(), textX, textY, Theme.alpha(color, currentAlpha));
+				int filled = sungWidth(font, piece, sungChars);
+				if (filled > 0) {
+					graphics.enableScissor(textX, textY - 1, textX + filled, textY + ROW_H - 2);
+					graphics.text(font, piece.text(), textX, textY,
+							Theme.alpha(Theme.ACCENT, currentAlpha), Theme.shadow());
 					graphics.disableScissor();
 				}
 			}

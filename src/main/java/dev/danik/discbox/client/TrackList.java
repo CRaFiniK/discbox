@@ -161,7 +161,7 @@ final class TrackList {
 			int textWidth = Math.max(20, heartX - 8 - textX);
 			graphics.text(font, Text.fit(font, track.displayLine(), textWidth), textX, rowY + 3,
 					playing ? Theme.ACCENT : Theme.TEXT);
-			graphics.text(font, track.durationText(), durationX, rowY + 3, Theme.TEXT_WELL);
+			graphics.text(font, track.durationText(), durationX, rowY + 3, Theme.caption(Theme.TEXT_WELL));
 			Icons.heart(graphics, heartX, rowY + ROW_H / 2 - 1,
 					liked ? Theme.ACCENT : (hovered ? Theme.TEXT_DIM : Theme.TEXT_FAINT));
 		}

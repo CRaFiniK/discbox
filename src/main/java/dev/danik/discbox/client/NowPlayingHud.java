@@ -29,7 +29,6 @@ public final class NowPlayingHud implements HudElement {
 		if (visibility <= 0.02f || DiscboxScreen.isOpen()) {
 			return;
 		}
-		HudCard.render(graphics, HudCard.x(graphics.guiWidth()), HudCard.y(graphics.guiHeight()),
-				-1, -1, visibility);
+		HudCard.renderCompact(graphics, visibility);
 	}
 }
