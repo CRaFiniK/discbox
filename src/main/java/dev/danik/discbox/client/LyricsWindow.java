@@ -19,11 +19,12 @@ import java.util.List;
  *
  * <p>Ширина окна берётся по самой длинной строке трека (не уже
  * {@value #MIN_WIDTH}, не шире {@value #MAX_WIDTH} и свободного места справа),
- * поэтому короткие тексты не растягиваются на пустую карточку, а длинные не
- * обрезаются, пока хватает места. Строки выровнены по центру. Заливка текущей
- * строки считается по числу спетых символов, а не по доле ширины: на разных по
- * длине строках подсветка идёт ровнее. В долгом проигрыше без слов текущая
- * строка приглушается, чтобы не держать подсветку всю паузу.</p>
+ * поэтому короткие тексты не растягиваются на пустую карточку. Строка, которой
+ * не хватило места, переносится на вторую (по слову), а не обрезается; что не
+ * влезло и в две — обрезается многоточием. Строки выровнены по центру. Заливка
+ * идёт по числу спетых символов, а не по доле ширины, и продолжается на второй
+ * строке. В долгом проигрыше без слов текущая строка приглушается, чтобы не
+ * держать подсветку всю паузу.</p>
  *
  * <p>Окно можно убрать совсем — клавишей (см. {@code key.discbox.lyrics}) или
  * флагом {@code lyricsWindow} в {@code config/discbox.json}.</p>
@@ -53,7 +54,6 @@ final class LyricsWindow {
 	private static float visibility;
 	/** Анимированная позиция в тексте: к ней же привязаны прозрачность строк. */
 	private static float linePosition;
-	private static boolean wanted;
 	/** Номер запроса: ответ по прошлому треку не должен подменить текст. */
 	private static int request;
 	/** Ширина самой длинной строки трека в пикселях — по ней выбирается окно. */
@@ -81,7 +81,7 @@ final class LyricsWindow {
 			load(shown);
 		}
 		DiscboxConfig config = DiscboxConfig.get();
-		wanted = config.lyricsWindow && !config.hudHidden && !lines.isEmpty()
+		boolean wanted = config.lyricsWindow && !config.hudHidden && !lines.isEmpty()
 				&& player.state() != PlayerController.State.IDLE;
 		visibility = Math.max(0f, Math.min(1f, visibility + (wanted ? FADE_STEP : -FADE_STEP)));
 	}
@@ -178,55 +178,111 @@ final class LyricsWindow {
 		int current = currentIndex(position);
 		linePosition += (current - linePosition) * SLIDE_STEP;
 		double sung = lineProgress(position, current);
-		boolean silence = inSilence(position, current);
+		int sungChars = (int) Math.round(lines.get(current).text().length() * sung);
+		// в долгом проигрыше строка уже спета — гасим её, чтобы не «горела» в тишине
+		float currentAlpha = inSilence(position, current) ? SILENCE_DIM : 1f;
 
-		int left = x + PAD;
 		int textWidth = width - PAD * 2;
+		int left = x + PAD;
 		int centerY = y + height / 2;
 		float half = rows / 2f;
+		// окно вокруг текущей строки; запас в строку — под перенос и плавный сдвиг
+		int reach = (int) Math.ceil(half) + 1;
+		int from = Math.max(0, current - reach);
+		int to = Math.min(lines.size() - 1, current + reach);
+		int count = to - from + 1;
+		Piece[][] parts = new Piece[count][];
+		for (int index = 0; index < count; index++) {
+			parts[index] = pieces(font, lines.get(from + index).text(), textWidth);
+		}
+		// текущая строка по центру, остальные — над и под ней; пока linePosition
+		// догоняет current, весь блок ещё сдвинут на долю пути
+		int cur = current - from;
+		int[] tops = new int[count];
+		tops[cur] = centerY - parts[cur].length * ROW_H / 2
+				+ Math.round((current - linePosition) * ROW_H);
+		for (int index = cur + 1; index < count; index++) {
+			tops[index] = tops[index - 1] + parts[index - 1].length * ROW_H;
+		}
+		for (int index = cur - 1; index >= 0; index--) {
+			tops[index] = tops[index + 1] - parts[index].length * ROW_H;
+		}
+
 		graphics.enableScissor(left, y + 2, left + textWidth, y + height - 2);
-		for (int index = 0; index < lines.size(); index++) {
+		for (int index = from; index <= to; index++) {
 			float distance = Math.abs(index - linePosition);
 			if (distance > half) {
 				continue;
 			}
 			// к краям строки гаснут: видно, что текст продолжается за рамкой
 			float rowAlpha = alpha * (1f - distance / (half + 1f));
-			int textY = Math.round(centerY + (index - linePosition) * ROW_H) - 4;
-			String text = Text.fit(font, lines.get(index).text(), textWidth);
-			// по центру окна: карточка читается ровнее, чем прижатая влево
-			int textX = left + Math.max(0, (textWidth - font.width(text)) / 2);
-			if (index != current) {
-				int color = index < current ? Theme.TEXT_DIM : Theme.TEXT_FAINT;
-				graphics.text(font, text, textX, textY, Theme.alpha(color, rowAlpha));
-				continue;
-			}
-			// в долгом проигрыше строка уже спета — гасим её, чтобы не «горела» в тишине
-			float currentAlpha = silence ? rowAlpha * SILENCE_DIM : rowAlpha;
-			graphics.text(font, text, textX, textY, Theme.alpha(Theme.TEXT_DIM, currentAlpha));
-			int sungWidth = sungWidth(font, text, sung);
-			if (sungWidth > 0) {
-				graphics.enableScissor(textX, textY - 1, textX + sungWidth, textY + 10);
-				graphics.text(font, text, textX, textY, Theme.alpha(Theme.ACCENT, currentAlpha), Theme.shadow());
-				graphics.disableScissor();
+			boolean isCurrent = index == current;
+			int color = index < current ? Theme.TEXT_DIM : Theme.TEXT_FAINT;
+			Piece[] line = parts[index - from];
+			for (int row = 0; row < line.length; row++) {
+				Piece piece = line[row];
+				int textY = tops[index - from] + row * ROW_H + ROW_H / 2 - 4;
+				// по центру окна: карточка читается ровнее, чем прижатая влево
+				int textX = left + Math.max(0, (textWidth - font.width(piece.text())) / 2);
+				if (!isCurrent) {
+					graphics.text(font, piece.text(), textX, textY, Theme.alpha(color, rowAlpha));
+					continue;
+				}
+				// у текущей строки от соседей отличается только заливка
+				graphics.text(font, piece.text(), textX, textY,
+						Theme.alpha(Theme.TEXT_DIM, rowAlpha * currentAlpha));
+				int filled = sungWidth(font, piece, sungChars);
+				if (filled > 0) {
+					graphics.enableScissor(textX, textY - 1, textX + filled, textY + ROW_H - 2);
+					graphics.text(font, piece.text(), textX, textY,
+							Theme.alpha(Theme.ACCENT, rowAlpha * currentAlpha), Theme.shadow());
+					graphics.disableScissor();
+				}
 			}
 		}
 		graphics.disableScissor();
 	}
 
-	/** Ширина спетой части по числу символов: ровнее, чем доля всей ширины. */
-	private static int sungWidth(Font font, String text, double sung) {
-		if (sung <= 0) {
-			return 0;
+	/**
+	 * Экранные строки одной строки текста: обычно одна, длинная — две.
+	 * Переносим по последнему пробелу, который влезает; остаток, которому не
+	 * хватило и второй строки, обрезаем многоточием.
+	 */
+	private static Piece[] pieces(Font font, String text, int width) {
+		if (text.isEmpty() || font.width(text) <= width) {
+			return new Piece[]{new Piece(text, 0)};
 		}
-		if (sung >= 1) {
-			return font.width(text);
+		int cut = cut(font, text, width);
+		int start = cut;
+		while (start < text.length() && text.charAt(start) == ' ') {
+			start++;
 		}
-		int chars = (int) Math.round(text.length() * sung);
-		if (chars <= 0) {
-			return 0;
+		Piece first = new Piece(text.substring(0, cut).stripTrailing(), 0);
+		if (start >= text.length()) {
+			return new Piece[]{first};
 		}
-		return font.width(text.substring(0, Math.min(chars, text.length())));
+		return new Piece[]{first, new Piece(Text.fit(font, text.substring(start), width), start)};
+	}
+
+	/** Последний индекс, до которого текст влезает в ширину: по слову, если можно. */
+	private static int cut(Font font, String text, int width) {
+		int used = 0;
+		int end = 0;
+		for (int i = 0; i < text.length(); i++) {
+			used += font.width(String.valueOf(text.charAt(i)));
+			if (used > width) {
+				break;
+			}
+			end = i + 1;
+		}
+		int space = text.lastIndexOf(' ', Math.max(0, end - 1));
+		return space > 0 ? space : Math.max(1, end);
+	}
+
+	/** Ширина спетой части куска: заливка идёт по числу прозвучавших символов. */
+	private static int sungWidth(Font font, Piece piece, int sungChars) {
+		int chars = Math.min(Math.max(sungChars - piece.from(), 0), piece.text().length());
+		return chars <= 0 ? 0 : font.width(piece.text().substring(0, chars));
 	}
 
 	/** Строка, которая звучит сейчас; у текста без таймкодов — по доле трека. */
@@ -267,9 +323,6 @@ final class LyricsWindow {
 
 	/** Какая доля текущей строки уже спета — от неё заливка текста. */
 	private static double lineProgress(double position, int index) {
-		if (index < 0 || index >= lines.size()) {
-			return 0;
-		}
 		double from = lines.get(index).seconds();
 		if (from < 0) {
 			double duration = PlayerController.get().displayDurationSeconds();
@@ -279,15 +332,15 @@ final class LyricsWindow {
 			double per = duration / lines.size();
 			return clamp01((position - index * per) / per);
 		}
-		double span = lineSpan(index);
 		// короткий промежуток до следующей строки заливка проходит целиком;
 		// долгий проигрыш не растягивает подсветку на всю паузу
+		double span = lineSpan(index);
 		return span <= 0 ? 1 : clamp01((position - from) / span);
 	}
 
 	/** Тишина после спетой строки: подсветку пора приглушить. */
 	private static boolean inSilence(double position, int index) {
-		if (index < 0 || index >= lines.size() || lines.get(index).seconds() < 0) {
+		if (lines.get(index).seconds() < 0) {
 			return false;
 		}
 		double from = lines.get(index).seconds();
@@ -296,5 +349,9 @@ final class LyricsWindow {
 
 	private static double clamp01(double value) {
 		return Math.max(0, Math.min(1, value));
+	}
+
+	/** Кусок строки на экране и номер его первого символа в исходной строке. */
+	private record Piece(String text, int from) {
 	}
 }
