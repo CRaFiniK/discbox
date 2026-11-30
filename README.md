@@ -252,16 +252,14 @@ GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o rel
 ```
 
 Готовый jar — в `build/libs/discbox-<версия>.jar`. Java 25 обязательна
-(`JAVA_HOME` должен указывать на JDK 25).
-
-Скопировать jar в папку `mods` клиента после сборки:
+(`JAVA_HOME` должен указывать на JDK 25). После `./gradlew build` jar
+копируется в папку `mods` клиента автоматически: путь задаёт `mods_dir` в
+`gradle.properties`. Чтобы указать свою папку, задайте `mods_dir` в
+`~/.gradle/gradle.properties` или разово:
 
 ```bash
 ./gradlew deployToMods -Pmods_dir="C:/Users/<имя>/AppData/Roaming/ModrinthApp/profiles/<профиль>/mods"
 ```
-
-или прописать `mods_dir` в `~/.gradle/gradle.properties` — тогда task подхватит
-путь сам. В репозитории путь пустой: у каждого он свой.
 
 Тесты покрывают то, что легко сломать: разбор ответов Яндекс Музыки и VK,
 парсер LRC, правила очереди и перемотки, тайминг кроссфейда, громкость,

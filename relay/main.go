@@ -162,6 +162,12 @@ func main() {
 		Addr:              net.JoinHostPort(listen, port),
 		Handler:           s.routes(),
 		ReadHeaderTimeout: 10 * time.Second,
+		// Больше трека (12 МБ) за раз не приходит: два минуты покрывают
+		// медленный канал и не дают зависшему соединению держать слот вечно.
+		ReadTimeout:    2 * time.Minute,
+		WriteTimeout:   2 * time.Minute,
+		IdleTimeout:    2 * time.Minute,
+		MaxHeaderBytes: 16 << 10,
 	}
 	log.Printf("discbox-relay: слушаю http://%s", httpServer.Addr)
 	log.Fatal(httpServer.ListenAndServe())

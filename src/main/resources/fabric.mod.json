@@ -3,10 +3,10 @@
 	"id": "discbox",
 	"version": "${version}",
 	"name": "Discbox",
-	"description": "Музыкальный плеер в игре: Яндекс Музыка, VK Музыка и локальные файлы, текст песни, эквалайзер, кроссфейд и совместная прослушка.",
+	"description": "Плеер для Minecraft: Яндекс Музыка, VK Музыка и локальные MP3. Текст песни, эквалайзер, кроссфейд, HUD и совместная прослушка.",
 	"icon": "icon.png",
 	"authors": [
-		"danik"
+		"FiniK"
 	],
 	"license": "MIT",
 	"environment": "client",

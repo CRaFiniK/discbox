@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.IntConsumer;
 
 /**
  * Очередь воспроизведения и состояние плеера.
@@ -76,6 +75,9 @@ public final class PlayerController {
 	private byte[] currentAudio;
 	private volatile State state = State.IDLE;
 	private volatile String status = "";
+	/** Сетевая догрузка волны вынесена в отдельный класс. */
+	private final WaveLoader wave = new WaveLoader(this, io, queue, () -> index, this::current,
+			this::trimWindow, () -> status, value -> status = value, LOGGER);
 	private volatile double pausedAt;
 	/** С какой секунды начинать трек при следующей загрузке (восстановление позиции). */
 	private volatile double pendingStart;
@@ -87,9 +89,6 @@ public final class PlayerController {
 	/** Перемешивание и повтор обычной очереди. */
 	private volatile boolean shuffle;
 	private volatile Repeat repeat = Repeat.ALL;
-	private boolean appending;
-	/** Просьба догрузить волну, пришедшая, пока порция уже качается. */
-	private IntConsumer pendingAppend;
 	private float lastAudible = 0.7f;
 	/** Скачанный заранее следующий трек и тот, что качается прямо сейчас. */
 	private MusicTrack prefetched;
@@ -414,7 +413,7 @@ public final class PlayerController {
 			queue.addAll(tracks);
 			index = Math.floorMod(startIndex, queue.size());
 			this.endless = endless;
-			appending = false;
+			wave.reset();
 			prefetched = null;
 			prefetchedAudio = null;
 			prefetching = null;
@@ -516,7 +515,7 @@ public final class PlayerController {
 			grow = endless && index >= queue.size() - 2;
 		}
 		if (grow) {
-			appendWave(null);
+			wave.append(null);
 		}
 
 		double from;
@@ -790,7 +789,7 @@ public final class PlayerController {
 
 	/** Волна: догружаем порцию и продолжаем с первого нового трека. */
 	private void growWave() {
-		appendWave(added -> {
+		wave.append(added -> {
 			if (added <= 0) {
 				// новых треков сервис не дал: честно останавливаемся, а не начинаем
 				// волну заново с уже сыгранного
@@ -1014,105 +1013,7 @@ public final class PlayerController {
 		saveState();
 	}
 
-	// ---------------------------------------------------------------- волна
-
-	private boolean hasTrack(MusicTrack track) {
-		for (MusicTrack queued : queue) {
-			if (queued.providerId().equals(track.providerId()) && queued.id().equals(track.id())) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/**
-	 * Догружает следующую порцию волны и вызывает {@code after} в потоке ввода-вывода.
-	 * Без {@code after} работает как предзагрузка.
-	 */
-	private void appendWave(IntConsumer after) {
-		MusicTrack last = current();
-		if (last == null) {
-			if (after != null) {
-				after.accept(0);
-			}
-			return;
-		}
-
-		MusicProvider provider = MusicProviders.byId(last.providerId());
-		if (provider == null) {
-			if (after != null) {
-				after.accept(0);
-			}
-			return;
-		}
-
-		List<MusicTrack> snapshot;
-		synchronized (this) {
-			if (appending) {
-				// порция уже качается: выполним просьбу на ней, а не на пустом ответе
-				pendingAppend = after;
-				return;
-			}
-			appending = true;
-			// продолжение берём от играющего трека, а не от конца очереди: пара
-			// треков впереди ещё не звучала, и сервис продолжал бы с них
-			snapshot = List.copyOf(queue.subList(0, Math.min(queue.size(), index + 1)));
-		}
-
-		if (status.isEmpty()) {
-			status = I18n.get("discbox.status.appending");
-		}
-
-		io.submit(() -> {
-			List<MusicTrack> more = List.of();
-			String problem = "";
-			// одна повторная попытка: короткий обрыв сети не должен обрывать волну
-			for (int attempt = 1; attempt <= 2; attempt++) {
-				try {
-					List<MusicTrack> fetched = provider.moreWave(snapshot).join();
-					if (fetched != null) {
-						more = fetched;
-					}
-					problem = "";
-					break;
-				} catch (Exception error) {
-					problem = Errors.text(error);
-					LOGGER.warn("discbox: догрузка волны не удалась (попытка {}): {}", attempt, problem);
-					if (attempt == 1) {
-						sleepQuietly(400);
-					}
-				}
-			}
-
-			IntConsumer deferred;
-			int added;
-			synchronized (this) {
-				appending = false;
-				int before = queue.size();
-				for (MusicTrack track : more) {
-					if (track != null && !hasTrack(track)) {
-						queue.add(track);
-					}
-				}
-				added = queue.size() - before;
-				trimWindow();
-				deferred = pendingAppend;
-				pendingAppend = null;
-			}
-			if (!problem.isEmpty()) {
-				// причина видна в статусе, а не только в логе
-				status = I18n.get("discbox.status.waveError", problem);
-			} else if (status.equals(I18n.get("discbox.status.appending"))) {
-				status = "";
-			}
-			if (after != null) {
-				after.accept(added);
-			}
-			if (deferred != null) {
-				deferred.accept(added);
-			}
-		});
-	}
+	// ------------------------------------------------------------ громкость
 
 	/**
 	 * Выравнивание громкости: пик трека измеряется в фоне, поэтому музыка
@@ -1141,15 +1042,6 @@ public final class PlayerController {
 				audio.setNormalization(gain);
 			}
 		});
-	}
-
-	/** Ожидание между попытками: прерывание не должно теряться. */
-	private static void sleepQuietly(long millis) {
-		try {
-			Thread.sleep(millis);
-		} catch (InterruptedException interrupted) {
-			Thread.currentThread().interrupt();
-		}
 	}
 
 	private void onAudioFailure(Throwable error) {
