@@ -6,6 +6,8 @@
 	"discbox.tab.settings": "Settings",
 	"discbox.tab.lyrics.empty": "Lyrics show up once a track is playing",
 	"discbox.tab.lyrics.hint": "The line fills up as it is sung",
+	"discbox.integration.count": "In queue: %s",
+	"discbox.integration.open": "Player",
 	"key.discbox.open": "Music player",
 	"key.discbox.hud": "Hide / show HUD",
 	"key.category.discbox.main": "Discbox",

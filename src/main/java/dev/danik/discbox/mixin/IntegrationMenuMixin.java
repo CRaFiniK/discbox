@@ -1,7 +1,11 @@
 package dev.danik.discbox.mixin;
 
+import dev.danik.discbox.client.IntegrationLook;
 import dev.danik.discbox.client.IntegrationTab;
+import dev.danik.discbox.client.MusicPanel;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,39 +18,40 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.lang.reflect.Field;
 
 /**
- * Кнопка «Музыка» в меню IntegrationMod: публичного API для своих вкладок у
- * мода нет, поэтому встаём следующим пунктом в его левое меню.
+ * Музыка в меню IntegrationMod: седьмая вкладка и её содержимое.
  *
- * <p>Место не задано числами: мод сам регистрирует вкладки через свой
- * {@code click(x1, y1, x2, y2, действие)}, и мы запоминаем их прямоугольники,
- * а на отрисовке продолжаем ту же колонку под последней вкладкой. Если вкладок
- * не увидели, места до аватара нет или поля экрана другие — кнопка просто не
- * рисуется.</p>
- *
- * <p>Меню IntegrationMod рисуется в матрице, сжатой на {@code zoom}, а курсор
- * для попаданий делится на него же; поэтому кнопку рисуем до
- * {@code popMatrix()} и считаем её попадания в тех же координатах.</p>
+ * <p>С установленным модом плеер живёт внутри его меню, а не отдельным окном:
+ * вкладка «Музыка» помечает выбранный раздел его же полем {@code tab}, поэтому
+ * и открытие по клавише, и возврат работают через него. Место вкладки и
+ * прямоугольник контента берутся из его же полей ({@code ox, oy, pw, ph}),
+ * масштаб — из {@code zoom}; если поля другие, кнопка просто не рисуется.</p>
  */
 @Mixin(targets = "com.fennecdevteam.integrationmod.ModMenu$MenuScreen")
 abstract class IntegrationMenuMixin {
 	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
-	/** Отступ вкладок от левого края панели: по нему и узнаём колонку меню. */
+	/** Отступ вкладок от края панели: по нему узнаём их колонку. */
 	private static final int SIDEBAR_PAD = 6;
+	/** Их метрики: сайдбар 116, контент с отступом 13 и сверху 11. */
+	private static final int SIDEBAR_W = 116;
+	private static final int CONTENT_INSET = 13;
+	private static final int CONTENT_TOP = 11;
+	private static final int CONTENT_BOTTOM = 8;
 	/** Сколько пикселей снизу панели занято аватаром: под ним кнопку не ставим. */
 	private static final int AVATAR_H = 28;
 
-	/** ox, oy, ph и zoom их экрана; null — другая версия меню. */
+	private static final String[] FIELD_NAMES = {"ox", "oy", "pw", "ph", "zoom"};
 	private static Field[] fields;
 	private static boolean failed;
 	private static boolean warned;
 
-	/** Снимок их экрана: панель и зум, читаем один раз на вызов. */
-	private int panelX;
-	private int panelY;
-	private int panelHeight;
-	private float panelZoom;
+	/** Их поля этого кадра; имена с префиксом — миксин вливает их в чужой класс. */
+	private int dx;
+	private int dy;
+	private int dw;
+	private int dh;
+	private float dzoom = 1f;
 
-	/** Прямоугольник последней вкладки и шаг между вкладками этого кадра. */
+	private final MusicPanel music = new MusicPanel();
 	private int tabLeft = Integer.MIN_VALUE;
 	private int tabRight;
 	private int tabBottom;
@@ -57,7 +62,7 @@ abstract class IntegrationMenuMixin {
 	/** Вкладки мод регистрирует этим же методом: ловим их прямоугольники. */
 	@Inject(method = "click", at = @At("HEAD"), require = 0)
 	private void discbox$rememberTab(int x1, int y1, int x2, int y2, Runnable action, CallbackInfo info) {
-		if (!readPanel() || x1 != panelX + SIDEBAR_PAD || y2 <= y1) {
+		if (!read() || x1 != dx + SIDEBAR_PAD || y2 <= y1) {
 			return;
 		}
 		// вкладки идут сверху вниз: верх не больше прежнего — начался новый кадр
@@ -75,40 +80,97 @@ abstract class IntegrationMenuMixin {
 		tabHeight = y2 - y1;
 	}
 
-	/** Рисуем внутри их матрицы: иначе при zoom != 1 кнопка уедет и уменьшится. */
+	/** Рисуем внутри их матрицы: иначе при их масштабе кнопка уедет и уменьшится. */
 	@Inject(method = "extractRenderState", at = @At(value = "INVOKE",
 			target = "Lorg/joml/Matrix3x2fStack;popMatrix()Lorg/joml/Matrix3x2f;",
 			shift = At.Shift.BEFORE), require = 0)
-	private void discbox$drawMusicTab(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta,
+	private void discbox$drawMusic(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta,
 			CallbackInfo info) {
-		if (!readPanel()) {
+		if (!read()) {
 			return;
 		}
+		double mx = mouseX / dzoom;
+		double my = mouseY / dzoom;
+		boolean selected = IntegrationLook.tabIs(IntegrationLook.MUSIC_TAB);
 		int top = tabTop();
-		if (top == Integer.MIN_VALUE) {
-			return;
+		if (top != Integer.MIN_VALUE) {
+			int width = tabRight - tabLeft;
+			IntegrationTab.draw(graphics, tabLeft, top, width, tabHeight,
+					inside(mx, my, tabLeft, top, width, tabHeight), selected);
 		}
-		int width = tabRight - tabLeft;
-		boolean hover = inside(mouseX / panelZoom, mouseY / panelZoom, tabLeft, top, width, tabHeight);
-		IntegrationTab.draw(graphics, tabLeft, top, width, tabHeight, hover);
+		if (selected) {
+			int cx = dx + SIDEBAR_W + CONTENT_INSET;
+			int cy = dy + CONTENT_TOP;
+			int cw = dw - SIDEBAR_W - 25;
+			int ch = dh - CONTENT_TOP - CONTENT_BOTTOM;
+			// их меню на неизвестной вкладке рисует настройки: закрываем своим фоном
+			IntegrationTab.clear(graphics, cx, cy, cw, ch);
+			music.draw(graphics, Minecraft.getInstance().font, cx, cy, cw, ch, mx, my);
+		}
 	}
 
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true, require = 0)
-	private void discbox$clickMusicTab(MouseButtonEvent event, boolean doubleClick,
+	private void discbox$clickMusic(MouseButtonEvent event, boolean doubleClick,
 			CallbackInfoReturnable<Boolean> result) {
-		if (!readPanel() || event.button() != 1) {
+		if (!read()) {
 			return;
 		}
+		double mx = event.x() / dzoom;
+		double my = event.y() / dzoom;
 		int top = tabTop();
-		if (top == Integer.MIN_VALUE) {
+		if (top != Integer.MIN_VALUE
+				&& inside(mx, my, tabLeft, top, tabRight - tabLeft, tabHeight)) {
+			IntegrationLook.selectMusicTab();
+			result.setReturnValue(true);
 			return;
 		}
-		if (!inside(event.x() / panelZoom, event.y() / panelZoom, tabLeft, top,
-				tabRight - tabLeft, tabHeight)) {
+		if (!IntegrationLook.tabIs(IntegrationLook.MUSIC_TAB)) {
 			return;
 		}
-		IntegrationTab.open();
-		result.setReturnValue(true);
+		if (inside(mx, my, contentX(), contentY(), contentW(), contentH())) {
+			music.click(mx, my, event.button());
+			result.setReturnValue(true);
+		}
+	}
+
+	@Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true, require = 0)
+	private void discbox$scrollMusic(double x, double y, double horizontal, double vertical,
+			CallbackInfoReturnable<Boolean> result) {
+		if (!read() || !IntegrationLook.tabIs(IntegrationLook.MUSIC_TAB)) {
+			return;
+		}
+		double mx = x / dzoom;
+		double my = y / dzoom;
+		if (inside(mx, my, contentX(), contentY(), contentW(), contentH())) {
+			music.scroll(vertical);
+			result.setReturnValue(true);
+		}
+	}
+
+	@Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true, require = 0)
+	private void discbox$keyMusic(KeyEvent event, CallbackInfoReturnable<Boolean> result) {
+		if (!read() || !IntegrationLook.tabIs(IntegrationLook.MUSIC_TAB)) {
+			return;
+		}
+		if (music.key(event.key())) {
+			result.setReturnValue(true);
+		}
+	}
+
+	private int contentX() {
+		return dx + SIDEBAR_W + CONTENT_INSET;
+	}
+
+	private int contentY() {
+		return dy + CONTENT_TOP;
+	}
+
+	private int contentW() {
+		return dw - SIDEBAR_W - 25;
+	}
+
+	private int contentH() {
+		return dh - CONTENT_TOP - CONTENT_BOTTOM;
 	}
 
 	/** Верх кнопки: сразу под последней вкладкой, но не ниже начала аватара. */
@@ -118,7 +180,7 @@ abstract class IntegrationMenuMixin {
 			return Integer.MIN_VALUE;
 		}
 		int top = tabBottom + Math.max(0, tabStep - tabHeight);
-		if (top + tabHeight > panelY + panelHeight - AVATAR_H) {
+		if (top + tabHeight > dy + dh - AVATAR_H) {
 			report("под вкладками нет места — там аватар");
 			return Integer.MIN_VALUE;
 		}
@@ -132,42 +194,35 @@ abstract class IntegrationMenuMixin {
 		}
 	}
 
-	/** Панель и зум их экрана: одно чтение отражения на вызов. */
-	private boolean readPanel() {
-		if (!ensureFields()) {
-			return false;
+	/** Читает их поля этого кадра; false — меню другой версии. */
+	private boolean read() {
+		if (fields == null) {
+			if (failed) {
+				return false;
+			}
+			try {
+				fields = new Field[FIELD_NAMES.length];
+				for (int i = 0; i < FIELD_NAMES.length; i++) {
+					fields[i] = getClass().getDeclaredField(FIELD_NAMES[i]);
+					fields[i].setAccessible(true);
+				}
+			} catch (ReflectiveOperationException | RuntimeException error) {
+				failed = true;
+				report("у меню другие поля — " + error.getClass().getSimpleName());
+				return false;
+			}
 		}
 		try {
-			panelX = fields[0].getInt(this);
-			panelY = fields[1].getInt(this);
-			panelHeight = fields[2].getInt(this);
-			panelZoom = fields[3].getFloat(this);
+			dx = fields[0].getInt(this);
+			dy = fields[1].getInt(this);
+			dw = fields[2].getInt(this);
+			dh = fields[3].getInt(this);
+			dzoom = fields[4].getFloat(this);
 			return true;
 		} catch (IllegalAccessException | RuntimeException error) {
 			failed = true;
 			return false;
 		}
-	}
-
-	private boolean ensureFields() {
-		if (fields != null) {
-			return true;
-		}
-		if (failed) {
-			return false;
-		}
-		try {
-			fields = new Field[]{getClass().getDeclaredField("ox"), getClass().getDeclaredField("oy"),
-					getClass().getDeclaredField("ph"), getClass().getDeclaredField("zoom")};
-			for (Field field : fields) {
-				field.setAccessible(true);
-			}
-		} catch (ReflectiveOperationException | RuntimeException error) {
-			failed = true;
-			report("у меню другие поля — " + error.getClass().getSimpleName());
-			return false;
-		}
-		return true;
 	}
 
 	private static boolean inside(double mouseX, double mouseY, int x, int y, int w, int h) {

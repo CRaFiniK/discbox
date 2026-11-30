@@ -6,6 +6,8 @@
 	"discbox.tab.settings": "Настройки",
 	"discbox.tab.lyrics.empty": "Текст появится, когда заиграет трек",
 	"discbox.tab.lyrics.hint": "Строка заливается по мере пения",
+	"discbox.integration.count": "В очереди: %s",
+	"discbox.integration.open": "Плеер",
 	"key.discbox.open": "Плеер музыки",
 	"key.discbox.hud": "Скрыть / показать HUD",
 	"key.category.discbox.main": "Discbox",

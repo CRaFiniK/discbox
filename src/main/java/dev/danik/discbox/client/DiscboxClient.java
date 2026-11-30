@@ -73,9 +73,22 @@ public final class DiscboxClient implements ClientModInitializer {
 		if (current instanceof DiscboxScreen) {
 			return;
 		}
+		// с IntegrationMod управление идёт через его меню: открываемся его вкладкой
+		if (IntegrationLook.openMusicTab()) {
+			returnTo = null;
+			return;
+		}
 		// не запоминаем экраны мода — иначе Escape ходил бы по кругу
 		returnTo = (current instanceof PlaylistScreen || current instanceof ThemeScreen
 				|| current instanceof PartyScreen || current instanceof EqualizerScreen) ? null : current;
+		minecraft.setScreenAndShow(new DiscboxScreen());
+	}
+
+	/** Полное окно плеера: поиск, настройки, провайдеры — открывается из панели. */
+	static void openFullPlayer() {
+		Minecraft minecraft = Minecraft.getInstance();
+		Screen current = minecraft.gui.screen();
+		returnTo = current;
 		minecraft.setScreenAndShow(new DiscboxScreen());
 	}
 

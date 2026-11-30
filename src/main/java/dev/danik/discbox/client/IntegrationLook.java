@@ -21,7 +21,7 @@ import java.util.Map;
  * <p>Если поля переименуют, интеграция молча отключается и остаются наши
  * цвета: игра не падает.</p>
  */
-final class IntegrationLook {
+public final class IntegrationLook {
 	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
 	private static final String MOD_ID = "integrationmod";
 	private static final String MENU = "com.fennecdevteam.integrationmod.ModMenu";
@@ -29,11 +29,15 @@ final class IntegrationLook {
 	private static final long CHECK_MS = 1_000;
 	/** Пять их цветов в порядке наших опорных: акцент, фон, кнопка, текст, карточка. */
 	private static final String[] COLOR_KEYS = {"a", "bg", "btn", "i", "s2"};
+	/** Идентификатор нашей вкладки в их меню: им же помечен выбранный раздел. */
+	public static final String MUSIC_TAB = "discbox.music";
 
 	private static boolean failed;
 	private static Field themeField;
 	private static Field themesField;
 	private static Field uiSizeField;
+	private static Field tabField;
+	private static Class<?> menuClass;
 	/** Уже применённое «тема:размер»; null — ещё не читали. */
 	private static String applied;
 	private static long checkedAt;
@@ -43,17 +47,17 @@ final class IntegrationLook {
 	}
 
 	/** Масштаб их интерфейса: 100 % — единица, как у них по умолчанию. */
-	static float scale() {
+	public static float scale() {
 		return uiScale;
 	}
 
 	/** При старте: к первому же открытому окну уже их цвета. */
-	static void load() {
+	public static void load() {
 		read();
 	}
 
 	/** Тик клиента: смена темы или размера в IntegrationMod подхватывается на ходу. */
-	static void tick() {
+	public static void tick() {
 		long now = System.currentTimeMillis();
 		if (now - checkedAt < CHECK_MS) {
 			return;
@@ -67,11 +71,8 @@ final class IntegrationLook {
 			return;
 		}
 		try {
-			if (themeField == null) {
-				Class<?> menu = Class.forName(MENU);
-				themeField = field(menu, "theme");
-				themesField = field(menu, "THEMES");
-				uiSizeField = field(menu, "uiSize");
+			if (!ensureMenu()) {
+				return;
 			}
 			String name = String.valueOf(themeField.get(null));
 			Object theme = ((Map<?, ?>) themesField.get(null)).get(name);
@@ -94,6 +95,80 @@ final class IntegrationLook {
 		} catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
 			failed = true;
 			LOGGER.warn("discbox: палитра IntegrationMod недоступна, остаются свои цвета", error);
+		}
+	}
+
+	/** Загружен ли мод и нашлись ли у его меню нужные поля. */
+	public static boolean present() {
+		return !failed && FabricLoader.getInstance().isModLoaded(MOD_ID);
+	}
+
+	/** Открыт ли сейчас раздел музыки в их меню. */
+	public static boolean tabIs(String id) {
+		if (!present() || !ensureMenu()) {
+			return false;
+		}
+		try {
+			return id.equals(tabField.get(null));
+		} catch (IllegalAccessException | RuntimeException error) {
+			failed = true;
+			return false;
+		}
+	}
+
+	/**
+	 * Открывает их меню сразу на музыке: с IntegrationMod плеер живёт внутри
+	 * него, а не отдельным окном.
+	 */
+	public static boolean openMusicTab() {
+		if (!present() || !ensureMenu()) {
+			return false;
+		}
+		try {
+			tabField.set(null, MUSIC_TAB);
+			Method open = menuClass.getDeclaredMethod("open", String.class);
+			open.setAccessible(true);
+			open.invoke(null, MUSIC_TAB);
+			return true;
+		} catch (ReflectiveOperationException | RuntimeException error) {
+			failed = true;
+			LOGGER.warn("discbox: меню IntegrationMod не открылось, плеер откроется своим окном", error);
+			return false;
+		}
+	}
+
+	/** Переключает их меню на музыку, когда экран уже открыт. */
+	public static boolean selectMusicTab() {
+		if (!present() || !ensureMenu()) {
+			return false;
+		}
+		try {
+			tabField.set(null, MUSIC_TAB);
+			return true;
+		} catch (IllegalAccessException | RuntimeException error) {
+			failed = true;
+			return false;
+		}
+	}
+
+	private static boolean ensureMenu() {
+		if (themeField != null) {
+			return true;
+		}
+		if (failed) {
+			return false;
+		}
+		try {
+			menuClass = Class.forName(MENU);
+			themeField = field(menuClass, "theme");
+			themesField = field(menuClass, "THEMES");
+			uiSizeField = field(menuClass, "uiSize");
+			tabField = field(menuClass, "tab");
+			return true;
+		} catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+			failed = true;
+			LOGGER.warn("discbox: меню IntegrationMod не подошло — интеграция отключена", error);
+			return false;
 		}
 	}
 

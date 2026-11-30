@@ -368,7 +368,9 @@ public final class DiscboxScreen extends Screen {
 		playW = 46;
 		nextW = 30;
 		int transportGroupW = prevW + 6 + playW + 6 + nextW;
-		int transportGroupX = panelX + (panelW - transportGroupW) / 2;
+		// транспорт центрируем по области контента, а не по всей панели:
+		// иначе он уезжает вправо под сайдбар
+		int transportGroupX = contentX + (contentW - transportGroupW) / 2;
 		prevX = transportGroupX;
 		playX = prevX + prevW + 6;
 		nextX = playX + playW + 6;
@@ -406,7 +408,7 @@ public final class DiscboxScreen extends Screen {
 		}
 		// HUD — иконкой в правом нижнем углу; кнопка под размер иконки (12x9),
 		// иначе её углы со скруглением налезают на сам значок
-		addRenderableWidget(IconButton.icon(panelX + panelW - PAD - 22, bottom - PAD - 16, 22, 16,
+		addRenderableWidget(IconButton.icon(contentX + contentW - 22, bottom - PAD - 16, 22, 16,
 				IconButton.Glyph.CARD, IconButton.Tone.SECONDARY,
 				Component.translatable("discbox.button.hud"), button -> toggleHud()));
 
