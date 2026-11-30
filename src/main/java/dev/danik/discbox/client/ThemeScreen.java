@@ -90,7 +90,10 @@ final class ThemeScreen extends Screen {
 		addRenderableWidget(IconButton.of(listX + presetW + 4, top, presetW, 16, IconButton.Glyph.NONE,
 				Component.translatable("discbox.theme.light"), IconButton.Tone.SECONDARY,
 				button -> applyPreset(true)));
-		listY = top + 16 + 8;
+		addRenderableWidget(IconButton.of(listX, top + 20, listW, 16, IconButton.Glyph.NONE,
+				Component.translatable("discbox.theme.gta"), IconButton.Tone.SECONDARY,
+				button -> applyGta()));
+		listY = top + 16 + 4 + 16 + 8;
 
 		// --- справа: образец и HEX выбранного цвета, под ним — каналы
 		editorX = listX + listW + 12;
@@ -333,6 +336,13 @@ final class ThemeScreen extends Screen {
 	/** Готовая палитра: тёмная или светлая, с сохранением. */
 	private void applyPreset(boolean light) {
 		Theme.preset(light);
+		syncHex();
+		save();
+	}
+
+	/** Готовая палитра GTA, с сохранением. */
+	private void applyGta() {
+		Theme.gta();
 		syncHex();
 		save();
 	}

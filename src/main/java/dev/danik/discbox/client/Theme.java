@@ -33,14 +33,21 @@ final class Theme {
 
 	private static final String[] NAMES = {ACCENT_KEY, BG_KEY, BUTTON_KEY, TEXT_KEY, HUD_KEY};
 
-	/** Тёмная палитра: индиго пака, почти чёрные контейнеры и сине-серая кнопка. */
-	private static final int[] DARK_VALUES = {0xACADD4, 0x0E1117, 0x424751, 0xE9ECF2, 0x0E1117};
 	/**
-	 * Светлая: значения прямо из ванильного спрайта {@code widget/button} —
-	 * тело кнопки #6F6F6F с чёрной рамкой и белой подписью, панель — серый
-	 * камень #C6C6C6, подписи на панелях тёмные, как в инвентаре.
+	 * Тёмная — тёмная тема IntegrationMod: индиго на сине-чёрном, кнопки на шаг
+	 * светлее фона, почти белый текст.
 	 */
-	private static final int[] LIGHT_VALUES = {0x44519B, 0xC6C6C6, 0x6F6F6F, 0x3F3F3F, 0xC6C6C6};
+	private static final int[] DARK_VALUES = {0x6366F1, 0x0B1120, 0x1F2B47, 0xE8ECF6, 0x101828};
+	/**
+	 * Светлая — светлая тема IntegrationMod: насыщенный индиго на почти белом.
+	 * Кнопка тёмно-серая: палитра выводит подпись кнопки из фона, поэтому почти
+	 * белая кнопка дала бы нечитаемую белую подпись.
+	 */
+	private static final int[] LIGHT_VALUES = {0x4F46E5, 0xEEF1F9, 0x57617A, 0x0E1729, 0xFFFFFF};
+	/** GTA — третья тема IntegrationMod: розовый акцент на тёмно-сливовом фоне. */
+	private static final int[] GTA_VALUES = {0xFFB2C6, 0x111114, 0x2A2233, 0xFFF6F8, 0x15151F};
+	/** Прежняя тёмная палитра: значения по умолчанию прошлых версий. */
+	private static final int[] LEGACY_DARK = {0xACADD4, 0x0E1117, 0x424751, 0xE9ECF2, 0x0E1117};
 	/**
 	 * Палитра прошлой версии: цвет, который остался равен своему старому
 	 * значению, пользователь не выбирал — его заменяем на новый, а подобранный
@@ -55,6 +62,7 @@ final class Theme {
 	private static final int[][] LEGACY_LIGHT = {
 			{0x4E5FB4, 0xF3F5F9, 0xDCE1EA, 0x1D2230, 0xF3F5F9},
 			{0x44519B, 0xC6C6C6, 0xC9C9C9, 0x2E2E2E, 0xD2D2D2},
+			{0x44519B, 0xC6C6C6, 0x6F6F6F, 0x3F3F3F, 0xC6C6C6},
 	};
 
 	private static final Map<String, Integer> VALUES = new LinkedHashMap<>();
@@ -163,6 +171,11 @@ final class Theme {
 		applyValues(light ? LIGHT_VALUES : DARK_VALUES);
 	}
 
+	/** Готовая палитра GTA. */
+	static void gta() {
+		applyValues(GTA_VALUES);
+	}
+
 	private static void applyValues(int[] values) {
 		VALUES.clear();
 		for (int i = 0; i < NAMES.length; i++) {
@@ -179,7 +192,7 @@ final class Theme {
 			int value = stored == null ? DARK_VALUES[i] : (stored & 0xFFFFFF);
 			// старое значение по умолчанию — значит, цвет не меняли: после смены
 			// стиля он должен перейти на новый, иначе у игрока останется прежняя палитра
-			if (value == LEGACY[i]) {
+			if (value == LEGACY[i] || value == LEGACY_DARK[i]) {
 				value = DARK_VALUES[i];
 			} else {
 				for (int[] preset : LEGACY_LIGHT) {
