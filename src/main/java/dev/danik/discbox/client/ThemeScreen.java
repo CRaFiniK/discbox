@@ -162,26 +162,40 @@ final class ThemeScreen extends Screen {
 	}
 
 	/**
-	 * Плитки тем — по образцу их настроек: полоса шапки, фон, акцентная
-	 * полоска, подложка карточки и название цветом текста самой темы.
+	 * Плитки тем — ровно как переключение тем в настройках IntegrationMod:
+	 * карточка с мини-интерфейсом (шапка, боковая колонка, фон и акцентная
+	 * полоска), у выбранной — акцентная рамка снаружи, название — цветом текста
+	 * самой темы.
 	 */
 	private void drawPresets(GuiGraphicsExtractor graphics) {
 		List<String> ids = Theme.presets();
 		String active = Theme.presetId();
 		for (int i = 0; i < ids.size(); i++) {
 			String id = ids.get(i);
-			int[] colors = Theme.presetColors(id);
+			int[] c = Theme.presetColors(id);
 			int tx = tileX(i);
 			int tw = tileW();
 			boolean on = id.equals(active);
-			// рамка выбранной — акцентом её же темы, как у них
-			Theme.panel(graphics, tx, top, tw, TILE_H, colors[1], on ? colors[0] : colors[4]);
-			graphics.fill(tx + 1, top + 1, tx + tw - 1, top + 12, colors[2]);
-			graphics.fill(tx + 1, top + 12, tx + tw - 1, top + 23, colors[1]);
-			graphics.fill(tx + 1, top + 23, tx + tw - 1, top + 26, colors[0]);
-			graphics.fill(tx + 1, top + 26, tx + tw - 1, top + TILE_H - 1, colors[4]);
+			int body = Theme.mix(c[1], c[3], 0.06f);
+			int line = Theme.mix(c[1], c[3], 0.14f);
+			int line2 = Theme.mix(c[1], c[3], 0.24f);
+			Theme.panel(graphics, tx, top, tw, TILE_H, body, on ? c[0] : line);
+			if (on) {
+				// внешний контур, как их outline: видно, какая тема включена
+				graphics.fill(tx - 1, top - 1, tx + tw + 1, top, c[0]);
+				graphics.fill(tx - 1, top + TILE_H, tx + tw + 1, top + TILE_H + 1, c[0]);
+				graphics.fill(tx - 1, top, tx, top + TILE_H, c[0]);
+				graphics.fill(tx + tw, top, tx + tw + 1, top + TILE_H, c[0]);
+			}
+			int inner = tw - 10;
+			int split = tx + 5 + inner * 3 / 10;
+			graphics.fill(tx + 4, top + 4, tx + tw - 4, top + 26, line2);
+			graphics.fill(tx + 5, top + 5, split, top + 25, c[2]);
+			graphics.fill(split, top + 5, tx + tw - 5, top + 25, 0xFF000000 | c[1]);
+			graphics.fill(tx + 9 + inner * 3 / 10, top + 19, tx + 31 + inner * 3 / 10,
+					top + 22, c[0]);
 			graphics.text(font, Text.fit(font, Text.tr("discbox.theme." + id), tw - 10),
-					tx + 5, top + 28, colors[3]);
+					tx + 5, top + 29, c[3]);
 		}
 	}
 

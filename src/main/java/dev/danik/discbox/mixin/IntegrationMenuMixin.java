@@ -1,5 +1,6 @@
 package dev.danik.discbox.mixin;
 
+import dev.danik.discbox.client.IntegrationChat;
 import dev.danik.discbox.client.IntegrationLook;
 import dev.danik.discbox.client.IntegrationTab;
 import dev.danik.discbox.client.MusicPanel;
@@ -122,6 +123,11 @@ abstract class IntegrationMenuMixin {
 		}
 		double mx = event.x() / dzoom;
 		double my = event.y() / dzoom;
+		// пункт приглашения в их чате лежит над плашкой «плюса»
+		if (IntegrationChat.bind(this) && IntegrationChat.click(this, mx, my)) {
+			result.setReturnValue(true);
+			return;
+		}
 		int top = tabTop();
 		if (top != Integer.MIN_VALUE
 				&& inside(mx, my, tabLeft, top, tabRight - tabLeft, tabHeight)) {
@@ -136,6 +142,42 @@ abstract class IntegrationMenuMixin {
 			music.click(mx, my, event.button());
 			result.setReturnValue(true);
 		}
+	}
+
+	/** Геометрия их чата: по ней ставим приглашение над «плюсом» и ловим код. */
+	@Inject(method = "chat", at = @At("HEAD"), require = 0)
+	private void discbox$chatLayout(GuiGraphicsExtractor graphics, int x, int y, int w, int h,
+			int mouseX, int mouseY, float partial, CallbackInfo info) {
+		IntegrationChat.layout(x, y, w, h);
+		IntegrationChat.poll();
+	}
+
+	/** Рисуем приглашение после их плашки, чтобы оно легло сверху. */
+	@Inject(method = "chat", at = @At("RETURN"), require = 0)
+	private void discbox$chatDraw(GuiGraphicsExtractor graphics, int x, int y, int w, int h,
+			int mouseX, int mouseY, float partial, CallbackInfo info) {
+		if (!read()) {
+			return;
+		}
+		IntegrationChat.draw(graphics, this, mouseX / dzoom, mouseY / dzoom);
+	}
+
+	/** Громкость в панели музыки тянется зажатой мышью. */
+	@Inject(method = "mouseDragged", at = @At("HEAD"), cancellable = true, require = 0)
+	private void discbox$dragMusic(MouseButtonEvent event, double dx, double dy,
+			CallbackInfoReturnable<Boolean> result) {
+		if (!read() || !IntegrationLook.tabIs(IntegrationLook.MUSIC_TAB)) {
+			return;
+		}
+		if (music.drag(event.x() / dzoom, event.y() / dzoom)) {
+			result.setReturnValue(true);
+		}
+	}
+
+	/** Отпустили мышь — перетаскивание громкости закончилось. */
+	@Inject(method = "mouseReleased", at = @At("HEAD"), require = 0)
+	private void discbox$releaseMusic(MouseButtonEvent event, CallbackInfoReturnable<Boolean> result) {
+		music.releaseDrag();
 	}
 
 	@Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true, require = 0)

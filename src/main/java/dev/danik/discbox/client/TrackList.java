@@ -41,6 +41,13 @@ final class TrackList {
 	/** Строка «Показать ещё» под списком: её место резервируется при раскладке. */
 	private int footerY;
 	private boolean footer;
+	/** Тёмная подложка списка: в меню IntegrationMod её нет, строки лежат на фоне. */
+	private boolean well = true;
+
+	/** Подложка включается и выключается без пересоздания списка. */
+	void setWell(boolean value) {
+		this.well = value;
+	}
 
 	/** Раскладывает список в заданном прямоугольнике и подгоняет число строк. */
 	void layout(int x, int y, int w, int availableHeight) {
@@ -58,7 +65,9 @@ final class TrackList {
 		this.footer = withFooter;
 		int rows = Math.max(1, (availableHeight - INSET * 2) / ROW_H);
 		this.visibleRows = Math.max(1, withFooter ? rows - 1 : rows);
-		this.h = visibleRows * ROW_H + INSET * 2;
+		// подложка тянется до низа отведённого места, а не обрывается на
+		// последней целой строке: иначе под списком оставалась дыра в строку
+		this.h = withFooter ? availableHeight - ROW_H : availableHeight;
 		this.footerY = y + h;
 	}
 
@@ -119,7 +128,9 @@ final class TrackList {
 			double mouseX, double mouseY, String emptyText) {
 		scroll = clamp(scroll, tracks.size());
 		// тёмный «слот» пака: тело списка утоплено в панель
-		Theme.well(graphics, x, y, w, h);
+		if (well) {
+			Theme.well(graphics, x, y, w, h);
+		}
 		boolean scrollable = tracks.size() > visibleRows;
 		// справа оставляем полосу под бегунок: иначе он ложится на время и сердечко
 		int contentRight = contentRight(tracks.size());

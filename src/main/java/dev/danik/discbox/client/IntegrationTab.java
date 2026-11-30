@@ -25,12 +25,18 @@ public final class IntegrationTab {
 		draw(graphics, x, y, w, h, hover, false);
 	}
 
-	/** Вкладка в их стиле: выбранная — плашкой кнопки и акцентной рамкой. */
+	/**
+	 * Вкладка ровно их геометрией: тело кнопки, рамка — акцент у выбранной и
+	 * обычная линия у остальных; выбранная дополнительно заливается прозрачным
+	 * акцентом внутри рамки, как их {@code so}.
+	 */
 	public static void draw(GuiGraphicsExtractor graphics, int x, int y, int w, int h, boolean hover,
 			boolean selected) {
-		int body = selected ? Theme.BTN : (hover ? Theme.BTN_HOVER : Theme.HEADER);
-		int border = selected ? Theme.ACCENT : (hover ? Theme.BORDER : Theme.TRACK);
-		Theme.panel(graphics, x, y, w, h, body, border);
+		int border = selected || hover ? Theme.ACCENT : Theme.BORDER;
+		Theme.panel(graphics, x, y, w, h, hover ? Theme.BTN_HOVER : Theme.BTN, border);
+		if (selected) {
+			graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, Theme.alpha(Theme.ACCENT, 0.14f));
+		}
 		int tint = selected || hover ? Theme.ACCENT : Theme.TEXT_DIM;
 		MenuShell.icon(graphics, MenuShell.ICON_NOTE, x + 5, y + 5, tint);
 		Font font = Minecraft.getInstance().font;

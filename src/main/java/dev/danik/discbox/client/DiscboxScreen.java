@@ -146,6 +146,10 @@ public final class DiscboxScreen extends Screen {
 	private int lastPage;
 	/** Результаты пришли из поиска: у них есть следующая страница. */
 	private boolean paged;
+	/** Режим вкладки «Список» на время ухода в очередь: возвращаемся к нему же. */
+	private boolean listWaveMode;
+	private boolean listPaged;
+	private String listLastQuery = "";
 
 	private boolean draggingProgress;
 	private boolean draggingVolume;
@@ -168,6 +172,10 @@ public final class DiscboxScreen extends Screen {
 		int scroll;
 		String status = "";
 		String query = "";
+		/** Режим списка, к которому вернуться из очереди после переоткрытия. */
+		boolean listWave;
+		boolean listPaged;
+		String listQuery = "";
 	}
 
 	private static final Session SESSION = new Session();
@@ -183,6 +191,9 @@ public final class DiscboxScreen extends Screen {
 		this.waveMode = SESSION.waveMode;
 		this.queueMode = SESSION.queueMode;
 		this.status = SESSION.status;
+		this.listWaveMode = SESSION.listWave;
+		this.listPaged = SESSION.listPaged;
+		this.listLastQuery = SESSION.listQuery;
 	}
 
 	/** Открыт ли экран плеера — HUD-виджет в этот момент не рисуется. */
@@ -198,6 +209,9 @@ public final class DiscboxScreen extends Screen {
 		SESSION.scroll = 0;
 		SESSION.status = message;
 		SESSION.query = "";
+		SESSION.listWave = false;
+		SESSION.listPaged = false;
+		SESSION.listQuery = "";
 		Minecraft.getInstance().setScreenAndShow(new DiscboxScreen());
 	}
 
@@ -397,7 +411,8 @@ public final class DiscboxScreen extends Screen {
 		// в очереди над списком нет строки поиска: список начинается сразу под
 		// заголовком и забирает освободившееся место, а «Показать ещё» ей не нужно
 		int listY = tab == TAB_QUEUE ? panelY + 30 : searchFieldY + rowHeight + 6;
-		int listSpace = Math.max(2 * TrackList.ROW_H, nowTitleY - 8 - listY);
+		// зазор до обложки «сейчас играет» — небольшой, но не вплотную
+		int listSpace = Math.max(2 * TrackList.ROW_H, nowTitleY - 10 - listY);
 		// место под «Показать ещё» резервируем всегда: иначе строка появлялась бы
 		// только после пересборки экрана, потому что раскладка считается здесь
 		trackList.layout(contentX, listY, contentW, listSpace, tab != TAB_QUEUE);
@@ -555,6 +570,12 @@ public final class DiscboxScreen extends Screen {
 		if (index == TAB_QUEUE) {
 			showQueue();
 		} else if (index == TAB_LIST) {
+			// возвращаемся к тому списку, который был до ухода в очередь
+			if (queueMode) {
+				waveMode = listWaveMode;
+				paged = listPaged;
+				lastQuery = listLastQuery;
+			}
 			queueMode = false;
 		}
 		rebuildWidgets();
@@ -679,6 +700,12 @@ public final class DiscboxScreen extends Screen {
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
 		event = scaled(event);
+		// открытое меню забирает клик себе раньше вкладок и строк: иначе пункт
+		// «ВК Музыка» одновременно нажимал бы кнопку под собой
+		if (trackMenu.handleClick(event.x(), event.y()) || providerMenu.handleClick(event.x(), event.y())
+				|| settingsMenu.handleClick(event.x(), event.y())) {
+			return true;
+		}
 		int hitTab = MenuShell.tabAt(event.x(), event.y(), panelX, panelY, TAB_COUNT);
 		if (hitTab >= 0) {
 			selectTab(hitTab);
@@ -703,12 +730,6 @@ public final class DiscboxScreen extends Screen {
 		double mx = event.x();
 		double my = event.y();
 		PlayerController player = PlayerController.get();
-
-		// открытое меню забирает клик себе, чтобы он не попал в поля ниже
-		if (trackMenu.handleClick(mx, my) || providerMenu.handleClick(mx, my)
-				|| settingsMenu.handleClick(mx, my)) {
-			return true;
-		}
 
 		if (overVolume(mx, my)) {
 			if (inside(mx, my, volumeBarX, transportY, volumeBarW, transportH)) {
@@ -888,6 +909,9 @@ public final class DiscboxScreen extends Screen {
 		SESSION.scroll = trackList.scroll();
 		SESSION.status = status;
 		SESSION.query = searchField == null ? SESSION.query : searchField.getValue();
+		SESSION.listWave = listWaveMode;
+		SESSION.listPaged = listPaged;
+		SESSION.listQuery = listLastQuery;
 		open = false;
 		super.removed();
 	}
@@ -1296,6 +1320,11 @@ public final class DiscboxScreen extends Screen {
 			status = Text.tr("discbox.queue.empty");
 			return;
 		}
+		// очередь живёт своим состоянием: режим списка запоминаем и вернём его
+		// при возврате на вкладку «Список», иначе волна и поиск терялись
+		listWaveMode = waveMode;
+		listPaged = paged;
+		listLastQuery = lastQuery;
 		queueMode = true;
 		waveMode = false;
 		paged = false;

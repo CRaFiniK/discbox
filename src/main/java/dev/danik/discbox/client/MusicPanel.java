@@ -4,6 +4,7 @@ import dev.danik.discbox.player.PlayerController;
 import dev.danik.discbox.player.Repeat;
 import dev.danik.discbox.provider.MusicTrack;
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
@@ -41,9 +42,14 @@ public final class MusicPanel {
 	private int transportY;
 	private int shuffleX;
 	private int repeatX;
+	private int volumeIconX;
 	private int volumeX;
 	private int volumeY;
 	private int volumeW;
+	/** Громкость тянут зажатой мышью, как в полном окне. */
+	private boolean draggingVolume;
+	private int partyX;
+	private int partyW;
 	private int openX;
 	private int openY;
 	private int openW;
@@ -59,15 +65,22 @@ public final class MusicPanel {
 		List<MusicTrack> queue = player.queue();
 		contentBottom = y + h - BOTTOM_H;
 
-		// шапка: заголовок, счётчик очереди и кнопка полного окна
-		// шапка как у их разделов: заголовок в 1.5×, счётчик и кнопка справа
+		// шапка: заголовок, счётчик очереди, совместная прослушка и полное окно
+		// шапка как у их разделов: заголовок в 1.5×, счётчик и кнопки справа
 		Text.title(graphics, font, Text.tr("discbox.integration.music"), x, y + 2, Theme.TEXT);
 		openW = 84;
 		openH = 18;
 		openX = x + w - openW;
 		openY = y + 1;
+		partyW = 18;
+		partyX = openX - 6 - partyW;
+		boolean partyHover = inside(mouseX, mouseY, partyX, openY, partyW, openH);
+		Theme.panel(graphics, partyX, openY, partyW, openH, partyHover ? Theme.BTN_HOVER : Theme.BTN,
+				partyHover ? Theme.ACCENT : Theme.EDGE);
+		Icons.people(graphics, partyX + partyW / 2, openY + openH / 2,
+				partyHover ? Theme.ACCENT : Theme.TEXT_DIM);
 		String count = Text.tr("discbox.integration.count", queue.size());
-		int countX = openX - 10 - font.width(count);
+		int countX = partyX - 10 - font.width(count);
 		graphics.text(font, count, countX, y + 6, Theme.caption(Theme.TEXT_FAINT));
 		boolean openHover = inside(mouseX, mouseY, openX, openY, openW, openH);
 		Theme.panel(graphics, openX, openY, openW, openH, openHover ? Theme.BTN_HOVER : Theme.BTN,
@@ -78,6 +91,7 @@ public final class MusicPanel {
 
 		// очередь: строки, прокрутка и попадания — из общего списка плеера
 		int listY = y + HEADER_H;
+		list.setWell(false);
 		list.layout(x, listY, w, Math.max(TrackList.ROW_H * 2, contentBottom - listY - 4));
 		list.draw(graphics, font, queue, player.displayTrack(), mouseX, mouseY,
 				Text.tr("discbox.queue.empty"));
@@ -119,7 +133,7 @@ public final class MusicPanel {
 		// дорожка тонкая, как у их ползунков
 		Theme.bar(graphics, seekX, seekY, seekW, 3, progress, Theme.ACCENT, Theme.TRACK, true);
 
-		// транспорт по центру, режимы слева, громкость справа
+		// транспорт по центру, режимы по бокам, громкость слева — как в окне плеера
 		transportY = contentBottom + 42;
 		int prevW = 28;
 		int playW = 38;
@@ -143,21 +157,24 @@ public final class MusicPanel {
 		Icons.next(graphics, nextX + nextW / 2, transportY + BTN_H / 2, Theme.TEXT);
 
 		int modeY = transportY + (BTN_H - 18) / 2;
-		shuffleX = x;
-		repeatX = x + 21;
+		shuffleX = prevX - 10 - 18;
+		repeatX = nextX + nextW + 10;
 		mode(graphics, shuffleX, modeY, Icons::shuffle, player.shuffle(), mouseX, mouseY);
 		mode(graphics, repeatX, modeY, Icons::repeat, player.repeat() != Repeat.OFF,
 				mouseX, mouseY);
 
-		volumeX = x + w - 78;
+		// громкость слева: значок, затем шкала, как в полном окне
+		volumeIconX = x;
+		volumeX = volumeIconX + 16;
 		// полоса и значок — на одной осевой линии транспорта
 		volumeY = transportY + BTN_H / 2 - 1;
-		volumeW = 60;
-		boolean volumeHover = inside(mouseX, mouseY, x + w - 100, transportY, 100, BTN_H);
-		Icons.speaker(graphics, x + w - 16, transportY + BTN_H / 2 - 6, player.volume(),
-				volumeHover ? Theme.ACCENT : Theme.TEXT_DIM);
+		volumeW = Math.max(24, shuffleX - 12 - volumeX);
+		boolean volumeHover = overVolume(mouseX, mouseY);
+		Icons.speaker(graphics, volumeIconX, transportY + BTN_H / 2 - 6, player.volume(),
+				volumeHover || draggingVolume ? Theme.ACCENT : Theme.TEXT_DIM);
 		Theme.bar(graphics, volumeX, volumeY, volumeW, 3, player.volume(),
-				volumeHover ? Theme.ACCENT : Theme.TEXT_DIM, Theme.TRACK, volumeHover);
+				volumeHover || draggingVolume ? Theme.ACCENT : Theme.TEXT_DIM, Theme.TRACK,
+				volumeHover || draggingVolume);
 	}
 
 	private void button(GuiGraphicsExtractor graphics, int bx, int by, int bw, int bh, double mouseX, double mouseY) {
@@ -187,6 +204,12 @@ public final class MusicPanel {
 		if (!inside(mouseX, mouseY, x, y, w, h)) {
 			return false;
 		}
+		// новое нажатие заканчивает прежнее перетаскивание громкости
+		draggingVolume = false;
+		if (inside(mouseX, mouseY, partyX, openY, partyW, openH)) {
+			Minecraft.getInstance().setScreenAndShow(new PartyScreen());
+			return true;
+		}
 		if (inside(mouseX, mouseY, openX, openY, openW, openH)) {
 			DiscboxClient.openFullPlayer();
 			return true;
@@ -211,9 +234,13 @@ public final class MusicPanel {
 			player.cycleRepeat();
 			return true;
 		}
-		if (inside(mouseX, mouseY, x + w - 100, transportY, 100, BTN_H)) {
-			float volume = (float) Math.max(0.0, Math.min(1.0, (mouseX - volumeX) / (double) volumeW));
-			player.setVolume(volume);
+		if (overVolume(mouseX, mouseY)) {
+			if (inside(mouseX, mouseY, volumeX, transportY, volumeW + 6, BTN_H)) {
+				draggingVolume = true;
+				applyVolumeAt(mouseX);
+			} else {
+				player.toggleMute();
+			}
 			return true;
 		}
 		if (inside(mouseX, mouseY, seekX, seekY - 4, seekW, 13)) {
@@ -228,6 +255,30 @@ public final class MusicPanel {
 			return true;
 		}
 		return true;
+	}
+
+	/** Зажатая громкость тянется за курсором, как в полном окне. */
+	public boolean drag(double mouseX, double mouseY) {
+		if (!draggingVolume) {
+			return false;
+		}
+		applyVolumeAt(mouseX);
+		return true;
+	}
+
+	/** Отпущенная мышь больше не тянет громкость. */
+	public void releaseDrag() {
+		draggingVolume = false;
+	}
+
+	private void applyVolumeAt(double mouseX) {
+		float volume = (float) Math.max(0.0, Math.min(1.0, (mouseX - volumeX) / (double) volumeW));
+		PlayerController.get().setVolume(volume);
+	}
+
+	private boolean overVolume(double mouseX, double mouseY) {
+		return inside(mouseX, mouseY, volumeIconX - 3, transportY,
+				volumeX + volumeW - volumeIconX + 3, BTN_H);
 	}
 
 	/** Колесо над очередью: список листается, как в их меню. */
