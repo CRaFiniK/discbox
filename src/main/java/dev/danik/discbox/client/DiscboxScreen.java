@@ -77,14 +77,7 @@ public final class DiscboxScreen extends Screen {
 	private float zoom = 1f;
 	private String[] tabLabels = new String[0];
 
-	private int searchFieldX;
 	private int searchFieldY;
-	private int searchFieldW;
-	private int searchX;
-	private int clearX;
-	private int waveX;
-	private int waveW;
-	private int libX;
 	private int rowHeight = 18;
 
 	/** Кнопка сервиса с выпадающим списком и кнопка темы в шапке. */
@@ -285,29 +278,27 @@ public final class DiscboxScreen extends Screen {
 
 		// --- токен живёт на вкладке настроек, поэтому поиск начинается сразу под шапкой
 		tokenField = null;
-
-		// --- строка поиска: [поле] [×] [лупа] [Моя волна] [библиотека]
-		// на узкой панели «Волна» становится иконкой, а «×» убирается: иначе поле
-		// поиска сжимается до нечитаемых 20 px
 		searchFieldY = panelY + 30;
-		// одно место для избранного, «мне нравится» и плейлистов — кнопка «Библиотека»
-		libX = contentX + contentW - 26;
-		boolean compact = contentW < 300;
-		String waveLabel = providerKey("discbox.button.wave", MusicProvider::waveKey);
-		// запас 26 px — иконка с зазором и поля по краям; 120 хватает самым длинным
-		// подписям ("Перемешать папку", "Shuffle the folder"), а поле поиска остаётся
-		// шире 150 px
-		waveW = compact ? 26 : Math.min(120, font.width(waveLabel) + 26);
-		waveX = libX - ROW_GAP - waveW;
-		searchX = waveX - ROW_GAP - 26;
-		clearX = searchX - ROW_GAP - 16;
-		searchFieldX = contentX;
-		searchFieldW = Math.max(40, (compact ? searchX : clearX) - 2 - contentX);
 
 		if (tab != TAB_QUEUE) {
+			// --- строка поиска: [поле] [×] [лупа] [Моя волна] [библиотека]
+			// на узкой панели «Волна» становится иконкой, а «×» убирается: иначе поле
+			// поиска сжимается до нечитаемых 20 px
+			// одно место для избранного, «мне нравится» и плейлистов — кнопка «Библиотека»
+			int libX = contentX + contentW - 26;
+			boolean compact = contentW < 300;
+			String waveLabel = providerKey("discbox.button.wave", MusicProvider::waveKey);
+			// запас 26 px — иконка с зазором и поля по краям; 120 хватает самым длинным
+			// подписям ("Перемешать папку", "Shuffle the folder"), а поле поиска остаётся
+			// шире 150 px
+			int waveW = compact ? 26 : Math.min(120, font.width(waveLabel) + 26);
+			int waveX = libX - ROW_GAP - waveW;
+			int searchX = waveX - ROW_GAP - 26;
+			int clearX = searchX - ROW_GAP - 16;
+			int searchFieldW = Math.max(40, (compact ? searchX : clearX) - 2 - contentX);
 			// при пересоздании виджетов (например, при смене размера окна) сохраняем ввод
 			String query = searchField == null ? SESSION.query : searchField.getValue();
-			searchField = new EditBox(font, searchFieldX, searchFieldY, searchFieldW, rowHeight,
+			searchField = new EditBox(font, contentX, searchFieldY, searchFieldW, rowHeight,
 					Component.translatable("discbox.field.search"));
 			searchField.setMaxLength(120);
 			searchField.setHint(Component.translatable("discbox.field.search.hint"));
