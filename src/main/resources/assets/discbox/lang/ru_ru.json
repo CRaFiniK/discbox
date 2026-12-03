@@ -185,6 +185,5 @@
 	"discbox.eq.preset.vocal": "Вокал",
 	"discbox.eq.preset.treble": "Высокие",
 	"discbox.menu.queued": "В очереди: %s",
-	"key.discbox.lyrics": "Show song lyrics",
-	"discbox.lyrics.countdown": "До слов: %s"
+	"key.discbox.lyrics": "Show song lyrics"
 }

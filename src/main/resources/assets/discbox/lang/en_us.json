@@ -185,6 +185,5 @@
 	"discbox.eq.preset.vocal": "Vocal",
 	"discbox.eq.preset.treble": "Treble",
 	"discbox.menu.queued": "Queued: %s",
-	"key.discbox.lyrics": "Показывать текст песни",
-	"discbox.lyrics.countdown": "Words in %s"
+	"key.discbox.lyrics": "Показывать текст песни"
 }

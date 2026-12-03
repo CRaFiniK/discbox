@@ -342,8 +342,8 @@ final class LyricsWindow {
 	}
 
 	/**
-	 * Отсчёт над первой строкой: без плашки, цветом самой строки и чуть меньше
-	 * её кегля — висит по центру над словами, которые вот-вот начнут петь.
+	 * Отсчёт над первой строкой: только цифры, без плашки, цветом самой строки
+	 * и чуть меньше её кегля — висит по центру над словами, которые вот-вот начнут петь.
 	 */
 	private static void drawCountdown(GuiGraphicsExtractor graphics, Font font, int centerX, int lineTop,
 			float alpha, double position) {
@@ -351,10 +351,11 @@ final class LyricsWindow {
 		if (seconds <= 0) {
 			return;
 		}
-		String label = Text.tr("discbox.lyrics.countdown", seconds);
+		String label = Integer.toString(seconds);
 		float scale = 1.5f;
 		int width = Math.round(font.width(label) * scale);
-		int y = lineTop - Math.round(font.lineHeight * scale) - 2;
+		// небольшая щель до строки: цифры не липнут к верхушкам букв
+		int y = lineTop - Math.round(font.lineHeight * scale) - 6;
 		Text.scaled(graphics, font, label, centerX - width / 2, y, scale,
 				Theme.alpha(Theme.caption(Theme.TEXT_DIM), alpha));
 	}
