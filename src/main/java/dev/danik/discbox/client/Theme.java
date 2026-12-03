@@ -124,12 +124,6 @@ final class Theme {
 
 	static int HUD_BG;
 
-	/** Светлая полоса сверху кнопки — та же, что на спрайте пака. */
-	static int BAND;
-	/** Боковые грани кнопки: темнее тела, светлее тени. */
-	static int SIDE;
-	/** Тень под кнопкой — из спрайта пака. */
-	static int SHADOW;
 	/** Внешний контур: на наведении, как в паке, становится контрастным. */
 	static int OUTLINE;
 	static int OUTLINE_HOVER;
@@ -353,11 +347,10 @@ final class Theme {
 		// светлая кнопка повторяет спрайт widget/button: тело #6F6F6F, грань
 		// сверху #AAAAAA, тень снизу #565656 и чёрная рамка; на наведении рамка
 		// белеет, а тело светлеет на пару шагов — ровно как button_highlighted
-		BTN_HOVER = lighten(BTN, LIGHT ? 0.04f : 0.07f);
-		// ни фаски, ни полосы, ни тени: кнопка — плашка в 1 px рамке
-		BAND = BTN;
-		SIDE = BTN;
-		SHADOW = BORDER;
+		// наведение подмешивает акцент, а не просто осветляет тело: в светлой
+		// теме шаг осветления был почти не виден, и кнопка отзывалась одной
+		// только рамкой
+		BTN_HOVER = mix(BTN, ACCENT, LIGHT ? 0.18f : 0.22f);
 		OUTLINE = BORDER;
 		OUTLINE_HOVER = ACCENT;
 		EDGE_OFF = mix(BG, BORDER, 0.55f);
@@ -524,21 +517,6 @@ final class Theme {
 	/** Подсветка строки списка: на 1 px внутрь от краёв строки. */
 	static void row(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int color) {
 		graphics.fill(x, y, x + w, y + h, color);
-	}
-
-	/**
-	 * Кнопка пака: сначала заливка фоном панели (перекрывает ванильный спрайт),
-	 * затем внешний контур, тело, светлая полоса сверху и тень снизу — те же
-	 * слои, что у спрайта widget/button.
-	 */
-	static void button(GuiGraphicsExtractor graphics, int x, int y, int w, int h,
-			int body, int band, int shadow, int side, int outline) {
-		if (w <= 0 || h <= 0) {
-			return;
-		}
-		// плоская кнопка как у них: рамка и одно тело, без полосы и тени;
-		// band/shadow/side остались в подписи, чтобы не трогать все вызовы
-		panel(graphics, x, y, w, h, body, outline);
 	}
 
 	/**

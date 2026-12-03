@@ -13,8 +13,8 @@ import net.minecraft.network.chat.Component;
 
 /**
  * Все кнопки мода — на ванильном {@link Button}: нажатия, звук клика, фокус и
- * навигация с клавиатуры обрабатываются игрой, а рисуем мы сами — тёмный фон,
- * векторную иконку и подпись вместо стандартного спрайта.
+ * навигация с клавиатуры обрабатываются игрой, а рисуем мы сами — плоскую
+ * плашку с рамкой, векторную иконку и подпись вместо стандартного спрайта.
  */
 final class IconButton extends Button {
 	/** Что нарисовать слева от подписи. */
@@ -53,6 +53,8 @@ final class IconButton extends Button {
 	private static final int ICON_GAP = 4;
 	/** Минимальный отступ подписи от краёв кнопки. */
 	private static final int LABEL_PAD = 4;
+	/** Отступ подписи у кнопок с прижатой влево подписью. */
+	private static final int LABEL_LEFT_PAD = LABEL_PAD + 4;
 
 	private final Glyph glyph;
 	private final Tone tone;
@@ -108,18 +110,18 @@ final class IconButton extends Button {
 		int height = getHeight();
 		boolean enabled = active;
 		boolean hovered = enabled && isHovered();
+		// фокус с клавиатуры виден так же, как наведение: без этого стрелки
+		// переводили фокус по невидимым кнопкам
+		boolean lit = hovered || (enabled && isFocused());
 		boolean ready = enabled && PlayerController.get().current() != null;
 
 		int body;
-		int band;
-		int shadow;
-		int side;
 		int outline;
 		int contentColor;
 		if (!enabled) {
 			// выключенная кнопка у пака — только серая рамка, тело прозрачное:
 			// тёмная плашка спорила бы с главной кнопкой, у которой тёмная — норма
-			body = band = shadow = side = Theme.BG;
+			body = Theme.BG;
 			outline = Theme.EDGE_OFF;
 			contentColor = Theme.TEXT_FAINT;
 		} else if (tone == Tone.PRIMARY) {
@@ -133,21 +135,14 @@ final class IconButton extends Button {
 			int dim = Theme.LIGHT ? Theme.shade(Theme.BTN, 0.72f) : Theme.mix(Theme.BG, Theme.BTN, 0.75f);
 			// в светлой теме плашка тёмная: прежний шаг подсветки уводил её
 			// в половину яркости, и наведение читалось как другая кнопка
-			body = ready ? (hovered ? Theme.lighten(plate, Theme.LIGHT ? 0.12f : 0.42f) : plate) : dim;
-			band = ready
-					? Theme.lighten(plate, hovered ? 0.78f : 0.48f)
-					: Theme.lighten(dim, 0.08f);
-			shadow = Theme.shade(ready ? plate : dim, 0.73f);
-			side = Theme.shade(ready ? plate : dim, 0.85f);
-			outline = hovered ? Theme.OUTLINE_HOVER : Theme.OUTLINE;
+			body = ready ? (lit ? Theme.lighten(plate, Theme.LIGHT ? 0.12f : 0.42f) : plate) : dim;
+			outline = lit ? Theme.OUTLINE_HOVER : Theme.OUTLINE;
 			contentColor = ready ? Theme.ON_ACCENT : Theme.DISABLED_TEXT;
 		} else {
-			body = hovered ? Theme.BTN_HOVER : Theme.BTN;
-			// полоса при наведении выводится из палитры: в светлой теме не сереет
-			band = Theme.lighten(hovered ? Theme.BTN_HOVER : Theme.BTN, Theme.LIGHT ? 0.41f : 0.20f);
-			shadow = Theme.SHADOW;
-			side = Theme.SIDE;
-			outline = hovered ? Theme.OUTLINE_HOVER : Theme.OUTLINE;
+			// тело и рамка наведения выводятся из палитры в Theme: акцентная
+			// подмешка видна и в светлой теме, где простое осветление терялось
+			body = lit ? Theme.BTN_HOVER : Theme.BTN;
+			outline = lit ? Theme.OUTLINE_HOVER : Theme.OUTLINE;
 			// подпись обычной кнопки в светлой теме — белая, как у ванильной
 			contentColor = Theme.ON_BUTTON;
 		}
@@ -155,8 +150,8 @@ final class IconButton extends Button {
 		// у гостя всё равно выглядит активным
 		int accent = enabled ? Theme.ON_BUTTON_ACCENT : Theme.TEXT_FAINT;
 
-		// Заливка фоном и фаска пака целиком перекрывают ванильный спрайт кнопки.
-		Theme.button(graphics, x, y, width, height, body, band, shadow, side, outline);
+		// плашка с рамкой перекрывает ванильный спрайт кнопки целиком
+		Theme.panel(graphics, x, y, width, height, body, outline);
 
 		int centerY = y + height / 2;
 		Font font = Minecraft.getInstance().font;
@@ -166,12 +161,13 @@ final class IconButton extends Button {
 		String label = showLabel ? Text.fit(font, getMessage().getString(), labelSpace) : "";
 		int labelWidth = label.isEmpty() ? 0 : font.width(label);
 		int glyphX = x + width / 2;
-		int textX = labelLeft ? x + LABEL_PAD + 4 : x + (width - labelWidth) / 2;
+		int textX = labelLeft ? x + LABEL_LEFT_PAD : x + (width - labelWidth) / 2;
 
 		if (!label.isEmpty() && withGlyph) {
 			// иконка и подпись центрируются вместе: при фиксированном отступе
 			// справа оставался заметно больший отступ, чем слева
-			int groupX = x + Math.max(LABEL_PAD, (width - ICON_BLOCK - ICON_GAP - labelWidth) / 2);
+			int groupX = labelLeft ? x + LABEL_LEFT_PAD
+					: x + Math.max(LABEL_PAD, (width - ICON_BLOCK - ICON_GAP - labelWidth) / 2);
 			glyphX = groupX + ICON_BLOCK / 2;
 			textX = groupX + ICON_BLOCK + ICON_GAP;
 		}
