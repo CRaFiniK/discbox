@@ -285,12 +285,12 @@ final class LyricsWindow {
 		int[] tops = rowTops(parts, current - from, top + body / 2);
 		float[] alphas = new float[parts.length];
 		Arrays.fill(alphas, 1f);
+		float currentAlpha = inSilence(position, current) ? SILENCE_DIM : 1f;
 		graphics.enableScissor(left, top, left + textWidth, top + body);
 		drawRows(graphics, font, parts, tops, from, current, left, textWidth,
-				sungChars(position, current), inSilence(position, current) ? SILENCE_DIM : 1f, alphas, false);
+				sungChars(position, current), currentAlpha, alphas, false);
 		graphics.disableScissor();
-		drawCountdown(graphics, font, left + textWidth / 2, tops[0],
-				inSilence(position, current) ? SILENCE_DIM : 1f, position);
+		drawCountdown(graphics, font, left + textWidth / 2, tops[0], currentAlpha, position);
 	}
 
 	/**
@@ -327,31 +327,16 @@ final class LyricsWindow {
 		graphics.disableScissor();
 	}
 
-	/** Индекс ближайшей ещё не спетой строки или -1. */
-	private static int nextIndex(double position) {
-		if (lines.isEmpty() || lines.get(0).seconds() < 0) {
-			return -1; // текст без таймкодов: считать нечего
-		}
-		for (int index = 0; index < lines.size(); index++) {
-			if (lines.get(index).seconds() > position) {
-				return index;
-			}
-		}
-		return -1;
-	}
-
 	/**
-	 * Сколько секунд осталось до первых слов песни; 0 — до них ещё далеко или
-	 * они уже звучат. Отсчёт нужен только на вступлении: перед каждой строкой
-	 * счётчик мешал бы читать текст.
+	 * Сколько секунд осталось до первых слов песни; 0 — до них ещё далеко, они
+	 * уже звучат или у текста нет таймкодов. Отсчёт нужен только на вступлении:
+	 * перед каждой строкой счётчик мешал бы читать текст.
 	 */
 	private static int countdown(double position) {
-		if (nextIndex(position) != 0) {
-			return 0; // песня уже началась
-		}
-		double remaining = lines.get(0).seconds() - position;
-		if (remaining > COUNTDOWN_MIN) {
-			return 0; // до слов ещё далеко
+		double first = lines.get(0).seconds();
+		double remaining = first - position;
+		if (first < 0 || remaining <= 0 || remaining > COUNTDOWN_MIN) {
+			return 0;
 		}
 		return (int) Math.ceil(remaining);
 	}
