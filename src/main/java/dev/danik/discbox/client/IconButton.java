@@ -102,6 +102,16 @@ final class IconButton extends Button {
 		return this;
 	}
 
+	/**
+	 * Клик не забирает фокус: иначе после нажатия на кнопке висела бы акцентная
+	 * рамка фокуса, пока он не уйдёт на другой виджет. С клавиатуры фокус
+	 * по-прежнему ставится и подсвечивается.
+	 */
+	@Override
+	public boolean shouldTakeFocusAfterInteraction() {
+		return false;
+	}
+
 	@Override
 	protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		int x = getX();
@@ -157,7 +167,8 @@ final class IconButton extends Button {
 		Font font = Minecraft.getInstance().font;
 		// подпись обрезается по ширине кнопки: длинный перевод иначе вылезал за край
 		boolean withGlyph = showLabel && glyph != Glyph.NONE;
-		int labelSpace = Math.max(0, width - LABEL_PAD * 2 - (withGlyph ? ICON_BLOCK + ICON_GAP : 0));
+		int labelSpace = Math.max(0, width - LABEL_PAD - (labelLeft ? LABEL_LEFT_PAD : LABEL_PAD)
+				- (withGlyph ? ICON_BLOCK + ICON_GAP : 0));
 		String label = showLabel ? Text.fit(font, getMessage().getString(), labelSpace) : "";
 		int labelWidth = label.isEmpty() ? 0 : font.width(label);
 		int glyphX = x + width / 2;
@@ -173,40 +184,39 @@ final class IconButton extends Button {
 		}
 
 		if (glyph != Glyph.NONE) {
-			int iconX = glyphX;
 			switch (glyph) {
-				case PREVIOUS -> Icons.previous(graphics, iconX, centerY, contentColor);
-				case NEXT -> Icons.next(graphics, iconX, centerY, contentColor);
+				case PREVIOUS -> Icons.previous(graphics, glyphX, centerY, contentColor);
+				case NEXT -> Icons.next(graphics, glyphX, centerY, contentColor);
 				case PLAYBACK -> {
 					if (PlayerController.get().state() == PlayerController.State.PLAYING) {
-						Icons.pause(graphics, iconX, centerY, contentColor);
+						Icons.pause(graphics, glyphX, centerY, contentColor);
 					} else {
-						Icons.play(graphics, iconX, centerY, 11, contentColor);
+						Icons.play(graphics, glyphX, centerY, 11, contentColor);
 					}
 				}
-				case ENTER -> Icons.enter(graphics, iconX, centerY, contentColor);
-				case SEARCH -> Icons.search(graphics, iconX, centerY, contentColor);
-				case LIST -> Icons.list(graphics, iconX, centerY, contentColor);
-				case CLOSE -> Icons.close(graphics, iconX, centerY, contentColor);
-				case EQUALIZER -> Icons.equalizer(graphics, iconX, centerY, accent);
-				case HEART -> Icons.heart(graphics, iconX, centerY, accent);
-				case CARD -> Icons.card(graphics, iconX, centerY, !enabled ? contentColor
+				case ENTER -> Icons.enter(graphics, glyphX, centerY, contentColor);
+				case SEARCH -> Icons.search(graphics, glyphX, centerY, contentColor);
+				case LIST -> Icons.list(graphics, glyphX, centerY, contentColor);
+				case CLOSE -> Icons.close(graphics, glyphX, centerY, contentColor);
+				case EQUALIZER -> Icons.equalizer(graphics, glyphX, centerY, accent);
+				case HEART -> Icons.heart(graphics, glyphX, centerY, accent);
+				case CARD -> Icons.card(graphics, glyphX, centerY, !enabled ? contentColor
 						: (DiscboxConfig.get().hudHidden ? Theme.ON_BUTTON_DIM : Theme.ON_BUTTON_ACCENT));
-				case PALETTE -> Icons.palette(graphics, iconX, centerY, contentColor);
+				case PALETTE -> Icons.palette(graphics, glyphX, centerY, contentColor);
 				// включённое состояние — накнопочный акцент: тёмно-синий на тёмном
 				// теле светлой кнопки сливался с ним
-				case PARTY -> Icons.people(graphics, iconX, centerY,
+				case PARTY -> Icons.people(graphics, glyphX, centerY,
 						enabled && (Party.hosting() || Party.guest()) ? accent : contentColor);
-				case SLIDERS -> Icons.sliders(graphics, iconX, centerY, contentColor);
-				case KEY -> Icons.key(graphics, iconX, centerY, contentColor);
-				case FOLDER -> Icons.folder(graphics, iconX, centerY, contentColor);
-				case SHUFFLE -> Icons.shuffle(graphics, iconX, centerY,
+				case SLIDERS -> Icons.sliders(graphics, glyphX, centerY, contentColor);
+				case KEY -> Icons.key(graphics, glyphX, centerY, contentColor);
+				case FOLDER -> Icons.folder(graphics, glyphX, centerY, contentColor);
+				case SHUFFLE -> Icons.shuffle(graphics, glyphX, centerY,
 						PlayerController.get().shuffle() ? accent : contentColor);
 				case REPEAT -> {
 					boolean on = PlayerController.get().repeat() != Repeat.OFF;
-					Icons.repeat(graphics, iconX, centerY, enabled && on ? accent : contentColor);
+					Icons.repeat(graphics, glyphX, centerY, enabled && on ? accent : contentColor);
 					if (enabled && PlayerController.get().repeat() == Repeat.ONE) {
-						Icons.dot(graphics, iconX, centerY, accent);
+						Icons.dot(graphics, glyphX, centerY, accent);
 					}
 				}
 				case NONE -> {

@@ -11,13 +11,12 @@ import java.util.Map;
 /**
  * Палитра интерфейса и общие примитивы отрисовки.
  *
- * <p>Форма элементов — из ресурспака Mandala's GUI: кнопки с трёхпиксельной
- * светлой полосой сверху, двухпиксельной тенью снизу и контуром, который на
- * наведении становится белым; панели в светлой однопиксельной рамке с тёмной
- * внутренней гранью; поля ввода — чёрные. Всё квадратное: у пака нет
- * скруглений, и мод их тоже не рисует, иначе свои кнопки выбивались бы из
- * интерфейса игры. Готовые палитры — тёмная, светлая и GTA — взяты из тем
- * мода IntegrationMod.</p>
+ * <p>Форма элементов — из ресурспака Mandala's GUI: плоские кнопки в
+ * однопиксельной рамке, которая на наведении становится акцентной; панели в
+ * светлой однопиксельной рамке с тёмной внутренней гранью; поля ввода — чёрные.
+ * Всё квадратное: у пака нет скруглений, и мод их тоже не рисует, иначе свои
+ * кнопки выбивались бы из интерфейса игры. Готовые палитры — тёмная, светлая
+ * и GTA — взяты из тем мода IntegrationMod.</p>
  *
  * <p>Настраиваются только пять цветов — акцент, фон панелей, кнопки, текст и
  * карточка HUD. Остальные (шапка, рамка, дорожки, второстепенный текст, фаски)
@@ -344,13 +343,11 @@ final class Theme {
 		TEXT_WELL = LIGHT ? TEXT_DIM : TEXT_FAINT;
 		TITLE = LIGHT ? mix(TEXT, BG, 0.22f) : ACCENT;
 
-		// светлая кнопка повторяет спрайт widget/button: тело #6F6F6F, грань
-		// сверху #AAAAAA, тень снизу #565656 и чёрная рамка; на наведении рамка
-		// белеет, а тело светлеет на пару шагов — ровно как button_highlighted
 		// наведение подмешивает акцент, а не просто осветляет тело: в светлой
-		// теме шаг осветления был почти не виден, и кнопка отзывалась одной
-		// только рамкой
-		BTN_HOVER = mix(BTN, ACCENT, LIGHT ? 0.18f : 0.22f);
+		// теме шаг осветления был почти не виден. Небольшой сдвиг к чёрному
+		// (в тёмной теме — к белому) гарантирует подсветку и там, где акцент
+		// совпал с телом кнопки
+		BTN_HOVER = mix(mix(BTN, ACCENT, LIGHT ? 0.18f : 0.22f), LIGHT ? 0x000000 : 0xFFFFFF, 0.06f);
 		OUTLINE = BORDER;
 		OUTLINE_HOVER = ACCENT;
 		EDGE_OFF = mix(BG, BORDER, 0.55f);
@@ -373,7 +370,9 @@ final class Theme {
 		boolean lightAccent = brightness(ACCENT) > 0.62f;
 		ON_ACCENT = lightAccent ? mix(BG, 0x000000, 0.2f) : 0xFFFFFFFF;
 		boolean lightButton = brightness(BTN) > 0.6f;
-		ON_BUTTON = lightButton ? mix(BG, 0x000000, 0.1f) : TEXT;
+		// подпись выбираем по контрасту с телом кнопки: у светлых кнопок («Снег»,
+		// «Туман», чужие светлые палитры) белая подпись сливалась с ним
+		ON_BUTTON = contrast(TEXT, BTN) >= contrast(0xFFFFFF, BTN) ? TEXT : 0xFFFFFFFF;
 		ON_BUTTON_DIM = mix(ON_BUTTON, BTN, 0.45f);
 		// акцент на светлой кнопке темним, на тёмной оставляем как есть
 		ON_BUTTON_ACCENT = lightButton ? shade(ACCENT, 0.78f) : ACCENT;
@@ -381,6 +380,22 @@ final class Theme {
 
 	private static int opaque(String name) {
 		return 0xFF000000 | (get(name) & 0xFFFFFF);
+	}
+
+	/** Контраст двух цветов по WCAG: по нему выбирается подпись на теле кнопки. */
+	private static float contrast(int a, int b) {
+		float first = luminance(a);
+		float second = luminance(b);
+		return (Math.max(first, second) + 0.05f) / (Math.min(first, second) + 0.05f);
+	}
+
+	private static float luminance(int color) {
+		return 0.2126f * linear(color >> 16) + 0.7152f * linear(color >> 8) + 0.0722f * linear(color);
+	}
+
+	private static float linear(int channel) {
+		float value = (channel & 0xFF) / 255f;
+		return value <= 0.03928f ? value / 12.92f : (float) Math.pow((value + 0.055f) / 1.055f, 2.4f);
 	}
 
 	/** Яркость 0..1 по каналам — по ней решается, светлая тема или тёмная. */
