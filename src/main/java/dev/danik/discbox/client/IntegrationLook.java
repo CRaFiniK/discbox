@@ -45,6 +45,9 @@ public final class IntegrationLook {
 	/** Имя темы, о котором писали в лог: смена цвета логируется только при переключении. */
 	private static String appliedName;
 	private static float uiScale = 1f;
+	/** Аксессоры цвета: у их записи один класс на всю тему, ищем их один раз. */
+	private static Class<?> colorType;
+	private static Method[] colorMethods;
 
 	private IntegrationLook() {
 	}
@@ -81,10 +84,7 @@ public final class IntegrationLook {
 				return;
 			}
 			int ui = uiSizeField.getInt(null);
-			int[] colors = new int[COLOR_KEYS.length];
-			for (int i = 0; i < COLOR_KEYS.length; i++) {
-				colors[i] = color(theme, COLOR_KEYS[i]);
-			}
+			int[] colors = colorsOf(theme);
 			// Сравниваем сами цвета, а не имя темы: правки цветов в их настройках
 			// подхватываются так же сразу, как и переключение готовой темы.
 			if (ui == appliedUi && Arrays.equals(colors, appliedColors)) {
@@ -94,7 +94,7 @@ public final class IntegrationLook {
 			Theme.adopt(colors[0], colors[1], colors[2], colors[3], colors[4]);
 			appliedColors = colors;
 			appliedUi = ui;
-			if (!name.equals(appliedName) || appliedName == null) {
+			if (!name.equals(appliedName)) {
 				appliedName = name;
 				LOGGER.info("discbox: палитра IntegrationMod — {} (интерфейс {}%)", name, ui);
 			}
@@ -213,10 +213,25 @@ public final class IntegrationLook {
 		return field;
 	}
 
-	/** Цвет из их записи: аксессоры публичные, сам класс — пакетный. */
-	private static int color(Object theme, String name) throws ReflectiveOperationException {
-		Method accessor = theme.getClass().getMethod(name);
-		accessor.setAccessible(true);
-		return ((Number) accessor.invoke(theme)).intValue() & 0xFFFFFF;
+	/**
+	 * Пять опорных цветов их записи: аксессоры публичные, сам класс — пакетный,
+	 * поэтому ищем и открываем их один раз на класс, а не на каждый кадр.
+	 */
+	private static int[] colorsOf(Object theme) throws ReflectiveOperationException {
+		Class<?> type = theme.getClass();
+		if (type != colorType) {
+			Method[] found = new Method[COLOR_KEYS.length];
+			for (int i = 0; i < COLOR_KEYS.length; i++) {
+				found[i] = type.getMethod(COLOR_KEYS[i]);
+				found[i].setAccessible(true);
+			}
+			colorMethods = found;
+			colorType = type;
+		}
+		int[] colors = new int[COLOR_KEYS.length];
+		for (int i = 0; i < COLOR_KEYS.length; i++) {
+			colors[i] = ((Number) colorMethods[i].invoke(theme)).intValue() & 0xFFFFFF;
+		}
+		return colors;
 	}
 }
