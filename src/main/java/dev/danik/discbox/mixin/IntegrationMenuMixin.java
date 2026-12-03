@@ -94,6 +94,9 @@ abstract class IntegrationMenuMixin {
 		if (!read()) {
 			return;
 		}
+		// тему могли переключить прямо в их настройках: берём её в этом же кадре,
+		// чтобы панель не оставалась в старой палитре до следующего тика
+		IntegrationLook.tick();
 		graphics.pose().pushMatrix();
 		graphics.pose().scale(dzoom, dzoom);
 		discbox$musicOverlay(graphics, mouseX, mouseY);

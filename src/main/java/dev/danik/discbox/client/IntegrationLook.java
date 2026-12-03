@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.Map;
 
 /**
@@ -25,8 +26,6 @@ public final class IntegrationLook {
 	private static final Logger LOGGER = LoggerFactory.getLogger("discbox");
 	private static final String MOD_ID = "integrationmod";
 	private static final String MENU = "com.fennecdevteam.integrationmod.ModMenu";
-	/** Тему и размер меняют редко: чаще раза в секунду спрашивать нечего. */
-	private static final long CHECK_MS = 1_000;
 	/** Пять их цветов в порядке наших опорных: акцент, фон, кнопка, текст, карточка. */
 	private static final String[] COLOR_KEYS = {"a", "bg", "btn", "i", "s2"};
 	/** Идентификатор нашей вкладки в их меню: им же помечен выбранный раздел. */
@@ -40,9 +39,11 @@ public final class IntegrationLook {
 	private static Field uiSizeField;
 	private static Field tabField;
 	private static Class<?> menuClass;
-	/** Уже применённое «тема:размер»; null — ещё не читали. */
-	private static String applied;
-	private static long checkedAt;
+	/** Уже применённые цвета и размер; null — ещё не читали. */
+	private static int[] appliedColors;
+	private static int appliedUi = -1;
+	/** Имя темы, о котором писали в лог: смена цвета логируется только при переключении. */
+	private static String appliedName;
 	private static float uiScale = 1f;
 
 	private IntegrationLook() {
@@ -58,13 +59,11 @@ public final class IntegrationLook {
 		read();
 	}
 
-	/** Тик клиента: смена темы или размера в IntegrationMod подхватывается на ходу. */
+	/**
+	 * Тик клиента и кадр нашего оверлея: тема и размер подхватываются сразу,
+	 * как только их поменяли в настройках IntegrationMod — без задержки в секунду.
+	 */
 	public static void tick() {
-		long now = System.currentTimeMillis();
-		if (now - checkedAt < CHECK_MS) {
-			return;
-		}
-		checkedAt = now;
 		read();
 	}
 
@@ -82,18 +81,23 @@ public final class IntegrationLook {
 				return;
 			}
 			int ui = uiSizeField.getInt(null);
-			String key = name + ":" + ui;
-			if (key.equals(applied)) {
-				return;
-			}
 			int[] colors = new int[COLOR_KEYS.length];
 			for (int i = 0; i < COLOR_KEYS.length; i++) {
 				colors[i] = color(theme, COLOR_KEYS[i]);
 			}
+			// Сравниваем сами цвета, а не имя темы: правки цветов в их настройках
+			// подхватываются так же сразу, как и переключение готовой темы.
+			if (ui == appliedUi && Arrays.equals(colors, appliedColors)) {
+				return;
+			}
 			uiScale = Math.max(0.6f, Math.min(1.6f, ui / 100f));
 			Theme.adopt(colors[0], colors[1], colors[2], colors[3], colors[4]);
-			applied = key;
-			LOGGER.info("discbox: палитра IntegrationMod — {} (интерфейс {}%)", name, ui);
+			appliedColors = colors;
+			appliedUi = ui;
+			if (!name.equals(appliedName) || appliedName == null) {
+				appliedName = name;
+				LOGGER.info("discbox: палитра IntegrationMod — {} (интерфейс {}%)", name, ui);
+			}
 		} catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
 			failed = true;
 			LOGGER.warn("discbox: палитра IntegrationMod недоступна, остаются свои цвета", error);
