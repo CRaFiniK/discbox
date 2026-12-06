@@ -40,6 +40,16 @@ public final class DiscboxConfig {
 	public boolean hudHidden = false;
 	/** Показывать окно с текстом песни (клавиша L). */
 	public boolean lyricsWindow = true;
+	/**
+	 * Сдвиг текста по треку в секундах: больше нуля — текст отстаёт от музыки.
+	 * Ключ — «сервис-id|название», правится клавишами в окне текста.
+	 */
+	public Map<String, Double> lyricsOffset = new HashMap<>();
+	/** Масштаб текста песни: 1 — как раньше, разумные значения 0.8..1.6. */
+	public float lyricsScale = 1f;
+	/** Положение текста в мире долями экрана, как у карточки HUD: 1 — правый низ. */
+	public float lyricsHudX = 1f;
+	public float lyricsHudY = 1f;
 	/** Последние поисковые запросы — по ним ходят стрелками в поле поиска. */
 	public List<String> searchHistory = new ArrayList<>();
 	/**
@@ -161,6 +171,9 @@ public final class DiscboxConfig {
 				}
 				if (parsed.theme == null) {
 					parsed.theme = new HashMap<>();
+				}
+				if (parsed.lyricsOffset == null) {
+					parsed.lyricsOffset = new HashMap<>();
 				}
 				if (parsed.searchHistory == null) {
 					parsed.searchHistory = new ArrayList<>();

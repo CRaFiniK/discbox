@@ -389,6 +389,14 @@ final class Theme {
 		return (Math.max(first, second) + 0.05f) / (Math.min(first, second) + 0.05f);
 	}
 
+	/**
+	 * Цвет, различимый на фоне: если контраста мало (счётчик на светлой теме),
+	 * берётся основной текст палитры.
+	 */
+	static int readable(int color, int background) {
+		return contrast(color, background) >= 3f ? color : TEXT;
+	}
+
 	private static float luminance(int color) {
 		return 0.2126f * linear(color >> 16) + 0.7152f * linear(color >> 8) + 0.0722f * linear(color);
 	}

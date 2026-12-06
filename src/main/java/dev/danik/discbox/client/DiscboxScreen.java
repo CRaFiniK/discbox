@@ -461,6 +461,8 @@ public final class DiscboxScreen extends Screen {
 		int x = panelX;
 		int y = panelY;
 		trackMouse(mouseX, mouseY);
+		// строка под курсором в окне текста и во вкладке: по ней клик перематывает
+		LyricsWindow.hover(mouseX / zoom, mouseY / zoom);
 
 		int contentX = MenuShell.contentX(x);
 		int contentW = MenuShell.contentW(panelW);
@@ -731,6 +733,11 @@ public final class DiscboxScreen extends Screen {
 		double my = event.y();
 		PlayerController player = PlayerController.get();
 
+		// клик по строке текста — перемотка на её таймкод
+		if (LyricsWindow.click(mx, my)) {
+			return true;
+		}
+
 		if (overVolume(mx, my)) {
 			if (inside(mx, my, volumeBarX, transportY, volumeBarW, transportH)) {
 				draggingVolume = true;
@@ -877,6 +884,16 @@ public final class DiscboxScreen extends Screen {
 			if (event.key() == InputConstants.KEY_RIGHT) {
 				player.next();
 				return true;
+			}
+			// текст песни часто отстаёт или спешит: сдвигаем на четверть секунды
+			if (event.key() == InputConstants.KEY_LBRACKET
+					|| event.key() == InputConstants.KEY_RBRACKET) {
+				boolean later = event.key() == InputConstants.KEY_RBRACKET;
+				if (LyricsWindow.shiftOffset(later ? 1 : -1)) {
+					status = Text.tr("discbox.lyrics.offset",
+							String.format("%+.1f", LyricsWindow.offset()).replace('.', ','));
+					return true;
+				}
 			}
 		}
 

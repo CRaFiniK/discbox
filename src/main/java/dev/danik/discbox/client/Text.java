@@ -34,10 +34,16 @@ final class Text {
 	 */
 	static void scaled(GuiGraphicsExtractor graphics, Font font, String text, int x, int y,
 			float scale, int color) {
+		scaled(graphics, font, text, x, y, scale, color, false);
+	}
+
+	/** То же, но с тенью: заливка караоке рисуется с ней, подложка — без. */
+	static void scaled(GuiGraphicsExtractor graphics, Font font, String text, int x, int y,
+			float scale, int color, boolean shadow) {
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x, y);
 		graphics.pose().scale(scale, scale);
-		graphics.text(font, text, 0, 0, color, false);
+		graphics.text(font, text, 0, 0, color, shadow);
 		graphics.pose().popMatrix();
 	}
 

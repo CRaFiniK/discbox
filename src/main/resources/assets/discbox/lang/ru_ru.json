@@ -5,7 +5,8 @@
 	"discbox.tab.queue": "Очередь",
 	"discbox.tab.settings": "Настройки",
 	"discbox.tab.lyrics.empty": "Текст появится, когда заиграет трек",
-	"discbox.tab.lyrics.hint": "Строка заливается по мере пения",
+	"discbox.tab.lyrics.hint": "Строка заливается по мере пения · клик — перемотка, [ и ] — сдвиг",
+	"discbox.tab.lyrics.unsynced": "Текст без таймкодов: подсветка идёт по длительности трека",
 	"discbox.integration.count": "В очереди: %s",
 	"discbox.integration.open": "Плеер",
 	"key.discbox.open": "Плеер музыки",
@@ -185,5 +186,8 @@
 	"discbox.eq.preset.vocal": "Вокал",
 	"discbox.eq.preset.treble": "Высокие",
 	"discbox.menu.queued": "В очереди: %s",
-	"key.discbox.lyrics": "Show song lyrics"
+	"key.discbox.lyrics": "Show song lyrics",
+	"discbox.lyrics.loading": "Ищу текст…",
+	"discbox.lyrics.instrumental": "Инструментал — петь нечего",
+	"discbox.lyrics.offset": "Текст сдвинут на %s с"
 }

@@ -5,7 +5,8 @@
 	"discbox.tab.queue": "Queue",
 	"discbox.tab.settings": "Settings",
 	"discbox.tab.lyrics.empty": "Lyrics show up once a track is playing",
-	"discbox.tab.lyrics.hint": "The line fills up as it is sung",
+	"discbox.tab.lyrics.hint": "The line fills up as it is sung · click to seek, [ and ] to shift",
+	"discbox.tab.lyrics.unsynced": "Unsynced lyrics: the highlight follows the track length",
 	"discbox.integration.count": "In queue: %s",
 	"discbox.integration.open": "Player",
 	"key.discbox.open": "Music player",
@@ -185,5 +186,8 @@
 	"discbox.eq.preset.vocal": "Vocal",
 	"discbox.eq.preset.treble": "Treble",
 	"discbox.menu.queued": "Queued: %s",
-	"key.discbox.lyrics": "Показывать текст песни"
+	"key.discbox.lyrics": "Показывать текст песни",
+	"discbox.lyrics.loading": "Looking for lyrics…",
+	"discbox.lyrics.instrumental": "Instrumental — nothing to sing",
+	"discbox.lyrics.offset": "Lyrics shifted by %s s"
 }
