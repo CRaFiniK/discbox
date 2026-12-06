@@ -20,8 +20,8 @@ import net.minecraft.resources.Identifier;
  * справа крупное название и мельче исполнитель, под ними полоса на всю ширину
  * с круглым ползунком, ещё ниже — транспорт по центру и время по краям
  * (слева прошло, справа осталось с минусом). Справа сверху — столбики
- * эквалайзера: они дышат в такт и гаснут, когда звук выключен; нажатие по ним
- * включает и выключает звук.</p>
+ * эквалайзера: они идут от настоящей амплитуды звука и опадают в точки, когда
+ * трек на паузе или молчит; нажатие по ним выключает и включает звук.</p>
  *
  * <p>Вся геометрия считается от одного отступа {@link #PAD}, а позиции кнопок
  * и полосы задаются теми же функциями, что и зоны нажатия: нарисованное
@@ -286,25 +286,22 @@ final class HudCard {
 	}
 
 	/**
-	 * Столбики эквалайзера: дышат в своём темпе, выше — если звук громче.
-	 * При выключенном звуке опадают до точек. Клик по ним включает звук обратно.
+	 * Столбики эквалайзера: у каждого своя полоса звука — низ, две середины и
+	 * верх. Высота берётся из настоящей амплитуды, а не из громкости и синуса,
+	 * поэтому в тишине и на паузе столбики опадают до точек. Клик по ним
+	 * выключает и включает звук.
 	 */
 	private static void levels(GuiGraphicsExtractor graphics, int x, int y, PlayerController player,
 			float alpha, boolean hover) {
-		float volume = player.muted() ? 0f : player.volume();
 		int color = hover ? Theme.ACCENT : Theme.mix(Theme.ACCENT, 0xFFFFFFFF, 0.35f);
-		double time = System.nanoTime() / 1.0e9;
 		int left = levelsX(x);
 		int top = y + LEVELS_Y;
 		for (int index = 0; index < BARS; index++) {
-			double wave = Math.sin(time * (2.0 + index * 0.65) + index * 1.7);
-			// покой — не ноль: столбики должны читаться и на тихом треке,
-			// иначе в паузе виджет выглядит как точки
-			float level = (0.45f + 0.55f * (float) ((wave + 1) / 2)) * (0.4f + 0.6f * volume);
+			float level = Math.max(0f, Math.min(1f, player.level(index)));
 			int height = Math.max(2, Math.round(LEVELS_H * level));
 			int bx = left + index * (BAR_W + BAR_GAP);
 			rounded(graphics, bx, top + LEVELS_H - height, BAR_W, height, BAR_W / 2 + 1,
-					Theme.alpha(color, alpha * (0.65f + 0.35f * volume)));
+					Theme.alpha(color, alpha * (0.55f + 0.45f * level)));
 		}
 	}
 }

@@ -32,12 +32,17 @@ public final class AudioEngine {
 	/** Длительность фейда. */
 	private static final int FADE_MS = 120;
 	private static final float FADE_SECONDS = FADE_MS / 1000f;
+	/** Номер аудиолинии: по логу видно, новая это дорожка или переоткрытие той же. */
+	private static final java.util.concurrent.atomic.AtomicInteger LINES =
+			new java.util.concurrent.atomic.AtomicInteger();
 
 	private volatile float volume = 0.7f;
 	/** Усиление выравнивания громкости текущего трека (1 — без правки). */
 	private volatile float normalization = 1f;
 	/** Эквалайзер общий на все дорожки: полосы у них одни и те же. */
 	private final Equalizer equalizer = new Equalizer();
+	/** Уровни полос для виджета: пишет аудиопоток, читает интерфейс. */
+	private final AudioLevel meter = new AudioLevel();
 	private LineDevice device;
 	private AdvancedPlayer player;
 	/** Дорожка, которая доигрывает хвост на кроссфейде в своей линии. */
@@ -77,6 +82,11 @@ public final class AudioEngine {
 	/** Полосы эквалайзера: следующая запись PCM пойдёт уже через фильтры. */
 	public Equalizer equalizer() {
 		return equalizer;
+	}
+
+	/** Уровни полос для столбиков в карточке: настоящая амплитуда выводимого звука. */
+	public AudioLevel meter() {
+		return meter;
 	}
 
 	public void setEqualizer(float lowDb, float midDb, float highDb) {
@@ -126,6 +136,8 @@ public final class AudioEngine {
 		int currentGeneration = ++generation;
 		double from = Math.max(0, startSeconds);
 		float fadeInSeconds = Math.max(FADE_SECONDS, crossfadeSeconds);
+		LOGGER.info("discbox-audio: пуск с {} с, кроссфейд {} с, поколение {}",
+				String.format(java.util.Locale.ROOT, "%.2f", from), crossfadeSeconds, currentGeneration);
 		// новый трек — новое выравнивание: старое к нему не относится
 		normalization = 1f;
 		// новый трек поднимается всю длительность кроссфейда — так оба трека
@@ -263,6 +275,8 @@ public final class AudioEngine {
 		/** Идёт намеренный уход в тишину: только тогда закрываем линию по нулю. */
 		private volatile boolean fadingOut;
 		private Equalizer.Stage equalizerStage;
+		/** Номер этой линии в логе. */
+		private final int lineId = LINES.incrementAndGet();
 
 		LineDevice(AudioEngine engine, double startSeconds, float fadeInSeconds) {
 			this.engine = engine;
@@ -336,7 +350,7 @@ public final class AudioEngine {
 				line = opened;
 				sampleRate = frequency;
 				channels = channelCount;
-				LOGGER.info("Аудиовыход открыт: {} Гц, {} канал(а)", frequency, channelCount);
+				LOGGER.info("Аудиовыход #{} открыт: {} Гц, {} канал(а)", lineId, frequency, channelCount);
 			} catch (Exception error) {
 				throw new JavaLayerException("нет доступного аудиоустройства: " + error.getMessage(), error);
 			}
@@ -353,6 +367,10 @@ public final class AudioEngine {
 			if (current == null) {
 				return;
 			}
+
+			// метрика снимается до регулятора громкости и выравнивания: столбики
+			// показывают саму музыку и не зависят от положения ползунка
+			engine.meter.analyze(samples, offset, length, channels, sampleRate());
 
 
 			// громкость меняем по времени: кривая проходит путь до цели за
