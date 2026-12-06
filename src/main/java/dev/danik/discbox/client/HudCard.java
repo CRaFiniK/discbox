@@ -6,6 +6,8 @@ import dev.danik.discbox.provider.MusicTrack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 
 /**
  * Карточка «сейчас играет»: обложка, название, транспорт, перемотка и звук.
@@ -14,51 +16,55 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
  * в любое место экрана. Положение хранится долями экрана, поэтому не зависит
  * от разрешения и GUI scale.</p>
  *
+ * <p>Раскладка как у карточки из референса: обложка почти во всю высоту слева,
+ * справа крупное название и мельче исполнитель, под ними полоса на всю ширину
+ * с круглым ползунком, ещё ниже — транспорт по центру и время по краям
+ * (слева прошло, справа осталось с минусом). Справа сверху — столбики
+ * эквалайзера: они дышат в такт и гаснут, когда звук выключен; нажатие по ним
+ * включает и выключает звук.</p>
+ *
  * <p>Вся геометрия считается от одного отступа {@link #PAD}, а позиции кнопок
  * и полосы задаются теми же функциями, что и зоны нажатия: нарисованное
  * и кликабельное не могут разъехаться.</p>
  */
 final class HudCard {
-	static final int WIDTH = 196;
+	static final int WIDTH = 240;
 	static final int HEIGHT = 58;
 
 	/** Единый логический отступ карточки — от него считаются все остальные. */
-	private static final int PAD = 7;
-	private static final int COVER = 30;
+	private static final int PAD = 4;
+	/** Скругление карточки и обложки: у референса заметные мягкие углы. */
+	private static final int RADIUS = 8;
+	private static final int COVER_RADIUS = 6;
+	/** Обложка — почти во всю высоту: карточка минус отступы сверху и снизу. */
+	private static final int COVER = HEIGHT - PAD * 2;
 	private static final int TEXT_X = PAD + COVER + 8;
-	/**
-	 * Транспорт выровнен по тексту, а не по обложке: группа кнопок сдвинута
-	 * влево на 4 px, чтобы иконки стояли под строками заголовка и исполнителя.
-	 */
-	private static final int CONTROLS_X = TEXT_X - 4;
-	/**
-	 * Строки текста выровнены по обложке (она занимает {@code PAD..PAD+COVER}), а
-	 * не начинаются выше её верхнего края: заголовок на 2 px ниже рамки, чтобы
-	 * колонка «заголовок — исполнитель — транспорт» вставала по центру обложки.
-	 */
-	private static final int TITLE_Y = 9;
-	/** Строки идут с обычным шагом шрифта (9 px): исполнитель ближе к названию. */
-	private static final int ARTIST_Y = 18;
-	/** Центр иконок транспорта: ниже исполнителя, чтобы кнопки не липли к тексту. */
-	private static final int ICONS_Y = 35;
+	/** Название крупнее обычной строки; в пикселях шрифта считаем ту же ширину. */
+	private static final float TITLE_SCALE = 1.3f;
+	private static final int TITLE_Y = 4;
+	/** Исполнитель — обычным шрифтом и приглушённым цветом. */
+	private static final int ARTIST_Y = 21;
+	/** Полоса на всю ширину справа от обложки. */
+	private static final int BAR_Y = 34;
+	private static final int BAR_H = 3;
+	/** Кружок на полосе: радиус 3 px — видно, но не толще самой полосы. */
+	private static final int KNOB = 3;
+	private static final int TIME_Y = 42;
+	/** Центр иконок транспорта — та же строка, что и время. */
+	private static final int CONTROLS_Y = 46;
 	/** Шаг кнопок: иконки мелкие, поэтому кнопки стоят плотнее и не «раздуты». */
-	private static final int CONTROL_STEP = 17;
-	/** Высота зоны нажатия транспорта (иконки мельче, зона — с запасом). */
-	private static final int CONTROL_ZONE_H = 14;
+	private static final int CONTROL_STEP = 19;
 	/** Высота всех мелких иконок транспорта — одна и та же, 7 px. */
-	private static final int ICON_SIZE = 7;
-	private static final int PROGRESS_Y = 45;
-	private static final int PROGRESS_H = 3;
-	/** Ширина иконки динамика вместе с «волнами». */
-	private static final int SPEAKER_W = 12;
-	/** Центр иконки звука — в верхнем правом углу карточки. */
-	private static final int SPEAKER_Y = PAD + 4;
-	/** Зона нажатия динамика (с запасом по краям иконки). */
-	private static final int SPEAKER_ZONE_W = SPEAKER_W + 8;
-	private static final int SPEAKER_ZONE_H = 14;
-	private static final int SPEAKER_ZONE_TOP = SPEAKER_Y - SPEAKER_ZONE_H / 2;
-	/** Минимальная ширина полосы, чтобы по ней можно было попасть. */
-	private static final int PROGRESS_MIN_W = 24;
+	private static final int ICON_SIZE = 8;
+	/** Столбики эквалайзера в правом верхнем углу. */
+	private static final int BARS = 4;
+	private static final int BAR_W = 3;
+	private static final int BAR_GAP = 2;
+	private static final int LEVELS_W = BARS * BAR_W + (BARS - 1) * BAR_GAP;
+	private static final int LEVELS_H = 14;
+	private static final int LEVELS_Y = PAD + 1;
+	/** Зона нажатия по столбикам — с запасом по краям. */
+	private static final int LEVELS_ZONE = 4;
 
 	static final int NONE = 0;
 	static final int BODY = 1;
@@ -102,16 +108,12 @@ final class HudCard {
 		if (mouseX < x || mouseX >= x + WIDTH || mouseY < y || mouseY >= y + HEIGHT) {
 			return NONE;
 		}
-		if (inSpeaker(x, y, mouseX, mouseY)) {
+		if (inLevels(x, y, mouseX, mouseY)) {
 			return MUTE;
 		}
-		if (mouseY >= y + PROGRESS_Y - 5) {
-			return PROGRESS;
-		}
-
-		int controlsTop = y + ICONS_Y - CONTROL_ZONE_H / 2;
-		if (mouseY >= controlsTop && mouseY < controlsTop + CONTROL_ZONE_H) {
-			double relX = mouseX - (x + CONTROLS_X);
+		// транспорт и время делят одну строку: кнопки — только в своём просвете
+		if (mouseY >= y + CONTROLS_Y - 7 && mouseY < y + CONTROLS_Y + 7) {
+			double relX = mouseX - (x + controlsX(0) - CONTROL_STEP / 2);
 			if (relX >= 0 && relX < CONTROL_STEP * 3) {
 				return switch ((int) relX / CONTROL_STEP) {
 					case 0 -> PREVIOUS;
@@ -119,6 +121,10 @@ final class HudCard {
 					default -> NEXT;
 				};
 			}
+		}
+		if (mouseY >= y + BAR_Y - 4 && mouseY < y + BAR_Y + 8
+				&& mouseX >= barLeft(x) && mouseX <= barRight(x)) {
+			return PROGRESS;
 		}
 		return BODY;
 	}
@@ -131,19 +137,21 @@ final class HudCard {
 		}
 
 		Font font = Minecraft.getInstance().font;
-		Theme.panel(graphics, x, y, WIDTH, HEIGHT,
-				Theme.alpha(Theme.HUD_BG, alpha), Theme.alpha(Theme.BORDER, alpha));
+		// карточка: мягкие углы, как у референса, при этом своя рамка пака
+		rounded(graphics, x, y, WIDTH, HEIGHT, RADIUS, Theme.alpha(Theme.BORDER, alpha));
+		rounded(graphics, x + 1, y + 1, WIDTH - 2, HEIGHT - 2, RADIUS - 1,
+				Theme.alpha(Theme.HUD_BG, alpha));
 
-		// обложка в рамке пака; картинка лежит внутри тёмной грани
 		int coverX = x + PAD;
 		int coverY = y + PAD;
-		Theme.cover(graphics, CoverArt.cover(track), coverX, coverY, COVER,
-				Theme.alpha(Theme.BORDER, alpha), Theme.alpha(Theme.TRACK, alpha),
-				Theme.alpha(Theme.TEXT_FAINT, alpha), Theme.alpha(0xFFFFFFFF, alpha));
+		cover(graphics, CoverArt.cover(track), coverX, coverY,
+				Theme.alpha(Theme.BORDER, alpha), Theme.alpha(0xFFFFFFFF, alpha),
+				Theme.alpha(Theme.TEXT_FAINT, alpha));
 
-		// название короче: справа в той же строке стоит иконка звука
-		int titleWidth = speakerX(x) - 6 - (x + TEXT_X);
-		graphics.text(font, Text.fit(font, track.title(), titleWidth), x + TEXT_X, y + TITLE_Y,
+		// название крупнее обычной строки, ширина — до столбиков эквалайзера
+		int titleWidth = levelsX(x) - 6 - (x + TEXT_X);
+		String title = Text.fit(font, track.title(), Math.round(titleWidth / TITLE_SCALE));
+		Text.scaled(graphics, font, title, x + TEXT_X, y + TITLE_Y, TITLE_SCALE,
 				Theme.alpha(Theme.TEXT, alpha), Theme.shadow());
 		String artist = track.artists().isBlank() ? track.durationText() : track.artists();
 		graphics.text(font, Text.fit(font, artist, WIDTH - PAD - TEXT_X), x + TEXT_X, y + ARTIST_Y,
@@ -152,28 +160,33 @@ final class HudCard {
 		int hover = mouseX < 0 ? NONE : hit(x, y, mouseX, mouseY);
 		int base = Theme.alpha(Theme.TEXT_DIM, alpha);
 		int hot = Theme.alpha(Theme.ACCENT, alpha);
-		int centerY = y + ICONS_Y;
+		int centerY = y + CONTROLS_Y;
 
-		Icons.previousSmall(graphics, transportX(x, 0), centerY, hover == PREVIOUS ? hot : base);
+		Icons.previousSmall(graphics, controlsX(x), centerY, hover == PREVIOUS ? hot : base);
 		if (player.state() == PlayerController.State.PLAYING) {
-			Icons.pause(graphics, transportX(x, 1), centerY, ICON_SIZE, hover == PLAY ? hot : base);
+			Icons.pause(graphics, controlsX(x) + CONTROL_STEP, centerY, ICON_SIZE,
+					hover == PLAY ? hot : base);
 		} else {
-			Icons.play(graphics, transportX(x, 1), centerY, ICON_SIZE, hover == PLAY ? hot : base);
+			Icons.play(graphics, controlsX(x) + CONTROL_STEP, centerY, ICON_SIZE,
+					hover == PLAY ? hot : base);
 		}
-		Icons.nextSmall(graphics, transportX(x, 2), centerY, hover == NEXT ? hot : base);
-		Icons.speakerSmall(graphics, speakerX(x), y + SPEAKER_Y - 4, player.volume(),
-				player.muted() || hover == MUTE ? hot : base);
+		Icons.nextSmall(graphics, controlsX(x) + CONTROL_STEP * 2, centerY,
+				hover == NEXT ? hot : base);
 
-		// время — в правом углу прямо у полосы, сама полоса занимает остаток строки
-		String time = timeText(player);
-		graphics.text(font, time, x + WIDTH - PAD - font.width(time), y + PROGRESS_Y - 3,
+		levels(graphics, x, y, player, alpha, hover == MUTE);
+
+		graphics.text(font, Text.time(player.displayPositionSeconds()), x + TEXT_X, y + TIME_Y,
+				Theme.alpha(Theme.caption(Theme.TEXT_FAINT), alpha));
+		// справа — сколько осталось: так подпись честно «уходит» к нулю
+		double left = Math.max(0, player.displayDurationSeconds() - player.displayPositionSeconds());
+		String remaining = "-" + Text.time(left);
+		graphics.text(font, remaining, x + WIDTH - PAD - font.width(remaining), y + TIME_Y,
 				Theme.alpha(Theme.caption(Theme.TEXT_FAINT), alpha));
 
 		double duration = player.displayDurationSeconds();
 		float progress = duration <= 0 ? 0f
 				: (float) Math.max(0.0, Math.min(1.0, player.displayPositionSeconds() / duration));
-		Theme.bar(graphics, barLeft(x), y + PROGRESS_Y, barWidth(player, font), PROGRESS_H, progress,
-				Theme.alpha(Theme.ACCENT, alpha), Theme.alpha(Theme.TRACK, alpha), false);
+		progress(graphics, barLeft(x), y + BAR_Y, barRight(x) - barLeft(x), progress, alpha);
 	}
 
 	/** Перемотка по клику в карточке — по той же геометрии, что и отрисованная полоса. */
@@ -183,39 +196,115 @@ final class HudCard {
 		if (duration <= 0) {
 			return;
 		}
-		float fraction = (float) Math.max(0.0, Math.min(1.0,
-				(mouseX - barLeft(cardX)) / (double) barWidth(player, Minecraft.getInstance().font)));
+		int width = barRight(cardX) - barLeft(cardX);
+		float fraction = (float) Math.max(0.0, Math.min(1.0, (mouseX - barLeft(cardX)) / (double) width));
 		player.seek(fraction * duration);
 	}
 
-	/** Центр кнопки транспорта: 0 — «предыдущая», 1 — play, 2 — «следующая». */
-	private static int transportX(int cardX, int button) {
-		return cardX + CONTROLS_X + CONTROL_STEP / 2 + button * CONTROL_STEP;
+	// ---------------------------------------------------------------- геометрия
+
+	/** Центр первой кнопки транспорта: тройка стоит по центру карточки. */
+	private static int controlsX(int cardX) {
+		return cardX + WIDTH / 2 - CONTROL_STEP;
 	}
 
-	/** Левый край иконки динамика. */
-	private static int speakerX(int cardX) {
-		return cardX + WIDTH - PAD - SPEAKER_W;
+	/** Левый край столбиков эквалайзера. */
+	private static int levelsX(int cardX) {
+		return cardX + WIDTH - PAD - LEVELS_W;
 	}
 
-	/** Попал ли курсор в зону иконки звука. */
-	private static boolean inSpeaker(int cardX, int cardY, double mouseX, double mouseY) {
-		int left = speakerX(cardX) - (SPEAKER_ZONE_W - SPEAKER_W) / 2;
-		return mouseX >= left && mouseX < left + SPEAKER_ZONE_W
-				&& mouseY >= cardY + SPEAKER_ZONE_TOP && mouseY < cardY + SPEAKER_ZONE_TOP + SPEAKER_ZONE_H;
+	private static boolean inLevels(int cardX, int cardY, double mouseX, double mouseY) {
+		int left = levelsX(cardX) - LEVELS_ZONE;
+		int top = cardY + LEVELS_Y - LEVELS_ZONE;
+		return mouseX >= left && mouseX < left + LEVELS_W + LEVELS_ZONE * 2
+				&& mouseY >= top && mouseY < top + LEVELS_H + LEVELS_ZONE * 2;
 	}
 
-	/** Левый край полосы прогресса. */
 	private static int barLeft(int cardX) {
-		return cardX + PAD;
+		return cardX + TEXT_X;
 	}
 
-	/** Полоса занимает строку без места под время справа. */
-	private static int barWidth(PlayerController player, Font font) {
-		return Math.max(PROGRESS_MIN_W, WIDTH - PAD * 2 - font.width(timeText(player)) - 8);
+	private static int barRight(int cardX) {
+		return cardX + WIDTH - PAD;
 	}
 
-	private static String timeText(PlayerController player) {
-		return Text.time(player.displayPositionSeconds()) + " / " + Text.time(player.displayDurationSeconds());
+	// ---------------------------------------------------------------- рисование
+
+	/** Скруглённый прямоугольник: ряды сужаются к углам по дуге радиуса. */
+	private static void rounded(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int radius, int color) {
+		if (w <= 0 || h <= 0) {
+			return;
+		}
+		int r = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
+		for (int row = 0; row < h; row++) {
+			int inset = 0;
+			int edge = Math.min(row, h - 1 - row);
+			if (edge < r) {
+				int dx = r - edge;
+				inset = r - (int) Math.round(Math.sqrt((double) r * r - (double) dx * dx));
+			}
+			graphics.fill(x + inset, y + row, x + w - inset, y + row + 1, color);
+		}
+	}
+
+	/** Круг: ползунок на полосе и никакой больше геометрии не нужно. */
+	private static void knob(GuiGraphicsExtractor graphics, int centerX, int centerY, int radius, int color) {
+		for (int dy = -radius; dy <= radius; dy++) {
+			int span = (int) Math.floor(Math.sqrt((double) radius * radius - (double) dy * dy));
+			graphics.fill(centerX - span, centerY + dy, centerX + span + 1, centerY + dy + 1, color);
+		}
+	}
+
+	/** Обложка в скруглённой рамке; без картинки — знак эквалайзера. */
+	private static void cover(GuiGraphicsExtractor graphics, Identifier art, int x, int y,
+			int border, int tint, int icon) {
+		rounded(graphics, x, y, COVER, COVER, COVER_RADIUS, border);
+		int inset = 2;
+		int side = COVER - inset * 2;
+		if (art != null) {
+			graphics.blit(RenderPipelines.GUI_TEXTURED, art, x + inset, y + inset, 0f, 0f,
+					side, side, side, side, tint);
+		} else if (icon != 0) {
+			Icons.equalizer(graphics, x + COVER / 2, y + COVER / 2, icon);
+		}
+	}
+
+	/** Полоса прогресса: серая подложка, акцентная заливка и круглый ползунок. */
+	private static void progress(GuiGraphicsExtractor graphics, int x, int y, int w, float fraction,
+			float alpha) {
+		// подложка чуть светлее карточки: иначе хвост полосы не видно на тёмной теме
+		int track = Theme.alpha(Theme.mix(Theme.TRACK, Theme.TEXT, 0.22f), alpha);
+		int fill = Theme.alpha(Theme.ACCENT, alpha);
+		rounded(graphics, x, y - BAR_H / 2, w, BAR_H, BAR_H / 2 + 1, track);
+		int filled = Math.round(w * fraction);
+		if (filled > 0) {
+			rounded(graphics, x, y - BAR_H / 2, Math.max(BAR_H, filled), BAR_H, BAR_H / 2 + 1, fill);
+		}
+		// тёмное кольцо вокруг ползунка, чтобы белый кружок читался на светлой заливке
+		knob(graphics, x + filled, y, KNOB + 1, Theme.alpha(0x33000000, alpha));
+		knob(graphics, x + filled, y, KNOB, Theme.alpha(0xFFFFFFFF, alpha));
+	}
+
+	/**
+	 * Столбики эквалайзера: дышат в своём темпе, выше — если звук громче.
+	 * При выключенном звуке опадают до точек. Клик по ним включает звук обратно.
+	 */
+	private static void levels(GuiGraphicsExtractor graphics, int x, int y, PlayerController player,
+			float alpha, boolean hover) {
+		float volume = player.muted() ? 0f : player.volume();
+		int color = hover ? Theme.ACCENT : Theme.mix(Theme.ACCENT, 0xFFFFFFFF, 0.35f);
+		double time = System.nanoTime() / 1.0e9;
+		int left = levelsX(x);
+		int top = y + LEVELS_Y;
+		for (int index = 0; index < BARS; index++) {
+			double wave = Math.sin(time * (2.0 + index * 0.65) + index * 1.7);
+			// покой — не ноль: столбики должны читаться и на тихом треке,
+			// иначе в паузе виджет выглядит как точки
+			float level = (0.45f + 0.55f * (float) ((wave + 1) / 2)) * (0.4f + 0.6f * volume);
+			int height = Math.max(2, Math.round(LEVELS_H * level));
+			int bx = left + index * (BAR_W + BAR_GAP);
+			rounded(graphics, bx, top + LEVELS_H - height, BAR_W, height, BAR_W / 2 + 1,
+					Theme.alpha(color, alpha * (0.65f + 0.35f * volume)));
+		}
 	}
 }
