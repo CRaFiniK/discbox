@@ -263,7 +263,7 @@ final class LyricsWindow {
 			drawHint(graphics, font, x, y, width, height, emptyHint());
 			return;
 		}
-		double position = PlayerController.get().displayPositionSeconds() - offset;
+		double position = position();
 		int current = currentIndex(position);
 		linePosition += (current - linePosition) * SLIDE_STEP;
 		// перемотка через пол-альбома: не листаем строки по одной
@@ -278,12 +278,13 @@ final class LyricsWindow {
 		int left = x + PAD;
 		int centerY = y + height / 2 + Math.round((current - linePosition) * rowH());
 		float half = rows / 2f;
-		// окно вокруг текущей строки; запас в строку — под перенос и плавный сдвиг
-		int reach = (int) Math.ceil(half) + 1;
-		int from = Math.max(0, current - reach);
-		int to = Math.min(lines.size() - 1, current + reach);
+		// окно вокруг текущей строки: только то, что влезает экранными строками
+		int[] range = visibleRows(font, current, textWidth, rows);
+		int from = range[0];
+		int to = range[1];
 		Piece[][] parts = pieces(font, from, to, textWidth);
 		int[] tops = rowTops(parts, current - from, centerY);
+		fit(tops, parts, y + 2, y + height - 2);
 		float[] alphas = new float[parts.length];
 		for (int index = 0; index < parts.length; index++) {
 			// к краям строки гаснут: видно, что текст продолжается за рамкой
@@ -321,14 +322,15 @@ final class LyricsWindow {
 		int left = x + PAD;
 		// столько строк текст занимает в списке: перенос на две тоже учитывается
 		int rows = Math.max(1, (height - PAD) / rowH());
-		double position = PlayerController.get().displayPositionSeconds() - offset;
+		double position = position();
 		int current = currentIndex(position);
-		int from = Math.max(0, current - rows / 2);
-		int to = Math.min(lines.size() - 1, from + rows - 1);
-		from = Math.max(0, to - rows + 1);
+		int[] range = visibleRows(font, current, textWidth, rows);
+		int from = range[0];
+		int to = range[1];
 		Piece[][] parts = pieces(font, from, to, textWidth);
 		int centerY = y + height / 2;
 		int[] tops = rowTops(parts, current - from, centerY);
+		fit(tops, parts, y + 2, y + height - 2);
 		float[] alphas = new float[parts.length];
 		Arrays.fill(alphas, alpha);
 		listPlace = new Place(frame, x, y, width, height, left, textWidth, centerY, from, to, current);
@@ -360,14 +362,15 @@ final class LyricsWindow {
 		int textWidth = Math.max(40, width - PAD * 2);
 		int left = x + PAD;
 		int rows = Math.max(1, (body - PAD) / rowH());
-		double position = player.displayPositionSeconds() - offset;
+		double position = position();
 		int current = currentIndex(position);
-		int from = Math.max(0, current - rows / 2);
-		int to = Math.min(lines.size() - 1, from + rows - 1);
-		from = Math.max(0, to - rows + 1);
+		int[] range = visibleRows(font, current, textWidth, rows);
+		int from = range[0];
+		int to = range[1];
 		Piece[][] parts = pieces(font, from, to, textWidth);
 		int centerY = top + body / 2;
 		int[] tops = rowTops(parts, current - from, centerY);
+		fit(tops, parts, top, top + body);
 		float[] alphas = new float[parts.length];
 		Arrays.fill(alphas, 1f);
 		float currentAlpha = inSilence(position, current) ? SILENCE_DIM : 1f;
@@ -393,7 +396,7 @@ final class LyricsWindow {
 		int guiHeight = graphics.guiHeight();
 		int width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, guiWidth / 2));
 		DiscboxConfig config = DiscboxConfig.get();
-		double position = PlayerController.get().displayPositionSeconds() - offset;
+		double position = position();
 		int current = currentIndex(position);
 		int from = Math.max(0, current - 1);
 		int to = Math.min(lines.size() - 1, current + 1);
@@ -417,7 +420,7 @@ final class LyricsWindow {
 		int blockBottom = tops[parts.length - 1] + parts[parts.length - 1].length * rowH();
 		graphics.enableScissor(left, tops[0], left + width, blockBottom);
 		drawRows(graphics, font, parts, tops, from, current, left, width,
-				sungChars(position, current), currentAlpha, alphas, true, -1);
+				sungChars(position, current), currentAlpha, alphas, false, -1);
 		graphics.disableScissor();
 		drawCountdown(graphics, font, left + width / 2, tops[0], visibility * currentAlpha, position);
 	}
@@ -467,6 +470,11 @@ final class LyricsWindow {
 	/** Текущий сдвиг текста в секундах — для строки состояния. */
 	static double offset() {
 		return offset;
+	}
+
+	/** Позиция для отрисовки: сдвиг текста уже учтён. */
+	private static double position() {
+		return PlayerController.get().displayPositionSeconds() - offset;
 	}
 
 	private static int lineAt(double mouseX, double mouseY) {
@@ -569,6 +577,40 @@ final class LyricsWindow {
 		return (int) Math.round(lines.get(current).text().length() * lineProgress(position, current));
 	}
 
+	/**
+	 * Границы видимых строк: от текущей наружу, пока их экранные строки (с
+	 * учётом переноса) влезают в {@code screenRows}. Иначе длинная строка
+	 * выпирала бы за рамку и её срезало бы границей окна.
+	 */
+	private static int[] visibleRows(Font font, int current, int textWidth, int screenRows) {
+		int budget = Math.max(1, screenRows);
+		int used = pieces(font, lines.get(current).text(), textWidth).length;
+		int from = current;
+		int to = current;
+		boolean above = true;
+		int stall = 0;
+		// берём строки по очереди сверху и снизу, пока влезают все
+		while (stall < 2) {
+			boolean grown = false;
+			if (above ? from > 0 : to + 1 < lines.size()) {
+				int need = pieces(font,
+						lines.get(above ? from - 1 : to + 1).text(), textWidth).length;
+				if (used + need <= budget) {
+					used += need;
+					if (above) {
+						from--;
+					} else {
+						to++;
+					}
+					grown = true;
+				}
+			}
+			above = !above;
+			stall = grown ? 0 : stall + 1;
+		}
+		return new int[]{from, to};
+	}
+
 	/** Экранные строки строк с {@code from} по {@code to}: один расчёт на кадр. */
 	private static Piece[][] pieces(Font font, int from, int to, int textWidth) {
 		Piece[][] parts = new Piece[to - from + 1][];
@@ -576,6 +618,26 @@ final class LyricsWindow {
 			parts[index] = pieces(font, lines.get(from + index).text(), textWidth);
 		}
 		return parts;
+	}
+
+	/**
+	 * Ставит блок строк внутрь области: центр по содержимому, а если оно выше
+	 * области — прижимает к её краю. Без этого при переносе блок съезжал
+	 * вверх, и верхняя строка попадала под обрез.
+	 */
+	private static void fit(int[] tops, Piece[][] parts, int top, int bottom) {
+		int first = tops[0];
+		int last = tops[parts.length - 1] + parts[parts.length - 1].length * rowH();
+		int shift = (top + bottom) / 2 - (first + last) / 2;
+		if (first + shift < top) {
+			shift = top - first;
+		}
+		if (last + shift > bottom) {
+			shift = bottom - last;
+		}
+		for (int index = 0; index < tops.length; index++) {
+			tops[index] += shift;
+		}
 	}
 
 	/** Верх каждой строки: текущая по центру, остальные — стопкой над и под ней. */
